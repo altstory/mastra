@@ -17,14 +17,14 @@ type InputShared_Auxiliary_21 =
       [key: string]: InputShared_Auxiliary_21;
     };
 
-type InputShared_Auxiliary_117 = {
+type InputShared_Auxiliary_121 = {
   workflowId: string;
   runId: string;
   executionPath: number[];
-  parentWorkflow?: InputShared_Auxiliary_117 | undefined;
+  parentWorkflow?: InputShared_Auxiliary_121 | undefined;
 };
 
-type InputShared_Auxiliary_209 =
+type InputShared_Auxiliary_213 =
   | {
       op: 'eq' | 'ne' | 'lt' | 'lte' | 'gt' | 'gte';
       left:
@@ -74,41 +74,41 @@ type InputShared_Auxiliary_209 =
   | InputShared_Type_16
   | {
       op: 'and' | 'or';
-      args: InputShared_Auxiliary_209[];
+      args: InputShared_Auxiliary_213[];
     }
   | {
       op: 'not';
-      arg: InputShared_Auxiliary_209;
+      arg: InputShared_Auxiliary_213;
     }
   | {
       spans:
         | {
-            some: InputShared_Auxiliary_237;
+            some: InputShared_Auxiliary_241;
           }
         | {
-            none: InputShared_Auxiliary_237;
+            none: InputShared_Auxiliary_241;
           };
     }
   | {
       scores:
         | {
-            some: InputShared_Auxiliary_237;
+            some: InputShared_Auxiliary_241;
           }
         | {
-            none: InputShared_Auxiliary_237;
+            none: InputShared_Auxiliary_241;
           };
     }
   | {
       feedback:
         | {
-            some: InputShared_Auxiliary_237;
+            some: InputShared_Auxiliary_241;
           }
         | {
-            none: InputShared_Auxiliary_237;
+            none: InputShared_Auxiliary_241;
           };
     };
 
-type InputShared_Auxiliary_237 =
+type InputShared_Auxiliary_241 =
   | {
       op: 'eq' | 'ne' | 'lt' | 'lte' | 'gt' | 'gte';
       left:
@@ -158,33 +158,33 @@ type InputShared_Auxiliary_237 =
   | InputShared_Type_16
   | {
       op: 'and' | 'or';
-      args: InputShared_Auxiliary_237[];
+      args: InputShared_Auxiliary_241[];
     }
   | {
       op: 'not';
-      arg: InputShared_Auxiliary_237;
+      arg: InputShared_Auxiliary_241;
     };
 
-type InputShared_Auxiliary_284 =
+type InputShared_Auxiliary_288 =
   | {
       op: 'and' | 'or';
-      args: InputShared_Auxiliary_284[];
+      args: InputShared_Auxiliary_288[];
     }
   | {
       op: 'not';
-      arg: InputShared_Auxiliary_284;
+      arg: InputShared_Auxiliary_288;
     }
   | {
       traces:
         | {
-            some: InputShared_Auxiliary_209;
+            some: InputShared_Auxiliary_213;
           }
         | {
-            none: InputShared_Auxiliary_209;
+            none: InputShared_Auxiliary_213;
           };
     };
 
-type InputShared_Auxiliary_741 =
+type InputShared_Auxiliary_745 =
   | {
       op: 'eq' | 'ne' | 'lt' | 'lte' | 'gt' | 'gte';
       left:
@@ -229,27 +229,27 @@ type InputShared_Auxiliary_741 =
     }
   | {
       op: 'and' | 'or';
-      args: InputShared_Auxiliary_741[];
+      args: InputShared_Auxiliary_745[];
     }
   | {
       op: 'not';
-      arg: InputShared_Auxiliary_741;
+      arg: InputShared_Auxiliary_745;
     };
 
-type InputShared_Auxiliary_815 = {
+type InputShared_Auxiliary_819 = {
   id?: string | undefined;
   name: string;
   type: 'file' | 'folder';
   content?: string | undefined;
-  children?: InputShared_Auxiliary_815[] | undefined;
+  children?: InputShared_Auxiliary_819[] | undefined;
 };
 
-type Shared_Auxiliary_802 = {
+type Shared_Auxiliary_804 = {
   id?: string | undefined;
   name: string;
   type: 'file' | 'folder';
   content?: string | undefined;
-  children?: Shared_Auxiliary_802[] | undefined;
+  children?: Shared_Auxiliary_804[] | undefined;
 };
 
 type InputShared_Type_0 = {
@@ -1862,7 +1862,7 @@ type InputShared_Type_90 = {
       }
     | undefined;
   steps: InputShared_Type_85[];
-  predicates: InputShared_Auxiliary_741[];
+  predicates: InputShared_Auxiliary_745[];
 };
 
 type InputShared_Type_91 = {
@@ -1876,7 +1876,7 @@ type InputShared_Type_91 = {
     | undefined;
   step: InputShared_Type_85;
   loopType: 'dowhile' | 'dountil';
-  predicate: InputShared_Auxiliary_741;
+  predicate: InputShared_Auxiliary_745;
 };
 
 type InputShared_Type_92 =
@@ -4552,7 +4552,7 @@ type Shared_Type_89 = {
   /** List of asset file paths */
   assets?: string[] | undefined;
   /** Full file tree structure for the skill */
-  files?: Shared_Auxiliary_802[] | undefined;
+  files?: Shared_Auxiliary_804[] | undefined;
   /** Additional metadata for the skill */
   metadata?:
     | {
@@ -4671,6 +4671,12 @@ type Shared_Type_95 = {
   targetType: ('agent' | 'workflow' | 'scorer' | 'processor') | null;
   targetId: string | null;
   scorerIds?: (string[] | null) | undefined;
+  /** Stored-scorer version IDs pinned for this experiment, keyed by scorer ID */
+  scorerVersions?:
+    | ({
+        [key: string]: string;
+      } | null)
+    | undefined;
   name?: string | undefined;
   description?: string | undefined;
   metadata?:
@@ -5780,6 +5786,169 @@ export interface PostAgentsAgentIdThreadsAbort_RouteContract {
   body: PostAgentsAgentIdThreadsAbort_Body;
   request: PostAgentsAgentIdThreadsAbort_Request;
   response: PostAgentsAgentIdThreadsAbort_Response;
+  responseType: 'json';
+}
+
+// ============================================================================
+// Route: GET /agents/:agentId/threads/:threadId/objective
+// ============================================================================
+export type GetAgentsAgentIdThreadsThreadIdObjective_PathParams = {
+  /** Unique identifier for the agent */
+  agentId: string;
+  threadId: string;
+};
+
+export type GetAgentsAgentIdThreadsThreadIdObjective_QueryParams = {
+  resourceId?: string | undefined;
+};
+
+export type GetAgentsAgentIdThreadsThreadIdObjective_Response = {
+  goal?:
+    | {
+        id?: string | undefined;
+        objective: string;
+        status: 'active' | 'paused' | 'done';
+        runsUsed: number;
+        maxRuns?: number | undefined;
+        judgeModelId?: string | undefined;
+        startedAt: number;
+        updatedAt: number;
+        pausedReason?: string | undefined;
+      }
+    | undefined;
+};
+
+export type GetAgentsAgentIdThreadsThreadIdObjective_Request = Simplify<
+  (GetAgentsAgentIdThreadsThreadIdObjective_PathParams extends never
+    ? {}
+    : { params: GetAgentsAgentIdThreadsThreadIdObjective_PathParams }) &
+    (GetAgentsAgentIdThreadsThreadIdObjective_QueryParams extends never
+      ? {}
+      : {} extends GetAgentsAgentIdThreadsThreadIdObjective_QueryParams
+        ? { query?: GetAgentsAgentIdThreadsThreadIdObjective_QueryParams }
+        : { query: GetAgentsAgentIdThreadsThreadIdObjective_QueryParams }) &
+    (never extends never ? {} : {} extends never ? { body?: never } : { body: never })
+>;
+
+export interface GetAgentsAgentIdThreadsThreadIdObjective_RouteContract {
+  pathParams: GetAgentsAgentIdThreadsThreadIdObjective_PathParams;
+  queryParams: GetAgentsAgentIdThreadsThreadIdObjective_QueryParams;
+  body: never;
+  request: GetAgentsAgentIdThreadsThreadIdObjective_Request;
+  response: GetAgentsAgentIdThreadsThreadIdObjective_Response;
+  responseType: 'json';
+}
+
+// ============================================================================
+// Route: PUT /agents/:agentId/threads/:threadId/objective
+// ============================================================================
+export type PutAgentsAgentIdThreadsThreadIdObjective_PathParams = GetAgentsAgentIdThreadsThreadIdObjective_PathParams;
+
+export type PutAgentsAgentIdThreadsThreadIdObjective_QueryParams = GetAgentsAgentIdThreadsThreadIdObjective_QueryParams;
+
+export type PutAgentsAgentIdThreadsThreadIdObjective_Body = {
+  objective: string;
+  judgeModelId?: string | undefined;
+  maxRuns?: number | undefined;
+};
+
+export type PutAgentsAgentIdThreadsThreadIdObjective_Response = GetAgentsAgentIdThreadsThreadIdObjective_Response;
+
+export type PutAgentsAgentIdThreadsThreadIdObjective_Request = Simplify<
+  (PutAgentsAgentIdThreadsThreadIdObjective_PathParams extends never
+    ? {}
+    : { params: PutAgentsAgentIdThreadsThreadIdObjective_PathParams }) &
+    (PutAgentsAgentIdThreadsThreadIdObjective_QueryParams extends never
+      ? {}
+      : {} extends PutAgentsAgentIdThreadsThreadIdObjective_QueryParams
+        ? { query?: PutAgentsAgentIdThreadsThreadIdObjective_QueryParams }
+        : { query: PutAgentsAgentIdThreadsThreadIdObjective_QueryParams }) &
+    (PutAgentsAgentIdThreadsThreadIdObjective_Body extends never
+      ? {}
+      : {} extends PutAgentsAgentIdThreadsThreadIdObjective_Body
+        ? { body?: PutAgentsAgentIdThreadsThreadIdObjective_Body }
+        : { body: PutAgentsAgentIdThreadsThreadIdObjective_Body })
+>;
+
+export interface PutAgentsAgentIdThreadsThreadIdObjective_RouteContract {
+  pathParams: PutAgentsAgentIdThreadsThreadIdObjective_PathParams;
+  queryParams: PutAgentsAgentIdThreadsThreadIdObjective_QueryParams;
+  body: PutAgentsAgentIdThreadsThreadIdObjective_Body;
+  request: PutAgentsAgentIdThreadsThreadIdObjective_Request;
+  response: PutAgentsAgentIdThreadsThreadIdObjective_Response;
+  responseType: 'json';
+}
+
+// ============================================================================
+// Route: PATCH /agents/:agentId/threads/:threadId/objective
+// ============================================================================
+export type PatchAgentsAgentIdThreadsThreadIdObjective_PathParams = GetAgentsAgentIdThreadsThreadIdObjective_PathParams;
+
+export type PatchAgentsAgentIdThreadsThreadIdObjective_QueryParams =
+  GetAgentsAgentIdThreadsThreadIdObjective_QueryParams;
+
+export type PatchAgentsAgentIdThreadsThreadIdObjective_Body = {
+  judgeModelId?: string | undefined;
+  maxRuns?: number | undefined;
+  status?: ('active' | 'paused' | 'done') | undefined;
+};
+
+export type PatchAgentsAgentIdThreadsThreadIdObjective_Response = GetAgentsAgentIdThreadsThreadIdObjective_Response;
+
+export type PatchAgentsAgentIdThreadsThreadIdObjective_Request = Simplify<
+  (PatchAgentsAgentIdThreadsThreadIdObjective_PathParams extends never
+    ? {}
+    : { params: PatchAgentsAgentIdThreadsThreadIdObjective_PathParams }) &
+    (PatchAgentsAgentIdThreadsThreadIdObjective_QueryParams extends never
+      ? {}
+      : {} extends PatchAgentsAgentIdThreadsThreadIdObjective_QueryParams
+        ? { query?: PatchAgentsAgentIdThreadsThreadIdObjective_QueryParams }
+        : { query: PatchAgentsAgentIdThreadsThreadIdObjective_QueryParams }) &
+    (PatchAgentsAgentIdThreadsThreadIdObjective_Body extends never
+      ? {}
+      : {} extends PatchAgentsAgentIdThreadsThreadIdObjective_Body
+        ? { body?: PatchAgentsAgentIdThreadsThreadIdObjective_Body }
+        : { body: PatchAgentsAgentIdThreadsThreadIdObjective_Body })
+>;
+
+export interface PatchAgentsAgentIdThreadsThreadIdObjective_RouteContract {
+  pathParams: PatchAgentsAgentIdThreadsThreadIdObjective_PathParams;
+  queryParams: PatchAgentsAgentIdThreadsThreadIdObjective_QueryParams;
+  body: PatchAgentsAgentIdThreadsThreadIdObjective_Body;
+  request: PatchAgentsAgentIdThreadsThreadIdObjective_Request;
+  response: PatchAgentsAgentIdThreadsThreadIdObjective_Response;
+  responseType: 'json';
+}
+
+// ============================================================================
+// Route: DELETE /agents/:agentId/threads/:threadId/objective
+// ============================================================================
+export type DeleteAgentsAgentIdThreadsThreadIdObjective_PathParams =
+  GetAgentsAgentIdThreadsThreadIdObjective_PathParams;
+
+export type DeleteAgentsAgentIdThreadsThreadIdObjective_QueryParams =
+  GetAgentsAgentIdThreadsThreadIdObjective_QueryParams;
+
+export type DeleteAgentsAgentIdThreadsThreadIdObjective_Response = GetAgentsAgentIdThreadsThreadIdObjective_Response;
+
+export type DeleteAgentsAgentIdThreadsThreadIdObjective_Request = Simplify<
+  (DeleteAgentsAgentIdThreadsThreadIdObjective_PathParams extends never
+    ? {}
+    : { params: DeleteAgentsAgentIdThreadsThreadIdObjective_PathParams }) &
+    (DeleteAgentsAgentIdThreadsThreadIdObjective_QueryParams extends never
+      ? {}
+      : {} extends DeleteAgentsAgentIdThreadsThreadIdObjective_QueryParams
+        ? { query?: DeleteAgentsAgentIdThreadsThreadIdObjective_QueryParams }
+        : { query: DeleteAgentsAgentIdThreadsThreadIdObjective_QueryParams }) &
+    (never extends never ? {} : {} extends never ? { body?: never } : { body: never })
+>;
+
+export interface DeleteAgentsAgentIdThreadsThreadIdObjective_RouteContract {
+  pathParams: DeleteAgentsAgentIdThreadsThreadIdObjective_PathParams;
+  queryParams: DeleteAgentsAgentIdThreadsThreadIdObjective_QueryParams;
+  body: never;
+  request: DeleteAgentsAgentIdThreadsThreadIdObjective_Request;
+  response: DeleteAgentsAgentIdThreadsThreadIdObjective_Response;
   responseType: 'json';
 }
 
@@ -8334,7 +8503,7 @@ export type PostWorkflowsWorkflowIdRunsRunIdStepsExecute_PathParams = GetWorkflo
 export type PostWorkflowsWorkflowIdRunsRunIdStepsExecute_Body = {
   stepId: string;
   executionPath: number[];
-  parentWorkflow?: InputShared_Auxiliary_117 | undefined;
+  parentWorkflow?: InputShared_Auxiliary_121 | undefined;
   stepResults: {
     [key: string]: unknown;
   };
@@ -9605,6 +9774,7 @@ export type PostMemoryThreadsThreadIdClone_Body = {
   options?:
     | {
         messageLimit?: number | undefined;
+        contextWindowOnly?: boolean | undefined;
         messageFilter?:
           | {
               startDate?: Date | undefined;
@@ -10912,7 +11082,7 @@ export type PostObservabilityTracesQuery_Body = {
     from: string;
     to: string;
   };
-  where?: InputShared_Auxiliary_209 | undefined;
+  where?: InputShared_Auxiliary_213 | undefined;
   group?:
     | {
         by: ['threadId'];
@@ -11002,11 +11172,11 @@ export type PostObservabilityTracesAggregate_Body = {
     from: string;
     to: string;
   };
-  where?: InputShared_Auxiliary_209 | undefined;
+  where?: InputShared_Auxiliary_213 | undefined;
   groupBy?: string[];
   interval?: ('1m' | '5m' | '15m' | '1h' | '1d') | undefined;
   measures: (InputShared_Type_17 | `countDistinct.${string}`)[];
-  having?: InputShared_Auxiliary_237 | undefined;
+  having?: InputShared_Auxiliary_241 | undefined;
   orderBy?: {
     field: string;
     direction: 'asc' | 'desc';
@@ -11103,11 +11273,11 @@ export type PostObservabilitySpansAggregate_Body = {
     from: string;
     to: string;
   };
-  where?: InputShared_Auxiliary_237 | undefined;
+  where?: InputShared_Auxiliary_241 | undefined;
   groupBy?: string[];
   interval?: ('1m' | '5m' | '15m' | '1h' | '1d') | undefined;
   measures: (InputShared_Type_17 | `countDistinct.${string}`)[];
-  having?: InputShared_Auxiliary_237 | undefined;
+  having?: InputShared_Auxiliary_241 | undefined;
   orderBy?: {
     field: string;
     direction: 'asc' | 'desc';
@@ -11155,7 +11325,7 @@ export type PostObservabilityThreadsQuery_Body =
               field: 'startedAt' | 'endedAt';
             };
           };
-      where?: InputShared_Auxiliary_237 | undefined;
+      where?: InputShared_Auxiliary_241 | undefined;
       orderBy?: {
         field: 'startedAt' | 'endedAt';
         direction: 'asc' | 'desc';
@@ -11171,9 +11341,9 @@ export type PostObservabilityThreadsQuery_Body =
           from: string;
           to: string;
         };
-        where?: InputShared_Auxiliary_209 | undefined;
+        where?: InputShared_Auxiliary_213 | undefined;
       };
-      where?: InputShared_Auxiliary_284 | undefined;
+      where?: InputShared_Auxiliary_288 | undefined;
       page?: {
         limit?: number;
         after?: (string | null) | undefined;
@@ -11250,7 +11420,7 @@ export type PostObservabilitySpansQuery_Body = {
     from: string;
     to: string;
   };
-  where?: InputShared_Auxiliary_237 | undefined;
+  where?: InputShared_Auxiliary_241 | undefined;
   orderBy?: {
     field: 'startedAt' | 'endedAt' | 'timeToFirstChunkMs' | 'timeToFirstTokenMs' | 'durationMs' | 'model' | 'provider';
     direction: 'asc' | 'desc';
@@ -20035,7 +20205,7 @@ export type PostStoredSkills_Body = {
   /** List of asset file paths */
   assets?: string[] | undefined;
   /** Full file tree structure for the skill */
-  files?: InputShared_Auxiliary_815[] | undefined;
+  files?: InputShared_Auxiliary_819[] | undefined;
   /** Additional metadata for the skill */
   metadata?:
     | {
@@ -20093,7 +20263,7 @@ export type PatchStoredSkillsStoredSkillId_Body = {
   /** List of asset file paths */
   assets?: (string[] | undefined) | undefined;
   /** Full file tree structure for the skill */
-  files?: (InputShared_Auxiliary_815[] | undefined) | undefined;
+  files?: (InputShared_Auxiliary_819[] | undefined) | undefined;
   /** Additional metadata for the skill */
   metadata?:
     | (
@@ -25337,21 +25507,8 @@ export type GetAgentControllerControllerIdSessionsSessionIdGoal_PathParams =
 export type GetAgentControllerControllerIdSessionsSessionIdGoal_QueryParams =
   PostAgentControllerControllerIdSessions_QueryParams;
 
-export type GetAgentControllerControllerIdSessionsSessionIdGoal_Response = {
-  goal?:
-    | {
-        id?: string | undefined;
-        objective: string;
-        status: 'active' | 'paused' | 'done';
-        runsUsed: number;
-        maxRuns?: number | undefined;
-        judgeModelId?: string | undefined;
-        startedAt: number;
-        updatedAt: number;
-        pausedReason?: string | undefined;
-      }
-    | undefined;
-};
+export type GetAgentControllerControllerIdSessionsSessionIdGoal_Response =
+  GetAgentsAgentIdThreadsThreadIdObjective_Response;
 
 export type GetAgentControllerControllerIdSessionsSessionIdGoal_Request = Simplify<
   (GetAgentControllerControllerIdSessionsSessionIdGoal_PathParams extends never
@@ -25383,14 +25540,10 @@ export type PostAgentControllerControllerIdSessionsSessionIdGoal_PathParams =
 export type PostAgentControllerControllerIdSessionsSessionIdGoal_QueryParams =
   PostAgentControllerControllerIdSessions_QueryParams;
 
-export type PostAgentControllerControllerIdSessionsSessionIdGoal_Body = {
-  objective: string;
-  judgeModelId?: string | undefined;
-  maxRuns?: number | undefined;
-};
+export type PostAgentControllerControllerIdSessionsSessionIdGoal_Body = PutAgentsAgentIdThreadsThreadIdObjective_Body;
 
 export type PostAgentControllerControllerIdSessionsSessionIdGoal_Response =
-  GetAgentControllerControllerIdSessionsSessionIdGoal_Response;
+  GetAgentsAgentIdThreadsThreadIdObjective_Response;
 
 export type PostAgentControllerControllerIdSessionsSessionIdGoal_Request = Simplify<
   (PostAgentControllerControllerIdSessionsSessionIdGoal_PathParams extends never
@@ -25426,14 +25579,10 @@ export type PutAgentControllerControllerIdSessionsSessionIdGoal_PathParams =
 export type PutAgentControllerControllerIdSessionsSessionIdGoal_QueryParams =
   PostAgentControllerControllerIdSessions_QueryParams;
 
-export type PutAgentControllerControllerIdSessionsSessionIdGoal_Body = {
-  judgeModelId?: string | undefined;
-  maxRuns?: number | undefined;
-  status?: ('active' | 'paused' | 'done') | undefined;
-};
+export type PutAgentControllerControllerIdSessionsSessionIdGoal_Body = PatchAgentsAgentIdThreadsThreadIdObjective_Body;
 
 export type PutAgentControllerControllerIdSessionsSessionIdGoal_Response =
-  GetAgentControllerControllerIdSessionsSessionIdGoal_Response;
+  GetAgentsAgentIdThreadsThreadIdObjective_Response;
 
 export type PutAgentControllerControllerIdSessionsSessionIdGoal_Request = Simplify<
   (PutAgentControllerControllerIdSessionsSessionIdGoal_PathParams extends never
@@ -25685,6 +25834,10 @@ export interface RouteTypes {
   'POST /agents/:agentId/signals': PostAgentsAgentIdSignals_RouteContract;
   'POST /agents/:agentId/runs/:runId/abort': PostAgentsAgentIdRunsRunIdAbort_RouteContract;
   'POST /agents/:agentId/threads/abort': PostAgentsAgentIdThreadsAbort_RouteContract;
+  'GET /agents/:agentId/threads/:threadId/objective': GetAgentsAgentIdThreadsThreadIdObjective_RouteContract;
+  'PUT /agents/:agentId/threads/:threadId/objective': PutAgentsAgentIdThreadsThreadIdObjective_RouteContract;
+  'PATCH /agents/:agentId/threads/:threadId/objective': PatchAgentsAgentIdThreadsThreadIdObjective_RouteContract;
+  'DELETE /agents/:agentId/threads/:threadId/objective': DeleteAgentsAgentIdThreadsThreadIdObjective_RouteContract;
   'POST /agents/:agentId/threads/signals/cancel': PostAgentsAgentIdThreadsSignalsCancel_RouteContract;
   'POST /agents/:agentId/threads/queue/update': PostAgentsAgentIdThreadsQueueUpdate_RouteContract;
   'POST /agents/:agentId/threads/subscribe': PostAgentsAgentIdThreadsSubscribe_RouteContract;
@@ -26405,6 +26558,12 @@ export interface Client {
   };
   '/agents/:agentId/suspended-runs': {
     GET: GetAgentsAgentIdSuspendedRuns_RouteContract;
+  };
+  '/agents/:agentId/threads/:threadId/objective': {
+    DELETE: DeleteAgentsAgentIdThreadsThreadIdObjective_RouteContract;
+    GET: GetAgentsAgentIdThreadsThreadIdObjective_RouteContract;
+    PATCH: PatchAgentsAgentIdThreadsThreadIdObjective_RouteContract;
+    PUT: PutAgentsAgentIdThreadsThreadIdObjective_RouteContract;
   };
   '/agents/:agentId/threads/abort': {
     POST: PostAgentsAgentIdThreadsAbort_RouteContract;

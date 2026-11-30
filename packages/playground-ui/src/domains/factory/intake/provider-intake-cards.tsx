@@ -104,6 +104,7 @@ export function JiraIntakeCard({
       icon={<IntegrationIcon provider="jira" />}
       account={account}
       listed={listed}
+      attention={projectsQuery.isError}
       connection={
         platformManaged &&
         (listed ? (
@@ -189,6 +190,7 @@ export function GitLabIntakeCard({
       icon={<IntegrationIcon provider="gitlab" />}
       account={status?.accounts?.join(', ')}
       listed={listed}
+      attention={projectsQuery.isError}
       connection={
         platformManaged &&
         (listed ? (
@@ -275,6 +277,7 @@ export function IncidentioIntakeCard({
       icon={<IntegrationIcon provider="incidentio" />}
       account={account}
       listed={listed}
+      attention={!credentialActive || sourcesQuery.isError}
       description={description}
       connection={
         !directConfigured &&
@@ -362,6 +365,7 @@ export function VantaIntakeCard({
       icon={<IntegrationIcon provider="vanta" />}
       account={connections.map(connectionName).join(', ')}
       listed={listed}
+      attention={sourcesQuery.isError}
       description={description}
       connection={
         !unavailable &&

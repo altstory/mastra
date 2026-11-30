@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { Notice } from '@/ds/components/Notice';
+import { SkeletonText } from '@/ds/components/Skeleton';
 import { Txt } from '@/ds/components/Txt';
 import { IconArrowUpRight } from '@/ds/icons/central/IconArrowUpRight';
 import { raisedSurfaceStyle } from '@/ds/primitives/raised-surface';
@@ -23,11 +25,17 @@ export interface IntakeSourceLane {
  */
 export function SourcesColumn({
   lanes,
+  pending,
+  error,
   routeList,
   intakeHref,
   LinkComponent: Link,
 }: {
   lanes: readonly IntakeSourceLane[];
+  /** The lanes' sources are still loading. */
+  pending: boolean;
+  /** The lanes' sources didn't load. */
+  error: boolean;
   /** Intake still runs the old route list, so the order decides nothing yet. */
   routeList: boolean;
   /** The project's Work Intake settings. */
@@ -78,7 +86,8 @@ export function SourcesColumn({
                   </Txt>
                 </span>
               ))}
-              {lane.sources.length === 0 && (
+              {pending && <SkeletonText line="text-caption" className="h-3 w-24 motion-reduce:before:animate-none" />}
+              {!pending && !error && lane.sources.length === 0 && (
                 <Txt as="span" variant="caption" tone="muted">
                   {studioT('No source connected')}
                 </Txt>
@@ -87,6 +96,9 @@ export function SourcesColumn({
           </li>
         ))}
       </ul>
+
+      {/* Under the lanes, so they stay level with the order cards they link to. */}
+      {error && <Notice variant="warning">Some sources didn’t load.</Notice>}
 
       {/* With the old route list still in charge, the order's notice says so instead. */}
       {!routeList && (
