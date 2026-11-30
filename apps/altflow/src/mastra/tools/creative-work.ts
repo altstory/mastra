@@ -129,19 +129,24 @@ export const creativeWorkSchema = z
       if (new Set(scene.choices?.map(choice => choice.label)).size !== (scene.choices?.length ?? 0))
         issue(['scenes', i, 'choices'], 'Choice labels must be distinct');
     });
-    const visiting = new Set<string>();
     const visited = new Set<string>();
     const visit = (id: string): void => {
-      if (visiting.has(id)) {
-        issue(['scenes'], 'Playable excerpts must not contain cycles');
-        return;
-      }
       if (visited.has(id) || !scenes.has(id)) return;
       visited.add(id);
-      visiting.add(id);
       scenes.get(id)?.choices?.forEach(choice => visit(choice.to));
-      visiting.delete(id);
     };
+    const canEnd = new Set(work.scenes.filter(scene => scene.ending).map(scene => scene.id));
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const scene of work.scenes) {
+        if (!canEnd.has(scene.id) && scene.choices?.some(choice => canEnd.has(choice.to))) {
+          canEnd.add(scene.id);
+          changed = true;
+        }
+      }
+    }
+    if (canEnd.size !== scenes.size) issue(['scenes'], 'Every scene must have a route to an ending');
     visit(work.start);
     if (visited.size !== scenes.size) issue(['scenes'], 'All scenes must be reachable from start');
   });

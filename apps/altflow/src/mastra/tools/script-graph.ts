@@ -1,11 +1,5 @@
-const EPISODE = /^(?:#+\s*)?(?:第\s*(\d+)\s*集|EP\s*(\d+))(?:\s*[：:]?\s*.*)?$/i;
-const SCENE = /^(\d+)-(\d+)(?:-([A-F]))?\s+\S.*$/;
-const INTERACTION = /^(\d+)-(\d+)-互动(?:\s+.*)?$/;
-export const OPTION = /^(\d+)-(\d+)-([A-F])\s*[：:]\s*(.*)$/;
-export const JUMP = /\s*(?:→|->)\s*(\d+-\d+-[A-F])\s*$/;
-const MERGE = /^[（(]\s*合流\s*(?:→|->)\s*(\d+-\d+)\s*[）)]$/;
-const CLOSING = /^[（(]\s*(?:闭合|结局\s*[：:].*)[）)]$/;
-const EPISODE_END = /^本集结束$/;
+import { EPISODE, SCENE, INTERACTION, OPTION, JUMP, MERGE, CLOSING, EPISODE_END } from './script-syntax';
+export { OPTION, JUMP } from './script-syntax';
 
 export const PATH_COUNT_LIMIT = 128;
 export const PATH_LENGTH_RATIO_LIMIT = 2;
@@ -21,7 +15,13 @@ export interface GraphIssue {
 
 export interface GraphReport {
   issues: GraphIssue[];
-  stats: { scenes: number; endings: number; pathCount: number; minPathScenes: number; maxPathScenes: number };
+  stats: {
+    scenes: number;
+    endings: number;
+    pathCount: number | null;
+    minPathScenes: number;
+    maxPathScenes: number | null;
+  };
 }
 
 export interface SceneNode {
@@ -213,12 +213,53 @@ export function analyzeScriptGraph(script: string): GraphReport {
     }
   }
 
+  const canEnd = new Set(
+    scenes
+      .filter(scene => (edges.get(scene.key)?.length ?? 0) === 0 && (scene.closed || scene.key === last))
+      .map(scene => scene.key),
+  );
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [key, out] of edges) {
+      if (!canEnd.has(key) && out.some(target => canEnd.has(target))) {
+        canEnd.add(key);
+        changed = true;
+      }
+    }
+  }
+  const trapped = [...reachable].filter(key => !canEnd.has(key));
+  if (trapped.length)
+    issues.push({
+      severity: 'error',
+      rule: '无法结束',
+      message: `场景 ${trapped.join('、')} 无法到达结局，请为循环或死路补充出口。`,
+      scenes: trapped,
+    });
+  const distance = new Map<string, number>();
+  const queue = scenes.length ? [scenes[0].key] : [];
+  if (queue.length) distance.set(queue[0], 1);
+  for (let i = 0; i < queue.length; i++) {
+    for (const target of edges.get(queue[i]) ?? []) {
+      if (!distance.has(target)) {
+        distance.set(target, distance.get(queue[i])! + 1);
+        queue.push(target);
+      }
+    }
+  }
+  const shortest = Math.min(
+    ...[...distance].filter(([key]) => canEnd.has(key) && !edges.get(key)?.length).map(([, length]) => length),
+  );
+  let hasCycles = false;
   const memo = new Map<string, { count: number; min: number; max: number }>();
   const visiting = new Set<string>();
   const walk = (key: string): { count: number; min: number; max: number } => {
     const cached = memo.get(key);
     if (cached) return cached;
-    if (visiting.has(key)) return { count: 0, min: Infinity, max: 0 };
+    if (visiting.has(key)) {
+      hasCycles = true;
+      return { count: 0, min: Infinity, max: 0 };
+    }
     visiting.add(key);
     const out = edges.get(key) ?? [];
     let result: { count: number; min: number; max: number };
@@ -243,7 +284,7 @@ export function analyzeScriptGraph(script: string): GraphReport {
   };
   const total = scenes.length ? walk(scenes[0].key) : { count: 0, min: 0, max: 0 };
   const endings = scenes.filter(scene => (edges.get(scene.key) ?? []).length === 0 && reachable.has(scene.key)).length;
-  if (total.count > PATH_COUNT_LIMIT) {
+  if (!hasCycles && total.count > PATH_COUNT_LIMIT) {
     issues.push({
       severity: 'warn',
       rule: '路径膨胀',
@@ -251,7 +292,7 @@ export function analyzeScriptGraph(script: string): GraphReport {
       scenes: [],
     });
   }
-  if (Number.isFinite(total.min) && total.min > 0 && total.max / total.min >= PATH_LENGTH_RATIO_LIMIT) {
+  if (!hasCycles && Number.isFinite(total.min) && total.min > 0 && total.max / total.min >= PATH_LENGTH_RATIO_LIMIT) {
     issues.push({
       severity: 'warn',
       rule: '路径失衡',
@@ -265,9 +306,17 @@ export function analyzeScriptGraph(script: string): GraphReport {
     stats: {
       scenes: scenes.length,
       endings,
-      pathCount: total.count,
-      minPathScenes: Number.isFinite(total.min) ? total.min : 0,
-      maxPathScenes: total.max,
+      pathCount: hasCycles ? null : total.count,
+      minPathScenes: Number.isFinite(shortest) ? shortest : 0,
+      maxPathScenes: hasCycles ? null : total.max,
     },
   };
+}
+
+export function describeGraphPaths(stats: GraphReport['stats']) {
+  if (stats.pathCount === null)
+    return stats.minPathScenes > 0
+      ? `包含循环，路径数量和最长长度不固定，最短 ${stats.minPathScenes} 个场景到达结局`
+      : '包含无出口循环，无法到达结局';
+  return `约 ${stats.pathCount} 条路径，长度 ${stats.minPathScenes} 到 ${stats.maxPathScenes} 个场景`;
 }

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { LedgerEntry } from '../services/story-ledger';
 import { checkAgainstLedger } from '../tools/ledger-check';
 import { analyzeScript, stateVariableSchema } from '../tools/script-analysis';
+import { describeGraphPaths } from '../tools/script-graph';
 import { validateScriptFormat } from '../tools/validate-script-format';
 
 export const REVIEW_DIMENSIONS = [
@@ -87,9 +88,9 @@ const structureSchema = inputSchema.extend({
     interactions: z.number(),
     options: z.number(),
     endings: z.number(),
-    pathCount: z.number(),
+    pathCount: z.number().nullable(),
     minPathScenes: z.number(),
-    maxPathScenes: z.number(),
+    maxPathScenes: z.number().nullable(),
   }),
 });
 
@@ -230,7 +231,7 @@ export function createScriptQaWorkflow(review: ReviewFunction, ledger?: LedgerRe
       const lines = [
         '# 质量检查报告',
         '',
-        `共 ${checked.stats.episodes} 集、${checked.stats.scenes} 个场景、${checked.stats.interactions} 个互动、${checked.stats.endings} 个结局；约 ${checked.stats.pathCount} 条路径，长度 ${checked.stats.minPathScenes} 到 ${checked.stats.maxPathScenes} 个场景。`,
+        `共 ${checked.stats.episodes} 集、${checked.stats.scenes} 个场景、${checked.stats.interactions} 个互动、${checked.stats.endings} 个结局；${describeGraphPaths(checked.stats)}。`,
         `结论：${errors === 0 ? (warnings === 0 ? '通过' : '通过，有提醒') : '未通过'}（${errors} 个错误，${warnings} 个提醒）。`,
         ...sections.flatMap(section => [
           '',

@@ -1,6 +1,6 @@
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
-import { analyzeScriptGraph, parseScenes, sceneEdges } from './script-graph';
+import { analyzeScriptGraph, describeGraphPaths, parseScenes, sceneEdges } from './script-graph';
 
 export const branchGraphNodeLimit = 300;
 const SUMMARY_LENGTH = 60;
@@ -48,14 +48,12 @@ export function buildBranchGraph(script: string) {
     };
   });
 
-  const labels = new Map(
-    scenes.flatMap(scene => scene.options.map(option => [`${scene.key}>${option.target}`, option.label])),
-  );
   const links = scenes.flatMap(scene =>
-    (edges.get(scene.key) ?? []).map(to => {
-      const label = labels.get(`${scene.key}>${to}`);
-      return { from: scene.key, to, ...(label ? { label } : {}) };
-    }),
+    scene.options.length
+      ? scene.options
+          .filter(option => option.target && edges.get(scene.key)?.includes(option.target))
+          .map(option => ({ from: scene.key, to: option.target!, label: option.label }))
+      : (edges.get(scene.key) ?? []).map(to => ({ from: scene.key, to })),
   );
   return { nodes, edges: links, stats: analyzeScriptGraph(script).stats };
 }
@@ -66,9 +64,9 @@ export const branchGraphOutputSchema = z.object({
   stats: z.object({
     scenes: z.number(),
     endings: z.number(),
-    pathCount: z.number(),
+    pathCount: z.number().nullable(),
     minPathScenes: z.number(),
-    maxPathScenes: z.number(),
+    maxPathScenes: z.number().nullable(),
   }),
 });
 
@@ -89,7 +87,7 @@ export function createBranchGraphTool() {
       const { stats } = output;
       return {
         type: 'text',
-        value: `分支图已展示给用户：${stats.scenes} 个场景，${stats.endings} 个结局，约 ${stats.pathCount} 条路径，长度 ${stats.minPathScenes} 到 ${stats.maxPathScenes} 个场景。`,
+        value: `分支图已展示给用户：${stats.scenes} 个场景，${stats.endings} 个结局，${describeGraphPaths(stats)}。`,
       };
     },
   });

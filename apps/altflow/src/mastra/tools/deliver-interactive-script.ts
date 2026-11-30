@@ -4,7 +4,15 @@ import { z } from 'zod';
 import { creatorFileId } from '../creator-file-id';
 import type { WorkspaceFiles } from '../services/conversation-files';
 import { buildBranchGraph, branchGraphOutputSchema, branchGraphNodeLimit } from './branch-graph';
+import { analyzeScriptGraph } from './script-graph';
 import { validateScriptFormat } from './validate-script-format';
+
+export const interactiveScriptInstructions = [
+  '格式说明：场景可用 X-Y 或 X-Y-A；任意场景可选择、跳转或结束，三者不能并存。',
+  '互动标记用 场景ID-互动，选项用 场景ID-A/B；例如 1-2-A-互动、1-2-A-A：返回 → 1-1。',
+  '选项目标可为任何已有场景；（跳转 → 场景ID）与（合流 → 场景ID）同义。允许交叉、回访与循环，但每个可达场景必须有通往结局的出口。',
+  '以下只是合流结构示例，不要求所有作品采用合流：',
+].join('\n');
 
 export const interactiveScriptFormat = [
   '第1集 雨夜来客',
@@ -26,14 +34,19 @@ export function createDeliverInteractiveScriptTool(files: Pick<WorkspaceFiles, '
   return createTool({
     id: 'deliver_interactive_script',
     description:
-      '交付新写或改写的互动剧本。填入使用标准集号、场景、互动选项、跳转、合流和本集结束的正文。工具先校验，再保存文件并把同一稿的分支图展示给用户。校验未通过时按行号修正并重试。',
+      '交付新写或改写的互动剧本。填入使用标准集号、场景、互动选项、跳转、结局和本集结束的正文；支持树状、合流、网状、枢纽和有出口的循环。工具先校验，再保存文件并把同一稿的分支图展示给用户。校验未通过时按行号修正并重试。',
     inputSchema: z.object({
       path: z
         .string()
         .max(300)
         .regex(/^\/?projects\/[^/]+\/(?:[^/]+\/)*[^/]+\.(?:md|txt)$/i)
         .describe('当前项目下的剧本文件路径'),
-      script: z.string().trim().min(1).max(200_000).describe(interactiveScriptFormat),
+      script: z
+        .string()
+        .trim()
+        .min(1)
+        .max(200_000)
+        .describe(interactiveScriptInstructions + '\n' + interactiveScriptFormat),
     }),
     outputSchema: z.discriminatedUnion('delivered', [
       z.object({
@@ -62,6 +75,12 @@ export function createDeliverInteractiveScriptTool(files: Pick<WorkspaceFiles, '
           ],
         };
       }
+      const structuralErrors = analyzeScriptGraph(script).issues.filter(issue => issue.severity === 'error');
+      if (structuralErrors.length)
+        return {
+          delivered: false as const,
+          issues: structuralErrors.map(({ rule, message }) => ({ rule, message, lineNumber: -1 })),
+        };
       const graph = buildBranchGraph(script);
       const stored = await files.write(userId, path, Buffer.from(script + '\n'));
       return {

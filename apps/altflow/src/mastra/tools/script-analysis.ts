@@ -40,9 +40,9 @@ export function createScriptGraphTool() {
       stats: z.object({
         scenes: z.number(),
         endings: z.number(),
-        pathCount: z.number(),
+        pathCount: z.number().nullable(),
         minPathScenes: z.number(),
-        maxPathScenes: z.number(),
+        maxPathScenes: z.number().nullable(),
       }),
     }),
     execute: async ({ script, variables }) => analyzeScript(script, variables),

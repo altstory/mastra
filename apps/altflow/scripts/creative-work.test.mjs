@@ -60,7 +60,7 @@ for (const [name, mutate] of [
     'endless cycles',
     work => {
       work.scenes[1].ending = undefined;
-      work.scenes[1].choices = [{ label: 'Again', to: 'start' }];
+      work.scenes[1].choices = [{ label: 'Again', to: 'safe' }];
     },
   ],
   [
@@ -106,4 +106,11 @@ test('revision previews allow additions and deletions but reject two empty versi
       valid,
     );
   }
+});
+
+test('playable excerpts allow returning to a hub when an ending remains reachable', () => {
+  const work = structuredClone(script);
+  work.scenes[1].ending = undefined;
+  work.scenes[1].choices = [{ label: 'Return', to: 'start' }];
+  assert.equal(creativeWorkSchema.safeParse(work).success, true);
 });

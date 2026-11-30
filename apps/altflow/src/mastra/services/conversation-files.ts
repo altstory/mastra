@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import type { Processor } from '@mastra/core/processors';
 import type { RequestContext } from '@mastra/core/request-context';
+import { displayFileReferences } from './document-paths';
 import { FileStorageError, filePath } from '../user-storage';
 import type { UserFile, UserStorage } from '../user-storage';
 
@@ -79,6 +80,9 @@ export class ConversationFiles implements WorkspaceFiles {
   }
   async write(owner: string, path: string, data: Buffer, options: Parameters<UserStorage['write']>[3] = {}) {
     const physical = this.physical(owner, path);
+    if (options.source !== 'upload' && /\.(?:md|txt)$/i.test(path)) {
+      data = Buffer.from(displayFileReferences(data.toString('utf8')));
+    }
     if (options.expectedMtime) {
       const current = await this.info(owner, path);
       if (new Date(current.updatedAt).getTime() !== options.expectedMtime.getTime())

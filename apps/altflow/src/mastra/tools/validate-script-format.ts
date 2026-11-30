@@ -15,15 +15,7 @@ export interface ScriptFormatResult {
   stats: { episodes: number; scenes: number; branchScenes: number; interactions: number; options: number };
 }
 
-const EPISODE = /^(?:#+\s*)?(?:第\s*(\d+)\s*集|EP\s*(\d+))(?:\s*[：:]?\s*.*)?$/i;
-const SCENE = /^(\d+)-(\d+)(?:-([A-F]))?\s+\S.*$/;
-const INTERACTION = /^(\d+)-(\d+)-互动(?:\s+.*)?$/;
-const OPTION = /^(\d+)-(\d+)-([A-F])\s*[：:]\s*(.*)$/;
-const JUMP = /\s*(?:→|->)\s*(\d+)-(\d+)-([A-F])\s*$/;
-const MERGE = /^[（(]\s*合流\s*(?:→|->)\s*(\d+)-(\d+)\s*[）)]$/;
-const CLOSE = /^[（(]\s*闭合\s*[）)]$/;
-const ENDING = /^[（(]\s*结局\s*[：:]\s*\S.*[）)]$/;
-const EPISODE_END = /^本集结束$/;
+import { EPISODE, SCENE, INTERACTION, OPTION, JUMP, MERGE, CLOSING, EPISODE_END } from './script-syntax';
 
 interface Scene {
   episode: number;
@@ -52,12 +44,13 @@ export function validateScriptFormat(text: string): ScriptFormatResult {
 
   const scenes = new Map<string, Scene>();
   const targets: { id: string; line: number; from: string }[] = [];
-  const merges: { episode: number; index: number; line: number }[] = [];
+  const merges: { id: string; line: number }[] = [];
   let episode: number | undefined;
   let episodeEnded = true;
   let lastMain = 0;
   let current: Scene | undefined;
   let currentClosed = true;
+  let exit: 'choices' | 'jump' | 'ending' | undefined;
   let interaction: { id: string; scene: Scene; options: string[]; line: number } | undefined;
   let interactionSeen = new Set<string>();
 
@@ -70,7 +63,11 @@ export function validateScriptFormat(text: string): ScriptFormatResult {
   };
   const closeScene = () => {
     if (current?.branch && !currentClosed)
-      add('分支收束', `分支场景 ${current.episode}-${current.index}-${current.branch} 没有以「（合流 → 场景编号）」「（闭合）」或「（结局：名称）」收束。`, current.line);
+      add(
+        '分支收束',
+        `分支场景 ${current.episode}-${current.index}-${current.branch} 没有互动选项、跳转、合流、闭合或结局。`,
+        current.line,
+      );
   };
   const closeEpisode = (line: number) => {
     closeInteraction();
@@ -107,7 +104,10 @@ export function validateScriptFormat(text: string): ScriptFormatResult {
       closeInteraction();
       const id = `${inter[1]}-${inter[2]}`;
       stats.interactions++;
-      if (!current || `${current.episode}-${current.index}` !== id) {
+      if (exit) add('场景出口', '同一场景只能使用互动选项、跳转或结局中的一种出口。', line);
+      exit = 'choices';
+      currentClosed = true;
+      if (!current || `${current.episode}-${current.index}${current.branch ? `-${current.branch}` : ''}` !== id) {
         add('互动标记', `互动标记 ${id}-互动 必须紧跟在场景 ${id} 的内容之后。`, line);
       }
       if (interactionSeen.has(id)) add('互动标记', `场景 ${id} 出现了多个互动标记。`, line);
@@ -123,14 +123,21 @@ export function validateScriptFormat(text: string): ScriptFormatResult {
         add('互动选项', `选项 ${id}-${opt[3]} 不在任何互动标记之后。`, line);
         continue;
       }
-      if (id !== interaction.id) add('互动选项', `选项 ${id}-${opt[3]} 与它所属的互动 ${interaction.id}-互动 编号不一致。`, line);
+      if (id !== interaction.id)
+        add('互动选项', `选项 ${id}-${opt[3]} 与它所属的互动 ${interaction.id}-互动 编号不一致。`, line);
       const expected = String.fromCharCode(65 + interaction.options.length);
-      if (opt[3] !== expected) add('互动选项', `选项字母应从 A 连续排列，这里应为 ${expected}，实际是 ${opt[3]}。`, line);
+      if (opt[3] !== expected)
+        add('互动选项', `选项字母应从 A 连续排列，这里应为 ${expected}，实际是 ${opt[3]}。`, line);
       interaction.options.push(opt[3]);
       if (interaction.options.length > 6) add('互动选项', `互动 ${interaction.id} 超过 6 个选项。`, line);
       const jump = opt[4].match(JUMP);
-      if (!jump) add('选项跳转', `选项 ${id}-${opt[3]} 没有写明跳转，请用「→ 续场编号」，例如「→ ${opt[1]}-${Number(opt[2]) + 1}-${opt[3]}」。`, line);
-      else targets.push({ id: `${jump[1]}-${jump[2]}-${jump[3]}`, line, from: `${id}-${opt[3]}` });
+      if (!jump)
+        add(
+          '选项跳转',
+          `选项 ${id}-${opt[3]} 没有写明跳转，请用「→ 续场编号」，例如「→ ${opt[1]}-${parseInt(opt[2], 10) + 1}-${opt[3]}」。`,
+          line,
+        );
+      else targets.push({ id: jump[1], line, from: `${id}-${opt[3]}` });
       if (!opt[4].replace(JUMP, '').trim()) add('互动选项', `选项 ${id}-${opt[3]} 缺少选项文字。`, line);
       continue;
     }
@@ -145,7 +152,8 @@ export function validateScriptFormat(text: string): ScriptFormatResult {
       if (ep0 !== episode) add('场景编号', `场景 ${key} 的集号应为 ${episode}。`, line);
       if (scenes.has(`${episode}:${key}`)) add('场景编号', `场景编号 ${key} 重复。`, line);
       if (!branch) {
-        if (index <= lastMain) add('场景编号', `场景 ${key} 的序号没有递增（上一个主线场景是 ${ep0}-${lastMain}）。`, line);
+        if (index <= lastMain)
+          add('场景编号', `场景 ${key} 的序号没有递增（上一个主线场景是 ${ep0}-${lastMain}）。`, line);
         lastMain = Math.max(lastMain, index);
       }
       const s: Scene = { episode: ep0, index, ...(branch ? { branch } : {}), line };
@@ -154,22 +162,32 @@ export function validateScriptFormat(text: string): ScriptFormatResult {
       if (branch) stats.branchScenes++;
       current = s;
       currentClosed = !branch;
+      exit = undefined;
       continue;
     }
     const merge = t.match(MERGE);
     if (merge) {
-      merges.push({ episode: Number(merge[1]), index: Number(merge[2]), line });
-      if (current?.branch) currentClosed = true;
-      else add('分支收束', '「（合流 → …）」只能出现在分支场景的末尾。', line);
+      merges.push({ id: merge[1], line });
+      if (!current || exit) add('场景出口', '跳转必须位于场景末尾，且不能与其他出口并存。', line);
+      currentClosed = true;
+      exit = 'jump';
       continue;
     }
-    if (CLOSE.test(t) || ENDING.test(t)) {
-      if (current?.branch) currentClosed = true;
-      else add('分支收束', '「（闭合）」「（结局：…）」只能出现在分支场景的末尾。', line);
+    if (CLOSING.test(t)) {
+      if (!current || exit) add('场景出口', '结局必须位于场景末尾，且不能与其他出口并存。', line);
+      currentClosed = true;
+      exit = 'ending';
       continue;
+    }
+    if (/^[（(]\s*(?:跳转|合流|结局|闭合)/.test(t)) {
+      add('场景出口', '出口格式不正确，请使用「（跳转 → 场景编号）」「（闭合）」或「（结局：名称）」。', line);
     }
     if (/^(?:\d+-\d+)/.test(t) && !/^[△▲]/.test(t)) {
-      add('场景编号', `「${t.slice(0, 20)}」看起来像场景头或选项，但格式不对。场景头应为「X-Y 描述」，选项应为「X-Y-A：文字 → 续场编号」。`, line);
+      add(
+        '场景编号',
+        `「${t.slice(0, 20)}」看起来像场景头或选项，但格式不对。场景头应为「X-Y 描述」，选项应为「X-Y-A：文字 → 续场编号」。`,
+        line,
+      );
     }
   }
   closeEpisode(lines.at(-1)?.line ?? -1);
@@ -177,16 +195,18 @@ export function validateScriptFormat(text: string): ScriptFormatResult {
 
   for (const target of targets) {
     const [e] = target.id.split('-');
-    if (!scenes.has(`${e}:${target.id}`)) add('选项跳转', `选项 ${target.from} 跳转到 ${target.id}，但剧本里没有这个场景。`, target.line);
+    if (!scenes.has(`${e}:${target.id}`))
+      add('选项跳转', `选项 ${target.from} 跳转到 ${target.id}，但剧本里没有这个场景。`, target.line);
   }
-  const targeted = new Set(targets.map(t => t.id));
+  const targeted = new Set([...targets, ...merges].map(t => t.id));
   for (const [key, s] of scenes) {
     if (!s.branch) continue;
     const id = key.split(':')[1]!;
-    if (!targeted.has(id)) add('场景可达', `分支场景 ${id} 没有任何选项跳转到它，无法到达。`, s.line);
+    if (!targeted.has(id)) add('场景可达', `分支场景 ${id} 没有任何场景跳转到它，无法到达。`, s.line);
   }
   for (const m of merges) {
-    if (!scenes.has(`${m.episode}:${m.episode}-${m.index}`)) add('分支收束', `合流目标 ${m.episode}-${m.index} 在剧本里不存在。`, m.line);
+    if (!scenes.has(`${m.id.split('-')[0]}:${m.id}`))
+      add('分支收束', `跳转或合流目标 ${m.id} 在剧本里不存在。`, m.line);
   }
 
   issues.sort((a, b) => a.lineNumber - b.lineNumber);
