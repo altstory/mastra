@@ -28,6 +28,7 @@ import type { ConversationFiles } from '../services/conversation-files';
 import { FileStorageError, type UserFile } from '../user-storage';
 import { SubagentError, type SubagentRuntime } from '../subagents/runtime';
 import { projectConversation } from '../agents/reference-visibility';
+import { isGreetingOnly } from '../services/conversation-title';
 
 const attachmentId = z.string().regex(/^[a-f0-9]{64}$/);
 const uploadIdSchema = z.uuid();
@@ -146,7 +147,7 @@ export async function creatorGatewayRoutes({
         .replace(/<attachment>[\s\S]*?<\/attachment>/g, '')
         .replace(/[\u0000-\u001f]+/g, ' ')
         .trim();
-      if (topic && !/^(?:你好|您好|hi\b|hello\b|我是|我叫)/i.test(topic)) return [...topic].slice(0, 20).join('');
+      if (topic && !isGreetingOnly(topic) && !/^(?:我是|我叫)/.test(topic)) return [...topic].slice(0, 20).join('');
     }
     return undefined;
   };
@@ -798,6 +799,9 @@ export async function creatorGatewayRoutes({
               ifIdle: {
                 streamOptions: {
                   ...ifIdle.streamOptions,
+                  ...(isGreetingOnly(message.contents) && !ids.length
+                    ? { memory: { thread, resource, options: { generateTitle: false } } }
+                    : {}),
                   requestContext: context,
                   providerOptions: { altflow: { reasoningLevel, creatorMeterRequired: true } },
                 },

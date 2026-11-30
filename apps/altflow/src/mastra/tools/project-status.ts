@@ -40,13 +40,17 @@ export function describeProjects(files: Array<{ path: string; updatedAt: string 
       id: stage.id,
       title: stage.title,
       done: found.length > 0,
+      requiredForScript: stage.requiredForScript,
+      documentStatus: found.length > 0 ? ('saved' as const) : ('not-created' as const),
       files: found.map(file => ({ path: file.path, updatedAt: file.updatedAt })),
     };
   });
   const missingForScript = stages
     .filter((stage, i) => PROJECT_STAGES[i].requiredForScript && !stage.done)
     .map(stage => stage.title);
-  const nextStage = stages.find((stage, i) => !stage.done && PROJECT_STAGES[i].id !== '00')?.title;
+  const nextStage =
+    stages.find(stage => !stage.done && stage.requiredForScript)?.title ??
+    stages.find(stage => stage.id === '07' && !stage.done)?.title;
   return {
     project,
     exists: own.length > 0,
@@ -61,7 +65,7 @@ export function createProjectStatusTool(options: { files: ProjectFiles; ledger?:
   return createTool({
     id: 'project_status',
     description:
-      '查看创作项目的进度：各环节的产出文件是否已存在，写剧本前还缺哪些。指定项目时还会给出设定与伏笔台账的条目数和未回收伏笔数。文件仅在当前会话工作区 projects/<项目名>/ 下，文件名以环节序号开头（00 需求确认、01 创意构思、02 世界观设定、03 人物设计、04 故事架构、05 互动设计、06 分集大纲、07 互动剧本、09 迭代优化记录）。不传项目名则只列出当前会话的项目，不读取账号的其他会话。',
+      '查看创作项目的进度：各环节的产出文件是否已存在，写剧本前还缺哪些。指定项目时还会给出设定与伏笔台账的条目数和未回收伏笔数。文件仅在当前会话工作区 projects/<项目名>/ 下，文件名以环节序号开头（00 需求确认、01 创意构思、02 世界观设定、03 人物设计、04 故事架构、05 互动设计、06 分集大纲、07 互动剧本、09 迭代优化记录）。序号是固定分类，不是连续计数；没有文件仅表示未单独建档，不证明该环节没做或已跳过。02 世界观可合并到其他文档，说明依据与所在文件，不能捏造已完成。不要从进度里省略未建档环节。不传项目名则只列出当前会话的项目，不读取账号的其他会话。',
     inputSchema: z.object({ project: z.string().min(1).optional().describe('项目名，即 projects 下的目录名') }),
     outputSchema: z.object({
       projects: z.array(z.string()).optional(),
@@ -73,6 +77,8 @@ export function createProjectStatusTool(options: { files: ProjectFiles; ledger?:
             id: z.string(),
             title: z.string(),
             done: z.boolean(),
+            requiredForScript: z.boolean(),
+            documentStatus: z.enum(['saved', 'not-created']),
             files: z.array(z.object({ path: z.string(), updatedAt: z.string() })),
           }),
         )

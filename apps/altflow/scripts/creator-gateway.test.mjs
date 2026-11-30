@@ -742,6 +742,45 @@ test('signed creator admission, native thread delivery and billed model usage sh
   assert.equal(childSteps, 2);
   await assertStatus(runningThread, 200);
   assert.equal((await runningThread.json()).title, 'Plan the opening.');
+
+  await t.test('greeting stays untitled until a concrete topic arrives', async () => {
+    hub.state.nextToolCall = undefined;
+    hub.state.onRequest = undefined;
+    hub.state.toolCall = undefined;
+    hub.state.toolCallText = undefined;
+    const greetingConversation = 'fc_' + randomUUID();
+    const greetingThread = 'free:' + greetingConversation;
+    await assertStatus(
+      await request('/creator-gateway/thread', { method: 'POST', conversation: greetingConversation }),
+      200,
+    );
+    const beforeTitles = titleRequests().length;
+    const sendTurn = async contents => {
+      const operation = randomUUID();
+      await assertStatus(
+        await request('/creator-gateway/send', {
+          method: 'POST',
+          operation,
+          conversation: greetingConversation,
+          body: { ...body, threadId: greetingThread, message: { contents } },
+        }),
+        200,
+      );
+      return until(async () => {
+        const result = await (
+          await request('/creator-gateway/operation', { operation, conversation: greetingConversation })
+        ).json();
+        return result.state === 'completed' && result;
+      });
+    };
+    const greeting = await sendTurn('hello！');
+    assert.equal(greeting.title, undefined);
+    assert.equal(titleRequests().length, beforeTitles);
+    const topic = await sendTurn('把《冰河楼栋》改成五视角互动短剧');
+    assert.ok(topic.title);
+    assert.equal(titleRequests().length, beforeTitles + 1);
+    assert.match(JSON.stringify(titleRequests().at(-1).body.messages), /冰河楼栋/);
+  });
 });
 
 test('creator budget reuses verified surplus and reserves the full amount for in-flight calls', async t => {

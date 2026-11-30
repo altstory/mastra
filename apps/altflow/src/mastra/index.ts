@@ -48,6 +48,7 @@ import { accountMemory } from './services/account-memory';
 import { AccountPreferences } from './services/account-preferences';
 import { ConversationProjects } from './services/conversation-projects';
 import { ConversationFiles } from './services/conversation-files';
+import { conversationTitleInstructions } from './services/conversation-title';
 import { CreativeMemoryStore } from './services/creative-memory';
 import { UserDeliveryService } from './services/delivery';
 import { StoryLedgerStore } from './services/story-ledger';
@@ -239,7 +240,7 @@ const contextCompaction = new ContextCompaction({ gateway: modelHub, storage });
 const titleGeneration = {
   model: () => modelHub.resolveTitleModel(model.slice(model.indexOf('/') + 1)),
   emitEvent: true,
-  instructions: '用用户使用的语言概括会话主题，不超过 20 字。只输出标题。不要在标题中写个人姓名、附件路径或文件名。',
+  instructions: conversationTitleInstructions,
 };
 const creatorMemory = new CreatorMemory({
   storage,
