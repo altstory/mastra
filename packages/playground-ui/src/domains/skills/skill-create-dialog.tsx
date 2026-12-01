@@ -1,9 +1,6 @@
-import { NewSkillEditor } from './new-skill-editor';
 import { SkillEditor } from './skill-editor';
-import { useNewSkillDraft } from './use-new-skill-draft';
-import type { NewSkillDraft } from './use-new-skill-draft';
-import { useSkillEdits } from './use-skill-edits';
-import type { SavedSkill } from './use-skill-edits';
+import { NEW_SKILL, useSkillEdits } from './use-skill-edits';
+import type { SavedSkill, SkillDraft } from './use-skill-edits';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/ds/components/Dialog';
 import { t as studioT, useLocale } from '@/lib/i18n';
 
@@ -19,9 +16,11 @@ export interface SkillEditorDialogProps {
   /** Save bar text, e.g. who the change applies to. */
   status: string;
   onClose: () => void;
-  onCreate: (draft: NewSkillDraft) => void;
+  onCreate: (draft: SkillDraft) => void;
   onSave: (sent: SavedSkill) => void;
   onResetError?: () => void;
+  /** The skill's own file paths, such as `examples/table.md`: typing `@` in the instructions suggests them. */
+  files?: readonly string[];
 }
 
 /** Factory's skill editor in a dialog, for hosts that edit skills without leaving the page. */
@@ -47,16 +46,17 @@ export function SkillEditorDialog({ skill, pending, onClose, ...props }: SkillEd
 
 type BodyProps = Omit<SkillEditorDialogProps, 'skill' | 'onClose'>;
 
-function CreateBody({ pending, error, status, onCreate, onResetError }: BodyProps) {
-  const state = useNewSkillDraft();
+function CreateBody({ pending, error, status, onCreate, onResetError, files }: BodyProps) {
+  const edits = useSkillEdits(NEW_SKILL);
   return (
-    <NewSkillEditor
-      state={state}
+    <SkillEditor
+      edits={edits}
       status={status}
-      creating={pending}
+      saving={pending}
       error={error}
       onCreate={onCreate}
       onDiscard={onResetError}
+      files={files}
     />
   );
 }
@@ -68,6 +68,7 @@ function EditBody({
   status,
   onSave,
   onResetError,
+  files,
 }: BodyProps & { skill: SkillEditorDialogSkill }) {
   const edits = useSkillEdits(skill, { pending });
   return (
@@ -78,6 +79,7 @@ function EditBody({
       error={error}
       onSave={onSave}
       onDiscard={onResetError}
+      files={files}
     />
   );
 }

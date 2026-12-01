@@ -5,6 +5,7 @@ import type { DataListSort } from '@/ds/components/DataList';
 import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
 import { useLinkComponent } from '@/lib/framework';
 import { t as studioT, useLocale } from '@/lib/i18n';
+import { filterBySearch } from '@/lib/search/search-score';
 import { truncateString } from '@/utils/truncate-string';
 
 export interface PromptsListProps {
@@ -35,12 +36,16 @@ export function PromptsList({
   useLocale();
   const { paths, Link } = useLinkComponent();
 
-  const filteredData = useMemo(() => {
-    const term = search.toLowerCase();
-    return promptBlocks.filter(
-      block => block.name?.toLowerCase().includes(term) || block.description?.toLowerCase().includes(term),
-    );
-  }, [promptBlocks, search]);
+  const filteredData = useMemo(
+    () =>
+      filterBySearch(
+        promptBlocks,
+        search,
+        block => block.name ?? '',
+        block => (block.description ? [block.description] : []),
+      ),
+    [promptBlocks, search],
+  );
 
   const { containerRef, getRowProps } = useDataListKeyboard({ count: filteredData.length, global: true });
 

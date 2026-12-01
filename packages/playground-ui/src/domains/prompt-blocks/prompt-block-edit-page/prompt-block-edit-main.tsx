@@ -12,9 +12,11 @@ interface PromptBlockEditMainProps {
   form: UseFormReturn<PromptBlockFormValues>;
   /** Key that changes when form is reset with new data, forces CodeEditor to remount */
   formResetKey?: number;
+  /** The block and version being edited. A new one starts the display conditions' undo history afresh. */
+  sourceKey?: string;
 }
 
-export function PromptBlockEditMain({ form, formResetKey = 0 }: PromptBlockEditMainProps) {
+export function PromptBlockEditMain({ form, formResetKey = 0, sourceKey }: PromptBlockEditMainProps) {
   useLocale();
   const { control, setValue } = form;
 
@@ -33,6 +35,7 @@ export function PromptBlockEditMain({ form, formResetKey = 0 }: PromptBlockEditM
           subtitle={studioT('Write the prompt block content. Use {{variableName}} for template variables.')}
         />
         <DisplayConditionsDialog
+          key={sourceKey}
           entityName="Prompt Block"
           schema={schema}
           rules={rules}

@@ -10,6 +10,7 @@ import { DataList, useDataListKeyboard } from '@/ds/components/DataList';
 import { Txt } from '@/ds/components/Txt';
 import { useLinkComponent } from '@/lib/framework';
 import { t as studioT, useLocale } from '@/lib/i18n';
+import { scoreSearch } from '@/lib/search/search-score';
 import type { ListSort } from '@/lib/sort/sort-by';
 import { formatDate } from '@/utils/date-format';
 
@@ -210,9 +211,8 @@ export function DatasetsList({
   }, [datasets, experiments]);
 
   const filteredData = useMemo(() => {
-    const term = search.toLowerCase();
     return enrichedDatasets.filter(ds => {
-      const matchesSearch = !term || ds.name.toLowerCase().includes(term);
+      const matchesSearch = scoreSearch(ds.name, search) > 0;
       const matchesExperiment =
         experimentFilter === 'all' ||
         (experimentFilter === 'with' && ds.experimentCount > 0) ||

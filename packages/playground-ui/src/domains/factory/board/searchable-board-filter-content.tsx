@@ -8,6 +8,7 @@ import { IconMagnifyingGlass } from '@/ds/icons/central/IconMagnifyingGlass';
 import { menuEmptyClass, menuSearchClasses } from '@/ds/primitives/menu-item';
 import { passwordManagerOptOutProps } from '@/ds/primitives/password-manager-autofill';
 import { t as studioT, useLocale } from '@/lib/i18n';
+import { rankBySearch } from '@/lib/search/search-score';
 
 export function SearchableBoardFilterContent({
   label,
@@ -19,9 +20,11 @@ export function SearchableBoardFilterContent({
   const [query, setQuery] = useState('');
   const [pickedOnOpen] = useState(() => new Set(selected));
   const searchRef = useRef<HTMLInputElement>(null);
-  const needle = query.trim().toLowerCase();
-  const matching = options.filter(option =>
-    [option.label ?? option.value, option.alsoMatches].some(text => text?.toLowerCase().includes(needle)),
+  const matching = rankBySearch(
+    options,
+    query,
+    option => option.label ?? option.value,
+    option => (option.alsoMatches ? [option.alsoMatches] : []),
   );
   const ordered = [
     ...matching.filter(option => pickedOnOpen.has(option.value)),

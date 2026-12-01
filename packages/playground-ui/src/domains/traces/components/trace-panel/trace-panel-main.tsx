@@ -55,13 +55,11 @@ export interface TracePanelMainProps {
   spans: ReactNode;
 }
 
-/** The main column: toolbar, then notices above the spans. A trace without spans says so instead. */
-export function TracePanelMain({ toolbar, notices, loadError, spans }: TracePanelMainProps) {
-  const { spans: traceSpans, isLoading } = useTracePanel();
-  if (!isLoading && !traceSpans?.length && loadError)
-    return <DataPanel.NoData>{studioT('Failed to load traces')}</DataPanel.NoData>;
-  if (!isLoading && !traceSpans?.length)
-    return <DataPanel.NoData>{studioT('No spans found for this trace.')}</DataPanel.NoData>;
+/**
+ * The main column: toolbar, then notices above the spans. It only lays its slots out: the part in `spans`
+ * knows its data, so it draws its own loading and empty states (`TracePanel.Spans` says when a trace has no span).
+ */
+export function TracePanelMain({ toolbar, notices, spans }: TracePanelMainProps) {
   return (
     <>
       {toolbar}
@@ -168,7 +166,7 @@ export interface TracePanelSpansProps {
 /**
  * The trace's spans as a tree or a timeline (the root's span layout), filtered by the search. Both
  * layouts share the selection and the expanded rows. They stay mounted with no match, because the
- * search field must stay reachable to clear the query.
+ * search field must stay reachable to clear the query. A trace that settled with no span says so instead.
  */
 export function TracePanelSpans({
   featuredSpanIds,
@@ -219,6 +217,8 @@ export function TracePanelSpans({
     isLoading,
     leadingSlot: leading,
   };
+  if (!isLoading && !spans?.length) return <DataPanel.NoData>No spans found for this trace.</DataPanel.NoData>;
+
   const rootTimings =
     streamingTimings && rootSpan && !anchorSpanId ? { ...streamingTimings, startedAt: rootSpan.startedAt } : undefined;
 

@@ -5,7 +5,6 @@ import { SpanPayloadCollapsible } from './span-payload-primitives';
 import { asCoreSpan } from './span-payload-registry';
 import { DataKeysAndValues } from '@/ds/components/DataKeysAndValues';
 import { Notice } from '@/ds/components/Notice';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -50,22 +49,6 @@ function SpanErrorFacts({ error }: { error: SpanError }) {
         </SpanPayloadCollapsible>
       )}
     </>
-  );
-}
-
-/** The error a span recorded, as a banner; `null` when the span succeeded. */
-export function SpanErrorRenderer({ span, className }: SpanErrorRendererProps) {
-  useLocale();
-  const error = describeSpanError(asCoreSpan(span));
-  if (!error) return null;
-
-  return (
-    <div data-slot="span-error" className={className}>
-      <Notice variant="destructive" title={error.name ?? studioT('Error')}>
-        <Notice.Message>{error.message}</Notice.Message>
-        <SpanErrorFacts error={error} />
-      </Notice>
-    </div>
   );
 }
 

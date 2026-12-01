@@ -252,6 +252,7 @@ const createLibConfig = (isProduction: boolean): UserConfig => ({
         ...fileEntries('src/ds/icons', 'icons'),
         ...fileEntries('src/hooks', 'hooks'),
         ...fileEntries('src/lib/form', 'lib/form'),
+        'lib/search': resolve(srcDir, 'lib/search/index.ts'),
         ...componentEntries('src/ds/components', 'components'),
         ...componentEntries('src/ds/layout', 'layout'),
         ...componentEntries('src/ds/new', 'new'),
