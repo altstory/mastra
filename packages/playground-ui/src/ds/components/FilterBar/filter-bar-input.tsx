@@ -82,6 +82,11 @@ export type FilterBarInputProps = {
   groupId?: string;
   /** Called when Escape is pressed on an empty query inside a group, after the input hands back to the bar. */
   onLeave?: () => void;
+  /**
+   * Closes the list once a condition is committed instead of reopening it on the fields, for bars
+   * that mostly take one condition. Focus stays in the input; typing or ArrowDown reopens it.
+   */
+  closeOnCommit?: boolean;
 };
 
 /**
@@ -100,6 +105,7 @@ function FilterBarInputImpl({
   'aria-label': ariaLabel = studioT('Add filter'),
   groupId,
   onLeave,
+  closeOnCommit = false,
 }: FilterBarInputProps) {
   useLocale();
   const ctx = useFilterBarContext();
@@ -173,8 +179,10 @@ function FilterBarInputImpl({
       withHighlightReset(() => commitDraft({ fieldId, operatorId }, value));
       setQuery('');
       inputRef.current?.focus();
+      // After the focus: focusing the input opens the list.
+      if (closeOnCommit) setOpen(false);
     },
-    [withHighlightReset, commitDraft],
+    [withHighlightReset, commitDraft, closeOnCommit],
   );
 
   const selectOperator = useCallback(
