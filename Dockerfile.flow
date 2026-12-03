@@ -1,0 +1,131 @@
+# syntax=altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/dockerfile-frontend:1.7
+
+ARG NODE_IMAGE=altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/node:24.22.3-bookworm-slim
+
+FROM ${NODE_IMAGE} AS pnpm-base
+
+ENV COREPACK_HOME=/opt/corepack
+WORKDIR /opt/mastra
+
+RUN corepack enable \
+    && corepack prepare pnpm@11.21.0 --activate
+
+FROM pnpm-base AS pruner
+
+COPY . .
+
+RUN --mount=type=cache,id=altflow-flow-pnpm-store,target=/root/.local/share/pnpm/store/v11 \
+    pnpm dlx turbo@2.11.10 prune @internal/altflow --docker
+
+RUN <<'SH'
+set -eu
+node <<'JS'
+const fs = require('node:fs');
+const file = 'out/json/apps/altflow/package.json';
+const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+delete manifest.scripts.test;
+delete manifest.scripts['test:tools'];
+fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n');
+JS
+mv out/full/apps/altflow out/altflow-app
+SH
+
+FROM pnpm-base AS dependency-fetch
+
+ENV CI=true
+COPY --from=pruner /opt/mastra/out/json/pnpm-lock.yaml /opt/mastra/out/json/pnpm-workspace.yaml ./
+COPY --from=pruner /opt/mastra/out/json/patches/ ./patches/
+
+RUN pnpm fetch --store-dir=/pnpm/store --registry=https://registry.npmjs.org/ --network-concurrency=16 \
+      --config.enable-global-virtual-store=false \
+    && rm -rf node_modules
+
+FROM pnpm-base AS workspace-build
+
+ARG RELEASE_SHA=unknown
+LABEL org.opencontainers.image.revision=${RELEASE_SHA}
+
+ENV COREPACK_HOME=/opt/corepack \
+    ALTFLOW_RUNTIME_ROOT=/tmp/altflow-agent-runtime \
+    CI=true
+WORKDIR /opt/mastra
+
+COPY --from=pruner /opt/mastra/out/json/ ./
+
+RUN --mount=type=bind,from=dependency-fetch,source=/pnpm/store,target=/pnpm/store,rw \
+    --mount=type=bind,from=dependency-fetch,source=/root/.cache/pnpm,target=/root/.cache/pnpm,rw \
+    grep -q '^enableGlobalVirtualStore: true$' pnpm-workspace.yaml \
+    && sed -i 's/^enableGlobalVirtualStore: true$/enableGlobalVirtualStore: false/' pnpm-workspace.yaml \
+    && pnpm install \
+      --filter '@internal/altflow...' \
+      --filter . \
+      --filter '@internal/core' \
+      --filter '@internal/llm-recorder' \
+      --filter '@internal/find-workspaces' \
+      --filter '@internal/ai-sdk-v4' \
+      --filter '@internal/external-types' \
+      --filter '@internal/ai-sdk-v5' \
+      --filter '@internal/ai-v7' \
+      --filter '@internal/ai-v6' \
+      --store-dir=/pnpm/store --offline --frozen-lockfile --registry=https://registry.npmjs.org/ --child-concurrency=1 \
+      --config.enable-global-virtual-store=false
+
+COPY --from=pruner /opt/mastra/out/full/ ./
+RUN sed -i 's/^enableGlobalVirtualStore: true$/enableGlobalVirtualStore: false/' pnpm-workspace.yaml \
+    && grep -q '^enableGlobalVirtualStore: false$' pnpm-workspace.yaml
+COPY --from=pruner /opt/mastra/tsconfig*.json ./
+COPY --from=pruner /opt/mastra/LICENSE.md ./LICENSE.md
+COPY --from=pruner /opt/mastra/packages/_vendored/oidc-stub.ts ./packages/_vendored/oidc-stub.ts
+COPY --from=pruner /opt/mastra/scripts/commonjs-tsc-fixer.js ./scripts/commonjs-tsc-fixer.js
+COPY --from=pruner /opt/mastra/scripts/check-studio-i18n.mjs ./scripts/check-studio-i18n.mjs
+COPY --from=pruner /opt/mastra/scripts/generate-package-docs.ts ./scripts/generate-package-docs.ts
+COPY --from=pruner /opt/mastra/scripts/package-docs-source-map.ts ./scripts/package-docs-source-map.ts
+COPY --from=pruner /opt/mastra/scripts/altflow-agent-entrypoint.sh ./scripts/altflow-agent-entrypoint.sh
+COPY --from=pruner /opt/mastra/out/altflow-app/scripts/build-deps.mjs ./apps/altflow/scripts/build-deps.mjs
+COPY --from=pruner /opt/mastra/out/altflow-app/scripts/agent-build.test.mjs ./apps/altflow/scripts/agent-build.test.mjs
+
+# Verify CLI dependencies outside the temporary pnpm store mount.
+RUN node --input-type=module -e "import { createRequire } from 'node:module'; createRequire('/opt/mastra/packages/cli/package.json').resolve('openapi-fetch')"
+
+# Keep the runtime-only switch after installation so dependency layers remain reusable.
+ENV ALTFLOW_AGENT_RUNTIME_BUILD=1
+
+RUN --mount=type=cache,id=altflow-flow-pnpm-store,target=/root/.local/share/pnpm/store/v11 \
+    --mount=type=cache,id=altflow-flow-turbo-cache,target=/opt/mastra/.turbo \
+    node --test apps/altflow/scripts/agent-build.test.mjs \
+    && pnpm --filter @internal/altflow build:deps
+
+FROM workspace-build AS build
+
+COPY --from=pruner /opt/mastra/out/altflow-app/ ./apps/altflow/
+
+FROM build AS app-build
+
+RUN --mount=type=secret,id=modelhub_api_key,required=true \
+    ALTFLOW_MODELHUB_API_KEY="$(cat /run/secrets/modelhub_api_key)" \
+    MASTRA_BUILD_SKIP_INSTALL=false \
+    NODE_OPTIONS=--max-old-space-size=6144 \
+    pnpm --filter @internal/altflow build
+
+FROM ${NODE_IMAGE} AS runtime
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fonts-wqy-microhei fonts-liberation \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV NODE_ENV=production \
+    ALTFLOW_RUNTIME_ROOT=/var/lib/altflow \
+    STUDIO_PORT=4111
+
+WORKDIR /opt/mastra/apps/altflow
+COPY --from=app-build --chown=1000:1000 /opt/mastra /opt/mastra
+
+RUN mkdir -p /var/lib/altflow \
+    && chown -R 1000:1000 /var/lib/altflow
+
+USER 1000:1000
+EXPOSE 4111
+HEALTHCHECK --interval=20s --timeout=5s --start-period=15m --retries=3 \
+    CMD node -e "fetch('http://127.0.0.1:4111/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+ENTRYPOINT ["/bin/sh", "/opt/mastra/scripts/altflow-agent-entrypoint.sh"]

@@ -10,7 +10,9 @@
 | 标志 | FLAG_    | 是或否   | 一次性事件是否发生 | FLAG_met_heroine       |
 | 计数 | COUNTER_ | 累计     | 统计某类行为的次数 | COUNTER_lies           |
 
-变化的写法：`SV_name += 10`、`SV_name -= 5`、`FLAG_name = true`。
+正式剧本的变化单独成行：`（状态：SV_trust+10；FLAG_met_heroine=真）`、`（状态：SV_trust-5）`、`（状态：COUNTER_lies+1）`。条件文本写成 `（若 FLAG_met_heroine）她认出了来人。`。数值使用 `+`、`-` 或 `=`，不使用 `+=`、`-=`；变量必须在互动设计清单中定义。
+
+`analyze_script_graph` 检查标注、类型与静态范围，不执行所有路线的状态计算。当前试玩只运行无状态的选择跳转；状态门槛、次数限制与自动重置仍需运行器支持，不能把静态检查通过当成完整试玩验证。
 
 ## 可见性
 

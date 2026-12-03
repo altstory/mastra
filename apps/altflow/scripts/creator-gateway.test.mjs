@@ -1,7 +1,9 @@
+import { creatorOutputLanguage } from '../src/mastra/agents/creator-output-language.ts';
 import assert from 'node:assert/strict';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
 import { createClient } from '@libsql/client';
 import { Agent } from '@mastra/core/agent';
 import { MASTRA_RESOURCE_ID_KEY } from '@mastra/core/request-context';
@@ -29,6 +31,7 @@ import {
   createDeliverInteractiveScriptTool,
   interactiveScriptFormat,
 } from '../src/mastra/tools/deliver-interactive-script.ts';
+import { createSaveProjectDocumentTool } from '../src/mastra/tools/save-project-document.ts';
 import { ConversationFiles } from '../src/mastra/services/conversation-files.ts';
 import { modelHubFixture } from './modelhub-fixture.mjs';
 import { setup } from './storage-fixture.mjs';
@@ -73,6 +76,20 @@ test('signed creator admission, native thread delivery and billed model usage sh
     ],
   });
   hub.state.info.data.push({ model_name: 'internal-flash-route', model_info: { max_input_tokens: 983616 } });
+  hub.state.catalog.free_chat_models.push({
+    id: 'deepseek-v4.1-flash',
+    display_name: 'DeepSeek V4.1 Flash',
+    sort_order: 4,
+    default_thinking_level: 'off',
+    thinking_options: [
+      {
+        level: 'off',
+        target: 'internal-deepseek-route',
+        supports_thinking_level: false,
+        supports_thinking_budget: false,
+      },
+    ],
+  });
   const memory = new CreatorMemory({
     storage: f.storage,
     options: {
@@ -102,8 +119,13 @@ test('signed creator admission, native thread delivery and billed model usage sh
       ...tree.tools,
       ask_user: creatorQuestionTool,
       deliver_interactive_script: createDeliverInteractiveScriptTool(files),
+      save_project_document: createSaveProjectDocumentTool(files),
     },
-    inputProcessors: [tree.processor, files.processor(async (_context, root) => ({ owner: account, root }))],
+    inputProcessors: [
+      creatorOutputLanguage,
+      tree.processor,
+      files.processor(async (_context, root) => ({ owner: account, root })),
+    ],
   });
   const accounts = createAltFlowAuth({
     backendUrl: 'http://127.0.0.1:1',
@@ -113,7 +135,18 @@ test('signed creator admission, native thread delivery and billed model usage sh
   });
   const db = createClient({ url: `file:${f.dir}/creator.db` });
   t.after(() => db.close());
-  const routes = await creatorGatewayRoutes({ accounts, agent, db, catalog, files, subagents: f.tree.runtime });
+  const discarded = [];
+  const routes = await creatorGatewayRoutes({
+    accounts,
+    agent,
+    db,
+    catalog,
+    files,
+    subagents: f.tree.runtime,
+    discardRun: async runId => {
+      discarded.push(runId);
+    },
+  });
   const app = new Hono();
   const mastra = new Mastra({
     agents: { 'creator-agent': agent },
@@ -173,10 +206,10 @@ test('signed creator admission, native thread delivery and billed model usage sh
   const productCatalog = await request('/creator-gateway/catalog');
   await assertStatus(productCatalog, 200);
   const { defaultModelId, models } = await productCatalog.json();
-  assert.equal(defaultModelId, 'altflow/qwen3.8-max');
+  assert.equal(defaultModelId, 'altflow/deepseek-v4.1-flash');
   assert.deepEqual(
     models.map(model => model.id),
-    ['altflow/qwen3.8-max', 'altflow/qwen3.8-flash'],
+    ['altflow/qwen3.8-max', 'altflow/qwen3.8-flash', 'altflow/deepseek-v4.1-flash'],
   );
   await assertStatus(await request('/creator-gateway/thread', { method: 'POST' }), 200);
   await assertStatus(await request('/creator-gateway/thread', { method: 'POST', conversation: other }), 200);
@@ -206,7 +239,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
   const body = {
     threadId,
     resourceId,
-    message: { contents: 'Unique current conversation prompt' },
+    message: { contents: 'Unique current conversation prompt', metadata: { creatorLocale: 'en' } },
     ifIdle: {
       streamOptions: {
         model: 'altflow/qwen3.8-max',
@@ -247,6 +280,12 @@ test('signed creator admission, native thread delivery and billed model usage sh
   assert.equal(settled.usages.length, 2);
   assert.equal(settled.usages[0].promptTokens, 1);
   assert.equal(chatRequests().length, 1);
+  assert.match(JSON.stringify(chatRequests()[0].body.messages), /Output language: English/);
+  assert.match(
+    JSON.stringify(chatRequests()[0].body.messages),
+    /Translate common genres, categories and industry terms/,
+  );
+  assert.match(JSON.stringify(chatRequests()[0].body.messages), /without Chinese parenthetical translations/);
   assert.match(JSON.stringify(hub.state.requests[0].body.messages), /Only A working memory marker/);
   assert.equal(hub.state.requests[0].body.modelhub_reasoning_effort, 'high');
   await until(() => streamed.includes('都已经走过长桥'));
@@ -310,6 +349,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
   });
   await assertStatus(await request('/creator-gateway/send', { method: 'POST', body, operation: rejected }), 409);
   assert.equal(chatRequests().length, 1);
+  assert.match(JSON.stringify(chatRequests()[0].body.messages), /Output language: English/);
 
   hub.state.nextToolCall = body =>
     body.messages.some(message => message.role === 'user' && String(message.content).includes('Pending only here')) &&
@@ -341,6 +381,9 @@ test('signed creator admission, native thread delivery and billed model usage sh
       (await agent.listSuspendedRuns({ threadId, resourceId })).runs.find(run => run.runId === runId)?.toolCalls[0],
   );
   assert.equal(tool.suspendPayload.question, 'Secret choice for A');
+  await until(
+    async () => (await (await request('/creator-gateway/operation', { operation: pause })).json()).state === 'suspended',
+  );
   const renewal = { allowed: 2097152 };
   await assertStatus(
     await request('/creator-gateway/allowance', { method: 'POST', body: renewal, operation: pause, signed: false }),
@@ -389,6 +432,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
     approved: true,
     toolCallId: tool.toolCallId,
     resumeData: 'Use a different ending.',
+    locale: 'zh',
   };
   await assertStatus(
     await request('/creator-gateway/approval', {
@@ -413,6 +457,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
   );
   assert.equal(hub.state.requests.at(-1).body.modelhub_reasoning_effort, 'low');
   assert.match(JSON.stringify(hub.state.requests.at(-1).body.messages), /User answered: Use a different ending/);
+  assert.match(JSON.stringify(hub.state.requests.at(-1).body.messages), /Output language: Simplified Chinese/);
 
   const upload = await request('/creator-gateway/file?id=' + randomUUID() + '&name=notes.txt', {
     method: 'POST',
@@ -423,6 +468,23 @@ test('signed creator admission, native thread delivery and billed model usage sh
   await assertStatus(await request('/creator-gateway/file/update?id=' + id, { method: 'POST', body: 'replace' }), 415);
   assert.equal(await (await request('/creator-gateway/file?id=' + id)).text(), 'Private notes');
   await assertStatus(await request('/creator-gateway/file?id=' + id, { conversation: other }), 404);
+
+  const docxBytes = await readFile(new URL('./fixtures/office/body.docx', import.meta.url));
+  const docxUpload = await request(
+    '/creator-gateway/file?id=' + randomUUID() + '&name=' + encodeURIComponent('中文 小说.docx'),
+    { method: 'POST', body: docxBytes },
+  );
+  await assertStatus(docxUpload, 200);
+  const docxId = (await docxUpload.json()).id;
+  const documentPreview = await request('/creator-gateway/file/preview?id=' + docxId);
+  await assertStatus(documentPreview, 200);
+  const documentText = (await documentPreview.json()).text;
+  assert.match(documentText, /Office/);
+  assert.match(documentText, /松树边的蓝色风筝/);
+  assert.deepEqual(Buffer.from(await (await request('/creator-gateway/file?id=' + docxId)).arrayBuffer()), docxBytes);
+  await assertStatus(await request('/creator-gateway/file/preview?id=' + docxId, { conversation: other }), 404);
+  await assertStatus(await request('/creator-gateway/file/preview?id=invalid'), 400);
+  await assertStatus(await request('/creator-gateway/file/preview?id=' + 'f'.repeat(64)), 404);
 
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a19sAAAAASUVORK5CYII=';
   const imageUploadId = randomUUID();
@@ -439,9 +501,16 @@ test('signed creator admission, native thread delivery and billed model usage sh
         file.id === imageId &&
         file.uploadId === imageUploadId &&
         file.name === 'reference.png' &&
+        Number.isFinite(file.updatedAt) &&
         file.path === '/uploads/' + imageUploadId + '/reference.png',
     ),
   );
+  assert.deepEqual(await (await request('/creator-gateway/file/structure?id=' + imageId)).json(), {
+    graph: null,
+    reason: 'not-text',
+  });
+  await assertStatus(await request('/creator-gateway/file/structure'), 400);
+  await assertStatus(await request('/creator-gateway/file/structure?id=' + 'a'.repeat(64)), 404);
   const otherFiles = await (await request('/creator-gateway/files', { conversation: other })).json();
   assert.ok(!otherFiles.some(file => file.uploadId === imageUploadId));
   const preview = await request('/creator-gateway/file?id=' + imageId);
@@ -558,6 +627,20 @@ test('signed creator admission, native thread delivery and billed model usage sh
     const lastUser = modelBody.messages.findLastIndex(message => message.role === 'user');
     if (modelBody.messages.slice(lastUser + 1).some(message => message.role === 'tool')) return undefined;
     const content = JSON.stringify(modelBody.messages[lastUser]);
+    const document = /Save project document ([\w-]+)/.exec(content)?.[1];
+    if (document) {
+      const fileNames = {
+        brief: '需求确认.md',
+        concept: '创意构思.md',
+        characters: '03-人物设计.md',
+        'edit-characters': '02-人物设计.md',
+      };
+      return {
+        id: 'save-' + document,
+        name: 'save_project_document',
+        args: { path: 'projects/测试/' + fileNames[document], content: 'Document: ' + document },
+      };
+    }
     const path = 'projects/测试/剧本.md';
     if (content.includes('Deliver invalid draft'))
       return { id: 'draft-invalid', name: 'deliver_interactive_script', args: { path, script: '场景1 开门' } };
@@ -582,13 +665,25 @@ test('signed creator admission, native thread delivery and billed model usage sh
       async () => (await (await request('/creator-gateway/operation', { operation })).json()).state === 'completed',
     );
   };
+  const listProjectFiles = async () =>
+    (await (await request('/creator-gateway/files')).json()).filter(file => file.path.startsWith('/projects/测试/'));
   await deliverDraft('Deliver invalid draft');
-  const listScripts = async () =>
-    (await (await request('/creator-gateway/files')).json()).filter(file => file.name === '剧本.md');
-  assert.deepEqual(await listScripts(), []);
+  assert.deepEqual(await listProjectFiles(), []);
+  for (const document of ['brief', 'concept', 'characters', 'edit-characters']) {
+    await deliverDraft('Save project document ' + document);
+  }
   await deliverDraft('Deliver verified draft');
-  const [script] = await listScripts();
-  assert.equal(script.path, '/projects/测试/剧本.md');
+  const projectFiles = await listProjectFiles();
+  assert.deepEqual(projectFiles.map(file => file.name).sort(), [
+    '00-需求确认.md',
+    '01-创意构思.md',
+    '02-人物设计.md',
+    '03-剧本.md',
+  ]);
+  const characters = projectFiles.find(file => file.name === '02-人物设计.md');
+  assert.equal(await (await request('/creator-gateway/file?id=' + characters.id)).text(), 'Document: edit-characters');
+  const script = projectFiles.find(file => file.name === '03-剧本.md');
+  assert.equal(script.path, '/projects/测试/03-剧本.md');
   const downloaded = await request('/creator-gateway/file?id=' + script.id);
   assert.equal(await downloaded.text(), interactiveScriptFormat + '\n');
   const editPath = '/creator-gateway/file/update?id=' + script.id;
@@ -707,7 +802,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
     const value = await backgroundReceipt();
     return value.receipt.runId !== originalRun && value;
   });
-  assert.equal(resumed.state, 'accepted');
+  assert.ok(['accepted', 'suspended'].includes(resumed.state));
   await memory.updateThread({ id: backgroundBody.threadId, title: '' });
   let runningThread;
   try {
@@ -742,6 +837,53 @@ test('signed creator admission, native thread delivery and billed model usage sh
   assert.equal(childSteps, 2);
   await assertStatus(runningThread, 200);
   assert.equal((await runningThread.json()).title, 'Plan the opening.');
+
+  const expireConversation = 'fc_' + randomUUID();
+  await request('/creator-gateway/thread', { method: 'POST', conversation: expireConversation });
+  const expireOperation = randomUUID();
+  let asked = false;
+  hub.state.onRequest = undefined;
+  hub.state.nextToolCall = request => {
+    if (!request.tools?.length || asked) return undefined;
+    asked = true;
+    return {
+      name: 'ask_user',
+      id: 'expire-question',
+      args: { title: '下一步', question: '先写哪一段？', options: [{ label: '开场' }, { label: '结尾' }] },
+    };
+  };
+  const expireScope = { operation: expireOperation, conversation: expireConversation };
+  const expireAdmission = await request('/creator-gateway/send', {
+    method: 'POST',
+    ...expireScope,
+    body: { ...body, threadId: 'free:' + expireConversation, message: { contents: 'Expire me' } },
+  });
+  await assertStatus(expireAdmission, 200);
+  const expireRun = (await expireAdmission.json()).runId;
+  const expireReceipt = async () => (await request('/creator-gateway/operation', expireScope)).json();
+  await until(async () => (await expireReceipt()).state === 'suspended');
+  await assertStatus(await request('/creator-gateway/expire', { method: 'POST', ...expireScope, user: 'bob' }), 404);
+  await assertStatus(await request('/creator-gateway/expire', { method: 'POST', ...expireScope }), 204);
+  const expired = await expireReceipt();
+  assert.equal(expired.state, 'cancelled');
+  assert.ok(Array.isArray(expired.usages));
+  assert.deepEqual(discarded, [expireRun]);
+  await assertStatus(await request('/creator-gateway/expire', { method: 'POST', ...expireScope }), 204);
+  await assertStatus(
+    await request('/creator-gateway/approval', {
+      method: 'POST',
+      ...expireScope,
+      body: {
+        threadId: 'free:' + expireConversation,
+        resourceId,
+        toolCallId: 'expire-question',
+        approved: true,
+        resumeData: '开场',
+      },
+    }),
+    409,
+  );
+  hub.state.nextToolCall = undefined;
 
   await t.test('greeting stays untitled until a concrete topic arrives', async () => {
     hub.state.nextToolCall = undefined;

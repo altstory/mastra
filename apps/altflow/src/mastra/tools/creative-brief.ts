@@ -11,7 +11,7 @@ const briefSchema = z.object({
 export const creativeBriefTool = createTool({
   id: 'show_creative_brief',
   description:
-    '在对话里展示创作要求摘要：区分用户已确认、暂定假设和仍待决定。需求已足够开始或用户纠正重要决定后调用。不能把建议写成已确认；这是展示工具，仍需用文件工具把同一份要求保存到当前项目的 00-需求确认.md。不要求每次展示后再审批。',
+    '在对话里展示创作要求摘要：区分用户已确认、暂定假设和仍待决定。需求已足够开始或用户纠正重要决定后调用。不能把建议写成已确认。用 save_project_document 把同一份要求写入当前项目的需求确认文档，修改时沿用已有路径。不要求每次展示后再审批。',
   inputSchema: briefSchema,
   outputSchema: briefSchema,
   execute: async input => input,

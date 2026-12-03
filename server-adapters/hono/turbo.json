@@ -1,0 +1,13 @@
+{
+  "$schema": "https://v2-9-16.turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["@mastra/core#build", "@mastra/server#build", "@internal/types-builder#build"],
+      "outputs": ["dist/**"]
+    },
+    "test": {
+      "dependsOn": ["^build", "build"]
+    }
+  }
+}

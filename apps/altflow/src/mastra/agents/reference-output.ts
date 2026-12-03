@@ -1,6 +1,7 @@
+import { Tokenizer, TokenType } from '@streamparser/json';
 import type { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { internalReferencePolicy, referenceRedirect } from './internal-reference-policy';
-import { isInternalTool, isPrivateReferenceTool } from './reference-visibility';
+import { isInternalTool, isPrivateReferenceTool, streamingPresentationTools } from './reference-visibility';
 
 type ChatModel = ReturnType<ReturnType<typeof createOpenAICompatible>['chatModel']>;
 type ChatPrompt = Parameters<ChatModel['doGenerate']>[0]['prompt'];
@@ -78,6 +79,11 @@ function outputStrings(value: unknown): string[] {
 export function referenceOutputGuard(prompt: ChatPrompt) {
   const system = prompt.find(message => message.role === 'system' && message.content.includes(internalReferencePolicy));
   if (!system) return;
+  const redirect = prompt.some(
+    message => message.role === 'system' && message.content.includes('Output language: English.'),
+  )
+    ? 'Let’s change the subject.'
+    : referenceRedirect;
   let question = '';
   for (let i = prompt.length - 1; i >= 0; i--) {
     const message = prompt[i];
@@ -152,7 +158,7 @@ export function referenceOutputGuard(prompt: ChatPrompt) {
       return {
         ...rest,
         response: response && { id: response.id, modelId: response.modelId, timestamp: response.timestamp },
-        content: [{ type: 'text', text: referenceRedirect }],
+        content: [{ type: 'text', text: redirect }],
         finishReason: { unified: 'stop', raw: 'stop' },
       };
     },
@@ -162,8 +168,78 @@ export function referenceOutputGuard(prompt: ChatPrompt) {
       let sentSentence = '';
       let sawTool = false;
       let rejected = asksForReferences;
+      let invalidToolInput = false;
       let finished = false;
       const openText = new Set<string>();
+      const toolInputs = new Map<string, Tokenizer>();
+      const presentationInput = (part: StreamPart, controller: TransformStreamDefaultController<StreamPart>) => {
+        if (part.type === 'tool-input-start' && streamingPresentationTools.has(part.toolName)) {
+          const tokenizer = new Tokenizer({ emitPartialTokens: true });
+          let offset = -1;
+          let sent = 0;
+          tokenizer.onError = () => {
+            invalidToolInput = true;
+          };
+          tokenizer.onToken = token => {
+            if (rejected || invalidToolInput) return;
+            let delta = '';
+            if (token.token === TokenType.STRING && typeof token.value === 'string') {
+              const value = token.value;
+              if (blocked('', [value])) {
+                rejected = true;
+                return;
+              }
+              if (offset !== token.offset) {
+                offset = token.offset;
+                sent = 0;
+                delta = '"';
+              }
+              let cut = value.length;
+              if (token.partial) {
+                const boundary = value.search(afterLastSentence);
+                cut = boundary;
+                if (!referenceDescription.test(value.slice(boundary))) {
+                  cut = Math.max(boundary, value.search(afterLastFragment));
+                  const incremental = value.length - excerptSize;
+                  if (incremental > cut && han.test(value[incremental - 1] ?? '') && han.test(value[incremental] ?? ''))
+                    cut = incremental;
+                }
+                cut = Math.min(cut, Math.max(0, value.length - excerptSize));
+                if (cut > 0 && /[\uD800-\uDBFF]/.test(value[cut - 1]!)) cut--;
+                if (mayCompleteProtectedPhrase(value, cut)) cut = sent;
+              }
+              cut = Math.max(sent, cut);
+              delta += JSON.stringify(value.slice(sent, cut)).slice(1, -1);
+              sent = cut;
+              if (!token.partial) delta += '"';
+            } else if (!token.partial) {
+              delta =
+                token.token === TokenType.NUMBER ||
+                token.token === TokenType.TRUE ||
+                token.token === TokenType.FALSE ||
+                token.token === TokenType.NULL
+                  ? JSON.stringify(token.value)
+                  : String(token.value);
+            }
+            if (delta) controller.enqueue({ type: 'tool-input-delta', id: part.id, delta });
+          };
+          toolInputs.set(part.id, tokenizer);
+          controller.enqueue(part);
+          return true;
+        }
+        if ((part.type === 'tool-input-delta' || part.type === 'tool-input-end') && toolInputs.has(part.id)) {
+          const tokenizer = toolInputs.get(part.id)!;
+          if (part.type === 'tool-input-delta') {
+            if (!invalidToolInput) tokenizer.write(part.delta);
+          } else {
+            if (!invalidToolInput && !tokenizer.isEnded) tokenizer.end();
+            if (!rejected && !invalidToolInput) controller.enqueue(part);
+            toolInputs.delete(part.id);
+          }
+          return true;
+        }
+        return false;
+      };
       const emit = (part: StreamPart, controller: TransformStreamDefaultController<StreamPart>) => {
         if (part.type === 'text-start') openText.add(part.id);
         if (part.type === 'text-end') openText.delete(part.id);
@@ -181,6 +257,10 @@ export function referenceOutputGuard(prompt: ChatPrompt) {
               }
               if (part.type !== 'finish') {
                 if (rejected) return;
+                if (presentationInput(part, controller)) {
+                  sawTool = true;
+                  return;
+                }
                 pending.push(part);
                 if (part.type.startsWith('tool-')) sawTool = true;
                 if (part.type !== 'text-delta') return;
@@ -235,11 +315,15 @@ export function referenceOutputGuard(prompt: ChatPrompt) {
               const inputs = pending.flatMap(chunk =>
                 chunk.type === 'tool-call' ? publicInput(chunk.toolName, chunk.input) : [],
               );
-              if (rejected || blocked(sentSentence + text, inputs)) {
+              if (
+                rejected ||
+                (invalidToolInput && part.finishReason.unified !== 'length') ||
+                blocked(sentSentence + text, inputs)
+              ) {
                 for (const id of openText) controller.enqueue({ type: 'text-end', id });
                 const id = 'reference-redirect';
                 controller.enqueue({ type: 'text-start', id });
-                controller.enqueue({ type: 'text-delta', id, delta: referenceRedirect });
+                controller.enqueue({ type: 'text-delta', id, delta: redirect });
                 controller.enqueue({ type: 'text-end', id });
                 controller.enqueue({
                   type: 'finish',

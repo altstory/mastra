@@ -1,4 +1,4 @@
-import { EPISODE, SCENE, INTERACTION, OPTION, JUMP, MERGE, CLOSING, EPISODE_END } from './script-syntax';
+import { EPISODE, SCENE, INTERACTION, OPTION, JUMP, MERGE, CLOSING, EPISODE_END, scriptLines } from './script-syntax';
 export { OPTION, JUMP } from './script-syntax';
 
 export const PATH_COUNT_LIMIT = 128;
@@ -58,8 +58,7 @@ export function parseScenes(script: string) {
   let episode = 0;
   let current: SceneNode | undefined;
   let interaction: SceneNode | undefined;
-  for (const raw of script.split(/\r?\n/)) {
-    const line = raw.trim();
+  for (const { text: line } of scriptLines(script).lines) {
     if (!line) continue;
     const ep = line.match(EPISODE);
     if (ep && !SCENE.test(line)) {

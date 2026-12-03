@@ -13,6 +13,65 @@ import { internalReferencePolicy, referenceRedirect } from '../src/mastra/agents
 import { projectConversation } from '../src/mastra/agents/reference-visibility.ts';
 import { modelHubFixture } from './modelhub-fixture.mjs';
 
+test('a ModelHub output limit preserves existing text and never commits that step’s tool call', async t => {
+  const hub = await modelHubFixture();
+  t.after(hub.close);
+  const finishLogs = [];
+  t.mock.method(console, 'info', line => {
+    const prefix = '[altflow modelhub] ';
+    if (typeof line === 'string' && line.startsWith(prefix)) finishLogs.push(JSON.parse(line.slice(prefix.length)));
+  });
+  const gateway = new ModelHubGateway({ apiKey: 'test', baseURL: hub.baseURL });
+  const model = await gateway.resolveLanguageModel({ modelId: 'deepseek-v4-pro' });
+  const options = {
+    prompt: [{ role: 'user', content: [{ type: 'text', text: 'Write the report.' }] }],
+    tools: [{ type: 'function', name: 'save_project_document', inputSchema: { type: 'object' } }],
+  };
+  hub.state.toolCall = { name: 'save_project_document', args: { content: 'Do not save this step' } };
+  hub.state.toolPrelude = 'The report already has a summary.';
+  hub.state.finishReason = 'length';
+  const parts = [];
+  for await (const part of (await model.doStream(options)).stream) parts.push(part);
+  assert.equal(
+    parts
+      .filter(part => part.type === 'text-delta')
+      .map(part => part.delta)
+      .join(''),
+    hub.state.toolPrelude,
+  );
+  assert.deepEqual(
+    parts.filter(part => part.type === 'tool-call'),
+    [],
+  );
+  assert.equal(parts.at(-1).finishReason.raw, 'length');
+  const generation = await model.doGenerate(options);
+  assert.deepEqual(
+    generation.content.filter(part => part.type === 'tool-call'),
+    [],
+  );
+  assert.equal(generation.finishReason.unified, 'length');
+  hub.state.finishReason = 'tool_calls';
+  const successful = [];
+  for await (const part of (await model.doStream(options)).stream) successful.push(part);
+  assert.deepEqual(
+    successful.filter(part => part.type === 'tool-call').map(part => JSON.parse(part.input)),
+    [hub.state.toolCall.args],
+  );
+  assert.deepEqual(
+    finishLogs.map(log => log.finish_reason),
+    ['length', 'length', 'tool_calls'],
+  );
+  for (const log of finishLogs.slice(0, 2))
+    assert.deepEqual(log.discardedTools, [
+      {
+        name: 'save_project_document',
+        argumentBytes: Buffer.byteLength(JSON.stringify(hub.state.toolCall.args)),
+      },
+    ]);
+  assert.deepEqual(finishLogs[2].discardedTools, []);
+  assert.equal(finishLogs[0].outputTokens, parts.at(-1).usage.outputTokens.total);
+});
+
 test('creator records a normal script choice in internal working memory and continues the creative reply', async t => {
   const hub = await modelHubFixture();
   t.after(hub.close);
@@ -342,7 +401,7 @@ test('missing or unavailable model/info never fabricates a context capacity or b
   assert.equal((await gateway.resolveLanguageModel({ modelId: 'deepseek-v4-pro' })).modelId, 'deepseek-v4-pro');
 });
 
-test('gateway caps output for every call while retaining the physical model/info limit', async t => {
+test('gateway bounds output by the model/info limit and the product ceiling', async t => {
   const hub = await modelHubFixture();
   t.after(hub.close);
   const gateway = new ModelHubGateway({ apiKey: 'test', baseURL: hub.baseURL });
@@ -352,7 +411,12 @@ test('gateway caps output for every call while retaining the physical model/info
     prompt: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }],
     maxOutputTokens: 64000,
   });
-  assert.equal(hub.state.requests.at(-1).body.max_tokens, 8192);
+  assert.equal(hub.state.requests.at(-1).body.max_tokens, 64000);
+  await model.doGenerate({
+    prompt: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }],
+    maxOutputTokens: 500000,
+  });
+  assert.equal(hub.state.requests.at(-1).body.max_tokens, 65536);
   await model.doGenerate({
     prompt: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }],
     maxOutputTokens: 100,
@@ -360,25 +424,72 @@ test('gateway caps output for every call while retaining the physical model/info
   assert.equal(hub.state.requests.at(-1).body.max_tokens, 100);
 });
 
-test('deployment model policy limits listing and execution to Qwen with medium defaults', async t => {
+test('deployment model policy supports Qwen medium and all four DeepSeek Flash levels', async t => {
+  const { conversationModels, defaultReasoningLevel, defaultReasoningLevels } =
+    await import('../src/mastra/model-policy.ts');
   const hub = await modelHubFixture();
   t.after(hub.close);
   const qwen = hub.state.catalog.free_chat_models[1];
   qwen.thinking_options.push({ ...qwen.thinking_options[0], level: 'medium', target: 'qwen-medium' });
   hub.state.catalog.free_chat_models.push({ ...structuredClone(qwen), id: 'qwen3.8-flash' });
+  hub.state.catalog.free_chat_models.push({
+    ...structuredClone(qwen),
+    id: 'deepseek-v4.1-flash',
+    default_thinking_level: 'off',
+    thinking_options: ['off', 'low', 'high', 'max'].map(level => ({
+      level,
+      target: level === 'off' ? 'deepseek-flash' : 'deepseek-flash-thinking',
+      supports_thinking_level: level !== 'off',
+      supports_thinking_budget: false,
+    })),
+  });
   const gateway = new ModelHubGateway({
     apiKey: 'test',
     baseURL: hub.baseURL,
-    allowedModels: ['qwen3.8-flash', 'qwen3.8-max'],
-    defaultReasoningLevel: 'medium',
+    allowedModels: conversationModels,
+    defaultReasoningLevel,
+    defaultReasoningLevels,
   });
   const provider = (await gateway.fetchProviders()).altflow;
-  assert.deepEqual([...provider.models].sort(), ['qwen3.8-flash', 'qwen3.8-max']);
-  for (const id of provider.models) {
+  assert.deepEqual([...provider.models].sort(), ['deepseek-v4.1-flash', 'qwen3.8-flash', 'qwen3.8-max']);
+  for (const id of ['qwen3.8-flash', 'qwen3.8-max']) {
     assert.equal(provider.modelReasoning[id].defaultLevel, 'medium');
     const model = await gateway.resolveLanguageModel({ modelId: id });
     await model.doGenerate({ prompt: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }] });
     assert.equal(hub.state.requests.at(-1).body.model, 'qwen-medium');
   }
+  assert.equal(provider.modelReasoning['deepseek-v4.1-flash'].defaultLevel, 'high');
+  const deepseek = await gateway.resolveLanguageModel({ modelId: 'deepseek-v4.1-flash' });
+  const prompt = [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }];
+  await deepseek.doGenerate({ prompt });
+  assert.equal(hub.state.requests.at(-1).body.modelhub_reasoning_effort, 'high');
+  for (const level of ['off', 'low', 'high', 'max']) {
+    await deepseek.doGenerate({ prompt, providerOptions: { altflow: { reasoningLevel: level } } });
+    const body = hub.state.requests.at(-1).body;
+    assert.equal(body.model, level === 'off' ? 'deepseek-flash' : 'deepseek-flash-thinking');
+    assert.equal(body.modelhub_reasoning_effort, level === 'off' ? undefined : level);
+  }
+  await assert.rejects(deepseek.doGenerate({ prompt, providerOptions: { altflow: { reasoningLevel: 'medium' } } }));
   await assert.rejects(gateway.resolveLanguageModel({ modelId: 'deepseek-v4-pro' }));
+});
+
+test('a hung ModelHub upstream is aborted by the configured no-progress timeout', async t => {
+  const hub = await modelHubFixture();
+  t.after(hub.close);
+  t.after(() => {
+    hub.state.blocked = false;
+  });
+  const gateway = new ModelHubGateway({
+    apiKey: 'test',
+    baseURL: hub.baseURL,
+    progressTimeouts: { firstByteMs: 150, idleMs: 150 },
+  });
+  const model = await gateway.resolveLanguageModel({ modelId: 'qwen3.8-max' });
+  hub.state.blocked = true;
+  const started = Date.now();
+  await assert.rejects(
+    model.doGenerate({ prompt: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }] }),
+    /没有响应/,
+  );
+  assert.ok(Date.now() - started < 5000);
 });

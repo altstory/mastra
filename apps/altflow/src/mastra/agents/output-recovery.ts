@@ -1,0 +1,89 @@
+import type { IterationCompleteContext, MastraDBMessage } from '@mastra/core/agent';
+import type { Processor, ProcessInputStepArgs, ProcessOutputStepArgs } from '@mastra/core/processors';
+import { z } from 'zod';
+
+const tag = 'altflow-output-recovery';
+const eventType = 'data-creator-output-recovery';
+const recoverySchema = z.object({
+  runId: z.string(),
+  attempt: z.number().int().nonnegative(),
+  status: z.enum(['retrying', 'summarizing', 'recovered', 'exhausted']),
+});
+type Recovery = z.infer<typeof recoverySchema>;
+
+function latestRecovery(messages: MastraDBMessage[], runId: string | undefined) {
+  for (const message of [...messages].reverse()) {
+    for (const part of [...(message.content.parts ?? [])].reverse()) {
+      if (part.type !== eventType) continue;
+      const parsed = recoverySchema.safeParse('data' in part ? part.data : undefined);
+      if (parsed.success && parsed.data.runId === runId) return parsed.data;
+    }
+  }
+}
+
+export function continueOutputRecovery(context: IterationCompleteContext) {
+  const recovery = latestRecovery(context.messages, context.runId);
+  if (recovery?.status === 'exhausted') return { continue: false };
+  if (
+    context.finishReason === 'length' &&
+    recovery &&
+    (recovery.status === 'retrying' || recovery.status === 'summarizing')
+  ) {
+    return { continue: true };
+  }
+}
+
+export class OutputRecovery implements Processor {
+  readonly id = tag;
+
+  processInputStep(args: ProcessInputStepArgs) {
+    args.state.runId = args.runId;
+    args.state.abortSignal = args.abortSignal;
+    args.messageList.clearSystemMessages(tag);
+    const stored = recoverySchema.safeParse(args.state.recovery);
+    const recovery =
+      stored.success && stored.data.runId === args.runId
+        ? stored.data
+        : latestRecovery(args.messageList.get.all.db(), args.runId);
+    args.state.recovery = recovery;
+    if (!recovery || recovery.status === 'recovered' || recovery.status === 'exhausted') return;
+    if (recovery.status === 'summarizing') {
+      args.messageList.addSystem(
+        'Automatic recovery could not finish the requested operation. Do not retry it. Give a brief, honest answer in the current output language: describe what is actually saved, what remains unfinished, and that the user can ask a new question or change the request. Never claim an unsaved document was saved. Prioritize any new user instruction. Keep this final answer under 200 words.',
+        tag,
+      );
+      return { activeTools: [], tools: {}, toolChoice: 'none' as const };
+    }
+    args.messageList.addSystem(
+      `An earlier model output in this turn was truncated by the provider's output limit. Only tool calls in that truncated step were NOT executed; successful actions in other steps remain committed. This is automatic repair ${recovery.attempt} of 2 in the same user turn. Prioritize new user instructions and do not repeat already delivered text or successful actions.
+If a document was too long: write a small section to a draft file under drafts/ using the workspace file tools, then read and edit that draft in small sections. Keep each section under 2000 characters. Never overwrite an existing final document with a partial draft. Inspect the draft before retrying an edit; a previous successful write must not be duplicated. When the draft is complete, call save_project_document with path and sourcePath (the draft path), NOT the full content. For interactive scripts, call deliver_interactive_script with path and sourcePath, so the server validates and saves the draft. Do not emit the entire document again in a single tool call.
+If a presentation or question was too long, make a concise preview or reference the saved file. If only reply text was truncated, finish it briefly from where it stopped.`,
+      tag,
+    );
+  }
+
+  async processOutputStep(args: ProcessOutputStepArgs) {
+    const runId = args.state.runId;
+    if (typeof runId !== 'string' || (args.state.abortSignal as AbortSignal | undefined)?.aborted)
+      return args.messageList;
+    const previous = recoverySchema.safeParse(args.state.recovery);
+    const recovery = previous.success ? previous.data : undefined;
+    let next: Recovery | undefined;
+    if (recovery?.status === 'summarizing') {
+      next = { ...recovery, status: 'exhausted' };
+    } else if (args.finishReason === 'length') {
+      const attempt = recovery?.attempt ?? 0;
+      next = { runId, attempt: Math.min(attempt + 1, 2), status: attempt < 2 ? 'retrying' : 'summarizing' };
+    } else if (recovery?.status === 'retrying' && args.finishReason === 'stop' && !args.toolCalls?.length) {
+      next = { ...recovery, status: 'recovered' };
+    }
+    if (next) {
+      args.state.recovery = next;
+      await args.writer?.custom({ type: eventType, data: next });
+      console.info(
+        '[altflow recovery] ' + JSON.stringify({ ...next, step: args.stepNumber, finishReason: args.finishReason }),
+      );
+    }
+    return args.messageList;
+  }
+}

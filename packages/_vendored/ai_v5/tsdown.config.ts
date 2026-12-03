@@ -102,6 +102,7 @@ export default defineConfig({
     '@vercel/oidc': vercelOidcStubPath,
   },
   onSuccess: async () => {
+    if (process.env.ALTFLOW_AGENT_RUNTIME_BUILD === '1') return;
     const { copyAIDtsFiles } = await import(new URL('./scripts/copy-ai-dts-files.ts', import.meta.url).href);
     const dtsFiles = await copyAIDtsFiles();
 

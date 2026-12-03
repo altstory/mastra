@@ -24,11 +24,15 @@ import {
 } from '../creator-meter';
 import { creatorFileId as fileId } from '../creator-file-id';
 import { defaultConversationModel } from '../model-policy';
+import { OfficeReader } from '../services/office';
 import type { ConversationFiles } from '../services/conversation-files';
 import { FileStorageError, type UserFile } from '../user-storage';
 import { SubagentError, type SubagentRuntime } from '../subagents/runtime';
+import { creatorLocaleKey, creatorLocaleSchema } from '../agents/creator-output-language';
 import { projectConversation } from '../agents/reference-visibility';
 import { isGreetingOnly } from '../services/conversation-title';
+import { fileStructure, fileStructureLimit } from '../services/file-structure';
+import { decodePlainText } from '../services/plain-text';
 
 const attachmentId = z.string().regex(/^[a-f0-9]{64}$/);
 const uploadIdSchema = z.uuid();
@@ -42,6 +46,7 @@ function creatorFileEntry(file: UserFile) {
     id: fileId(file.path, String(file.updatedAt)),
     name: file.name,
     size: file.size,
+    updatedAt: new Date(file.updatedAt).getTime(),
     path: file.path,
     ...(uploadIdSchema.safeParse(uploadId).success ? { uploadId } : {}),
     editable: file.source === 'generated' && file.size <= editableFileLimit && editableFile.test(file.name),
@@ -85,14 +90,18 @@ export async function creatorGatewayRoutes({
   db,
   catalog,
   files,
+  documents = new OfficeReader(files),
   subagents,
+  discardRun,
 }: {
   accounts: ReturnType<typeof createAltFlowAuth>;
   agent: Agent;
   db: Client;
   catalog: ModelHubGateway;
   files: ConversationFiles;
+  documents?: OfficeReader;
   subagents?: SubagentRuntime;
+  discardRun?: (runId: string) => Promise<void>;
 }) {
   await db.execute(`CREATE TABLE IF NOT EXISTS creator_gateway_receipts (
     id TEXT PRIMARY KEY, thread TEXT NOT NULL, resource TEXT NOT NULL,
@@ -164,6 +173,15 @@ export async function creatorGatewayRoutes({
       args: [state, Date.now(), id],
     });
 
+  const awaitingUser = async (thread: string, resource: string, runId: unknown) => {
+    const { runs } = await agent.listSuspendedRuns({ threadId: thread, resourceId: resource });
+    return (
+      runs
+        .find(run => run.runId === runId)
+        ?.toolCalls.some(call => ['ask_user', 'submit_plan'].includes(call.toolName ?? '')) ?? false
+    );
+  };
+
   const meters = new Map<string, CreatorMeter>();
   const operationMeter = (operationId: string, tokenBudget: number) => {
     let meter = meters.get(operationId);
@@ -203,7 +221,18 @@ export async function creatorGatewayRoutes({
         if (reason === 'aborted') meter?.controller?.abort();
         while (meter?.background?.size) await Promise.allSettled([...meter.background]);
         if (reason !== 'aborted') reason = meter?.rootFinishReason ?? reason;
-        if (reason === 'suspended' || outputWatchers.get(id) !== watcher) return;
+        if (outputWatchers.get(id) !== watcher) return;
+        if (reason === 'suspended') {
+          const row = (
+            await db.execute({ sql: 'SELECT thread,resource,run_id FROM creator_gateway_receipts WHERE id=?', args: [id] })
+          ).rows[0];
+          if (row && (await awaitingUser(String(row.thread), String(row.resource), row.run_id)))
+            await db.execute({
+              sql: "UPDATE creator_gateway_receipts SET state='suspended',updated_ms=? WHERE id=? AND state='accepted'",
+              args: [Date.now(), id],
+            });
+          return;
+        }
         await setState(
           id,
           reason === 'aborted'
@@ -420,6 +449,27 @@ export async function creatorGatewayRoutes({
         });
       });
     }),
+    route('file/preview', 'GET', async ({ request, claims, thread }) => {
+      const id = new URL(request.url).searchParams.get('id');
+      if (!attachmentId.safeParse(id).success) return new Response(null, { status: 400 });
+      return files.run({ owner: claims.userId, root: thread }, async () => {
+        const entry = (await files.list(claims.userId)).find(file => fileId(file.path, String(file.updatedAt)) === id);
+        if (!entry) return new Response(null, { status: 404 });
+        const text = await documents.read(claims.userId, entry.path, request.signal);
+        return Response.json({ text, format: 'text' }, { headers: { 'Cache-Control': 'private, no-store' } });
+      });
+    }),
+    route('file/structure', 'GET', async ({ request, claims, thread }) => {
+      const id = new URL(request.url).searchParams.get('id');
+      if (!id) return new Response(null, { status: 400 });
+      return files.run({ owner: claims.userId, root: thread }, async () => {
+        const entry = (await files.list(claims.userId)).find(file => fileId(file.path, String(file.updatedAt)) === id);
+        if (!entry) return new Response(null, { status: 404 });
+        if (!editableFile.test(entry.name) || entry.size > fileStructureLimit)
+          return Response.json({ graph: null, reason: 'not-text' });
+        return Response.json(fileStructure(decodePlainText(await files.read(claims.userId, entry.path))));
+      });
+    }),
     route('file/update', 'POST', async ({ request, claims, thread }) => {
       const id = attachmentId.safeParse(new URL(request.url).searchParams.get('id'));
       if (!id.success) return new Response(null, { status: 400 });
@@ -474,7 +524,8 @@ export async function creatorGatewayRoutes({
     route('allowance', 'POST', async ({ request, claims, thread, resource }) => {
       if (!claims.operationId) return new Response(null, { status: 400 });
       const row = await lookup(claims.operationId, thread, resource);
-      if (!row || !['accepted', 'dispatching'].includes(String(row.state))) return new Response(null, { status: 409 });
+      if (!row || !['accepted', 'dispatching', 'suspended'].includes(String(row.state)))
+        return new Response(null, { status: 409 });
       const body = z
         .strictObject({ allowed: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER), denied: z.boolean().optional() })
         .safeParse(await request.json());
@@ -498,9 +549,10 @@ export async function creatorGatewayRoutes({
       ) {
         const running = agent.getActiveThreadRunId({ threadId: thread, resourceId: resource });
         const { runs } = await agent.listSuspendedRuns({ threadId: thread, resourceId: resource });
-        if (running !== row.run_id && !runs.some(run => run.runId === row.run_id)) {
-          state = 'interrupted';
-          await setState(claims.operationId, state);
+        if (running !== row.run_id) {
+          const run = runs.find(item => item.runId === row.run_id);
+          state = !run ? 'interrupted' : run.toolCalls.some(call => ['ask_user', 'submit_plan'].includes(call.toolName ?? '')) ? 'suspended' : state;
+          if (state !== 'accepted') await setState(claims.operationId, state);
         }
       }
       const title =
@@ -532,6 +584,7 @@ export async function creatorGatewayRoutes({
           toolCallId: z.string().min(1).max(256),
           approved: z.boolean(),
           resumeData: z.unknown().optional(),
+          locale: creatorLocaleSchema.optional(),
         })
         .safeParse(await request.json());
       if (!operationId || !tokenBudget || !parsed.success) return new Response(null, { status: 400 });
@@ -548,7 +601,7 @@ export async function creatorGatewayRoutes({
         })
       ).rows[0];
       if (prior?.receipt && prior.answer_hash === digest) return Response.json(JSON.parse(String(prior.receipt)));
-      if (prior || row.state !== 'accepted') return new Response(null, { status: 409 });
+      if (prior || !['accepted', 'suspended'].includes(String(row.state))) return new Response(null, { status: 409 });
       const runId = String(row.run_id);
       const { runs } = await agent.listSuspendedRuns({ threadId: thread, resourceId: resource });
       const tool = runs.find(run => run.runId === runId)?.toolCalls.find(item => item.toolCallId === toolCallId);
@@ -583,7 +636,21 @@ export async function creatorGatewayRoutes({
         args: [operationId, toolCallId, digest],
       });
       if (claim.rowsAffected !== 1) return new Response(null, { status: 409 });
+      if (row.state === 'suspended') {
+        const resumed = await db.execute({
+          sql: "UPDATE creator_gateway_receipts SET state='accepted',updated_ms=? WHERE id=? AND state='suspended'",
+          args: [Date.now(), operationId],
+        });
+        if (resumed.rowsAffected !== 1) {
+          await db.execute({
+            sql: 'DELETE FROM creator_gateway_approvals WHERE operation_id=? AND tool_call_id=? AND answer_hash=? AND receipt IS NULL',
+            args: [operationId, toolCallId, digest],
+          });
+          return new Response(null, { status: 409 });
+        }
+      }
       const requestContext = scopedContext(claims, resource);
+      if (parsed.data.locale) requestContext.set(creatorLocaleKey, parsed.data.locale);
       const output = await creatorMeterContext
         .run(operationMeter(operationId, tokenBudget), () =>
           agent.resumeStream(answer, {
@@ -601,6 +668,11 @@ export async function creatorGatewayRoutes({
             .find(run => run.runId === runId)
             ?.toolCalls.some(call => call.toolCallId === toolCallId);
           if (stillPending) {
+            if (row.state === 'suspended')
+              await db.execute({
+                sql: "UPDATE creator_gateway_receipts SET state='suspended',updated_ms=? WHERE id=? AND state='accepted'",
+                args: [Date.now(), operationId],
+              });
             await db.execute({
               sql: 'DELETE FROM creator_gateway_approvals WHERE operation_id=? AND tool_call_id=? AND answer_hash=? AND receipt IS NULL',
               args: [operationId, toolCallId, digest],
@@ -615,6 +687,21 @@ export async function creatorGatewayRoutes({
         args: [JSON.stringify(result), operationId, toolCallId],
       });
       return Response.json(result);
+    }),
+    route('expire', 'POST', async ({ claims, thread, resource }) => {
+      if (!claims.operationId) return new Response(null, { status: 400 });
+      const row = await lookup(claims.operationId, thread, resource);
+      if (!row) return new Response(null, { status: 404 });
+      if (row.state === 'cancelled') return new Response(null, { status: 204 });
+      if (row.state !== 'suspended' || !row.run_id) return new Response(null, { status: 409 });
+      const claimed = await db.execute({
+        sql: "UPDATE creator_gateway_receipts SET state='cancelled',updated_ms=? WHERE id=? AND state='suspended'",
+        args: [Date.now(), claims.operationId],
+      });
+      if (claimed.rowsAffected !== 1) return new Response(null, { status: 409 });
+      meters.delete(claims.operationId);
+      await discardRun?.(String(row.run_id)).catch(() => {});
+      return new Response(null, { status: 204 });
     }),
     route('seal', 'POST', async ({ claims, thread, resource }) => {
       if (!claims.operationId) return new Response(null, { status: 400 });
@@ -666,7 +753,8 @@ export async function creatorGatewayRoutes({
           return Response.json({ error: 'No matching creator run' }, { status: 409 });
         const prior = await lookupSteer(steerId);
         if (prior) return steerResponse(prior);
-        if (existing.state !== 'accepted') return Response.json({ error: 'Creator run ended' }, { status: 409 });
+        if (!['accepted', 'suspended'].includes(String(existing.state)))
+          return Response.json({ error: 'Creator run ended' }, { status: 409 });
       } else {
         if (existing) return existingResponse(existing);
         const saved = await db.execute({
@@ -753,7 +841,9 @@ export async function creatorGatewayRoutes({
         metadata: {
           ...Object.fromEntries(
             Object.entries(message.metadata ?? {}).filter(
-              ([key, value]) => key === 'clientMessageId' && typeof value === 'string' && value.length <= 100,
+              ([key, value]) =>
+                (key === 'clientMessageId' && typeof value === 'string' && value.length <= 100) ||
+                (key === 'creatorLocale' && creatorLocaleSchema.safeParse(value).success),
             ),
           ),
           ...(displayAttachments.length ? { creatorAttachments: displayAttachments } : {}),

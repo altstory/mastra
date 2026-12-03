@@ -4,7 +4,7 @@
 
 ## 能力
 
-显式工具：count-text、web_fetch、ask_user、submit_plan、task_write、task_update、task_complete、task_check、session_search、present、validate_script_format、project_status、analyze_script_graph、show_branch_graph、show_creative_brief、show_creative_work、deliver_interactive_script、story_ledger_read、story_ledger_save。配置搜索凭据后再注册 web_search，共 19 个。另有动态子智能体与团队工具 10 个：subagent、subagent_fork、list_agents、send_message、wait_agent、interrupt_agent、team_task_create/get/list/update；总计 29 个，配置搜索后为 30 个。
+显式工具：count-text、web_fetch、ask_user、submit_plan、task_write、task_update、task_complete、task_check、session_search、present、validate_script_format、project_status、save_project_document、analyze_script_graph、show_branch_graph、show_creative_brief、show_creative_work、deliver_interactive_script、story_ledger_read、story_ledger_save。共 20 个。配置搜索凭据后再注册 web_search。另有动态子智能体与团队工具 10 个：subagent、subagent_fork、list_agents、send_message、wait_agent、interrupt_agent、team_task_create/get/list/update；总计 30 个，配置搜索后为 31 个。
 
 工作区文件、知识库、技能、recall、工作流仍使用 Mastra 原生工具。动态子智能体基于原生 Agent/Memory/Signal 运行，调度与持久化由 `subagents/` 管理。`/altflow/tools/catalog` 是鉴权只读目录，显示来源及未配置原因，不提供运行时工具的无会话执行旁路。
 
@@ -34,7 +34,7 @@ pnpm --filter @internal/altflow test
 
 依据 DSH 源码：`packages/subagent/subagent/src/index.ts` 默认 maxActiveSubagents=8、maxDepth=1；`packages/core/agent-loop/src/constants.ts` 默认并行工具容量 10。8 是活跃容量，不是步数。
 
-`agents/execution-policy.ts` 统一执行容量。ALTFLOW_MAX_ACTIVE_SUBAGENTS、ALTFLOW_MAX_PARALLEL_TOOL_CALLS 可覆盖默认值。Mastra 数字 maxSteps 使用 MAX_SAFE_INTEGER 适配持续执行，不额外设置固定步数预算。
+`agents/execution-policy.ts` 统一执行容量。ALTFLOW_MAX_ACTIVE_SUBAGENTS、ALTFLOW_MAX_PARALLEL_TOOL_CALLS 可覆盖默认值。maxSteps 默认 500，只兜住失控的工具循环，用 ALTFLOW_MAX_STEPS 调整；到达上限时 Mastra 正常结束该轮，已有输出保留。模型调用只有「无进展超时」（无总时长上限）：ALTFLOW_MODEL_FIRST_BYTE_TIMEOUT_MS、ALTFLOW_MODEL_IDLE_TIMEOUT_MS 默认 300000（0 为关闭），ALTFLOW_MODEL_MAX_RETRIES 默认 2。ALTFLOW_DRAIN_TIMEOUT_MS 默认 20000，配合 docker stop --time 30；`process-guards.ts` 兜住 unhandledRejection/uncaughtException，ALTFLOW_PROCESS_GUARDS=off 可关闭。
 
 动态助手独立后台运行，完成后通知主智能体；可分叉、发现、消息、等待、打断与继续。团队开关只控制共享任务板。任务、消息和子会话元数据均保存到服务端 LibSQL。详细契约、冷恢复与验证边界见 `DSH-SUBAGENT-HANDOFF.md`。
 
@@ -62,7 +62,7 @@ show_creative_brief 展示 confirmed、assumptions、undecided 三类创作要�
 
 ## 创作过程中的成果与反馈
 
-show_creative_work 接收 `{ work }`，按 work.kind 展示 directions（2–4 个方案）、characters（1–6 个人物）、outline（1–12 个情节节点）、excerpt（最多 8000 字符的试写）或 document（1–8 个分节摘要，每节最多 3000 字符）。它只展示，不保存文件、不表示用户确认。
+show_creative_work 接收 `{ work }` 并返回 `{ id, work }`；directions 等数组字段被编码成 JSON 字符串时会先解码。ask_user 可用 `previewId` 引用这个 id（与内嵌 `preview` 二选一），服务端从当前对话中还原为完整预览，按 work.kind 展示 directions（2–4 个方案）、characters（1–6 个人物）、outline（1–12 个情节节点）、excerpt（最多 8000 字符的试写）或 document（1–8 个分节摘要，每节最多 3000 字符）。它只展示，不保存文件、不表示用户确认。
 
 ask_user 的可选 preview 接收同一结构，在问题上方展示所评阅成果；暂停载荷和成功回答都保留 preview、背景和全部原始选项，刷新后仍可回看当时版本。需要反馈时直接使用 ask_user.preview，不先重复调用展示工具。普通初始问题不必带预览。继续复用原生 suspend/resume，不新增审批机制。
 

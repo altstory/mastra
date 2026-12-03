@@ -13,6 +13,7 @@ import type {
 } from '@mastra/core/workspace';
 import type { WorkspaceFiles } from './services/conversation-files';
 import { decodePlainText, isPlainTextDocument } from './services/plain-text';
+import { projectDocumentPath } from './services/project-documents';
 import { FileStorageError, filePath } from './user-storage.ts';
 
 /** All agent file tools use the same private namespace and quota as uploads. */
@@ -41,6 +42,8 @@ export class UserFilesystem extends MastraFilesystem {
     }
   }
   async writeFile(path: string, content: FileContent, options?: WriteOptions) {
+    if (projectDocumentPath.safeParse(filePath(path)).success && !(await this.exists(path)))
+      throw new FileStorageError('新项目文档请用 save_project_document 保存，剧本请用 deliver_interactive_script');
     await this.store.write(this.owner, path, Buffer.from(content), options);
   }
   async appendFile(path: string, content: FileContent) {

@@ -37,7 +37,123 @@ cleanup_agent_images() {
   done <<< "$images"
 }
 
-[[ "${BASH_SOURCE[0]}" == "$0" ]] || return 0
+# 健康检查等待参数；默认值（450 次 x 2 秒，约 15 分钟）即线上行为，仅供测试缩短。
+health_check_attempts="${AGENT_HEALTH_CHECK_ATTEMPTS:-450}"
+health_check_interval="${AGENT_HEALTH_CHECK_INTERVAL:-2}"
+
+# 停容器的等待秒数。追踪库关闭时要合并日志，等待过短会被强杀在半途，留下打不开的日志文件。
+stop_timeout="${ALTFLOW_AGENT_STOP_TIMEOUT:-120}"
+# 容器内存上限。超出部分先用宿主机 swap，避免 Agent 失控时拖垮同机的其他服务。
+memory_limit="${ALTFLOW_AGENT_MEMORY_LIMIT:-6g}"
+
+# 首次启动与回滚共用同一组 docker run 参数，仅镜像不同。
+start_agent_container() {
+  local target_image="$1" name="$2" env_file="$3" runtime_dir="$4"
+  docker run -d \
+    --name "$name" \
+    --network host \
+    --init \
+    --user 1000:1000 \
+    --memory "$memory_limit" \
+    --env-file "$env_file" \
+    --env ALTFLOW_RUNTIME_ROOT="$runtime_dir" \
+    --volume "$runtime_dir:$runtime_dir:rw" \
+    --log-opt max-size=20m \
+    --log-opt max-file=3 \
+    "$target_image" >/dev/null
+}
+
+# 等待容器健康；容器退出或超时返回 1。
+wait_for_agent_healthy() {
+  local name="$1" state running _
+  for _ in $(seq 1 "$health_check_attempts"); do
+    state="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$name" 2>/dev/null || true)"
+    if [[ "$state" == 'healthy' ]]; then
+      return 0
+    fi
+    running="$(docker inspect --format '{{.State.Running}}' "$name" 2>/dev/null || true)"
+    [[ "$running" == 'true' ]] || return 1
+    sleep "$health_check_interval"
+  done
+  return 1
+}
+
+# 输出回滚用的镜像 ID：状态文件中与新镜像不同的最近一个已验证镜像，且本机仍存在。
+select_rollback_image() {
+  local state_file="$1" new_image_id="$2" current='' previous='' candidate=''
+  [[ -f "$state_file" ]] || return 1
+  read -r current previous < "$state_file" || return 1
+  if [[ "$current" =~ ^sha256:[a-f0-9]{64}$ && "$current" != "$new_image_id" ]]; then
+    candidate="$current"
+  elif [[ "$previous" =~ ^sha256:[a-f0-9]{64}$ && "$previous" != "$new_image_id" ]]; then
+    candidate="$previous"
+  else
+    return 1
+  fi
+  docker image inspect "$candidate" >/dev/null 2>&1 || return 1
+  printf '%s\n' "$candidate"
+}
+
+deploy_release() {
+  local image="$1" app_dir="$2" container_name="$3" runtime_dir="$4"
+  local repository='altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/altflow-agent'
+  local env_file state_file new_image_id rollback_image='' current_image previous_image
+
+  env_file="$app_dir/.env"
+  [[ -s "$env_file" ]] || { echo 'Agent 环境文件缺失或为空。' >&2; exit 2; }
+  [[ -d "$runtime_dir" ]] || { echo 'Agent 持久化目录不存在。' >&2; exit 2; }
+
+  exec 9>"$runtime_dir/.agent-deploy.lock"
+  flock -n 9 || { echo '已有 Agent 发布正在执行。' >&2; exit 1; }
+
+  docker pull "$image" >/dev/null
+  new_image_id="$(docker image inspect --format '{{.Id}}' "$image")"
+  state_file="$runtime_dir/.agent-healthy-images"
+  if docker container inspect "$container_name" >/dev/null 2>&1; then
+    if [[ "$(docker container inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$container_name")" == 'healthy' ]]; then
+      record_healthy_image "$state_file" "$(docker container inspect --format '{{.Image}}' "$container_name")"
+    fi
+    # 必须在停止旧容器前确定回滚镜像；找不到时保持原有行为（失败后服务停止）。
+    rollback_image="$(select_rollback_image "$state_file" "$new_image_id")" || rollback_image=''
+    docker stop --time "$stop_timeout" "$container_name" >/dev/null
+    docker rm "$container_name" >/dev/null
+  else
+    rollback_image="$(select_rollback_image "$state_file" "$new_image_id")" || rollback_image=''
+  fi
+
+  # docker run 本身失败也按未通过健康检查处理，以便走回滚。
+  if ! start_agent_container "$image" "$container_name" "$env_file" "$runtime_dir" || ! wait_for_agent_healthy "$container_name"; then
+    docker logs --tail 20 "$container_name" >&2 || true
+    echo '新 Agent 未通过健康检查，已停止容器。' >&2
+    docker stop --time "$stop_timeout" "$container_name" >/dev/null 2>&1 || true
+    # 失败容器仍占用容器名，回滚前必须移除。
+    docker rm -f "$container_name" >/dev/null 2>&1 || true
+    if [[ -z "$rollback_image" ]]; then
+      echo '没有可用的上一个已验证镜像（首次部署、状态文件为空或镜像已被清理），无法回滚；Agent 服务保持停止，需要人工处理。' >&2
+      exit 1
+    fi
+    echo "新版本未通过健康检查，正在回滚到上一个镜像：$rollback_image" >&2
+    if start_agent_container "$rollback_image" "$container_name" "$env_file" "$runtime_dir" && wait_for_agent_healthy "$container_name"; then
+      docker update --restart unless-stopped "$container_name" >/dev/null || echo '回滚后的容器设置重启策略失败，请人工检查。' >&2
+      record_healthy_image "$state_file" "$(docker container inspect --format '{{.Image}}' "$container_name")" || echo '回滚后记录健康镜像失败，请人工检查状态文件。' >&2
+      echo '新版本未通过健康检查，已回滚到上一个镜像；本次发布失败。' >&2
+      exit 1
+    fi
+    docker logs --tail 20 "$container_name" >&2 || true
+    docker stop --time "$stop_timeout" "$container_name" >/dev/null 2>&1 || true
+    echo '回滚到上一个镜像也未通过健康检查，Agent 服务不可用，需要人工处理。' >&2
+    exit 1
+  fi
+
+  docker update --restart unless-stopped "$container_name" >/dev/null
+  record_healthy_image "$state_file" "$(docker container inspect --format '{{.Image}}' "$container_name")"
+  read -r current_image previous_image < "$state_file"
+  cleanup_agent_images "$repository" "$current_image" "$previous_image" || echo '旧镜像清理未完成，下次发布时重试；当前 Agent 已健康运行。' >&2
+  echo "Agent 已运行：$image"
+}
+
+# 被 source 时只加载函数（测试用）；`bash -s` 从标准输入运行时 BASH_SOURCE 未设置，视为直接执行。
+[[ "${BASH_SOURCE[0]-$0}" == "$0" ]] || return 0
 
 image="${1:?release image is required}"
 app_dir="${2:?application directory is required}"
@@ -53,57 +169,13 @@ if [[ "$image" != "$repository:"* || ! "${image#"$repository:"}" =~ ^[A-Za-z0-9_
   echo '镜像引用格式无效。' >&2
   exit 2
 fi
-
-env_file="$app_dir/.env"
-[[ -s "$env_file" ]] || { echo 'Agent 环境文件缺失或为空。' >&2; exit 2; }
-[[ -d "$runtime_dir" ]] || { echo 'Agent 持久化目录不存在。' >&2; exit 2; }
-
-exec 9>"$runtime_dir/.agent-deploy.lock"
-flock -n 9 || { echo '已有 Agent 发布正在执行。' >&2; exit 1; }
-
-docker pull "$image" >/dev/null
-state_file="$runtime_dir/.agent-healthy-images"
-if docker container inspect "$container_name" >/dev/null 2>&1; then
-  if [[ "$(docker container inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$container_name")" == 'healthy' ]]; then
-    record_healthy_image "$state_file" "$(docker container inspect --format '{{.Image}}' "$container_name")"
-  fi
-  docker stop --time 30 "$container_name" >/dev/null
-  docker rm "$container_name" >/dev/null
+if [[ ! "$stop_timeout" =~ ^[1-9][0-9]{0,3}$ || ! "$memory_limit" =~ ^[1-9][0-9]*[mg]$ ]]; then
+  echo '停止等待秒数或内存上限格式无效。' >&2
+  exit 2
+fi
+if [[ ! "$health_check_attempts" =~ ^[0-9]+$ || ! "$health_check_interval" =~ ^[0-9]+$ ]]; then
+  echo '健康检查等待参数必须是非负整数。' >&2
+  exit 2
 fi
 
-docker run -d \
-  --name "$container_name" \
-  --network host \
-  --init \
-  --user 1000:1000 \
-  --env-file "$env_file" \
-  --env ALTFLOW_RUNTIME_ROOT="$runtime_dir" \
-  --volume "$runtime_dir:$runtime_dir:rw" \
-  --log-opt max-size=20m \
-  --log-opt max-file=3 \
-  "$image" >/dev/null
-
-healthy=0
-for _ in $(seq 1 450); do
-  state="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$container_name" 2>/dev/null || true)"
-  if [[ "$state" == 'healthy' ]]; then
-    healthy=1
-    break
-  fi
-  running="$(docker inspect --format '{{.State.Running}}' "$container_name" 2>/dev/null || true)"
-  [[ "$running" == 'true' ]] || break
-  sleep 2
-done
-
-if (( ! healthy )); then
-  docker logs --tail 20 "$container_name" >&2 || true
-  echo '新 Agent 未通过健康检查，已停止容器。' >&2
-  docker stop --time 30 "$container_name" >/dev/null 2>&1 || true
-  exit 1
-fi
-
-docker update --restart unless-stopped "$container_name" >/dev/null
-record_healthy_image "$state_file" "$(docker container inspect --format '{{.Image}}' "$container_name")"
-read -r current_image previous_image < "$state_file"
-cleanup_agent_images "$repository" "$current_image" "$previous_image" || echo '旧镜像清理未完成，下次发布时重试；当前 Agent 已健康运行。' >&2
-echo "Agent 已运行：$image"
+deploy_release "$image" "$app_dir" "$container_name" "$runtime_dir"

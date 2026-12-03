@@ -2,52 +2,78 @@ import { toolIdentity } from '@mastra/altflow-tools';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import { creatorFileId } from '../creator-file-id';
-import type { WorkspaceFiles } from '../services/conversation-files';
+import type { ConversationFiles } from '../services/conversation-files';
+import { projectDocumentPath } from '../services/project-documents';
 import { buildBranchGraph, branchGraphOutputSchema, branchGraphNodeLimit } from './branch-graph';
 import { analyzeScriptGraph } from './script-graph';
 import { validateScriptFormat } from './validate-script-format';
 
 export const interactiveScriptInstructions = [
-  '格式说明：场景可用 X-Y 或 X-Y-A；任意场景可选择、跳转或结束，三者不能并存。',
-  '互动标记用 场景ID-互动，选项用 场景ID-A/B；例如 1-2-A-互动、1-2-A-A：返回 → 1-1。',
-  '选项目标可为任何已有场景；（跳转 → 场景ID）与（合流 → 场景ID）同义。允许交叉、回访与循环，但每个可达场景必须有通往结局的出口。',
-  '以下只是合流结构示例，不要求所有作品采用合流：',
+  '默认交付影视剧本 Markdown：## **EP01 集名**；场景头 **1-1 夜 内 地点 人物**；△动作；人物（表演提示）：台词。',
+  '互动用 **【1-1 互动1】 问题**，随后单列 A. / B. 选项；每个选项必须在 **【1-1 互动1A】 标题** 等独立段落里演出选择本身的行动、过程和即时回应。',
+  '选项清单只供选择，不能代替分支正文。不得只有标签、结果摘要、占位符或跳转；不要把尚未演出的选择直接当成后续场景已发生的事实。',
+  '各路线写完后，用 **（1-1 互动1A、互动1B 闭合）** 接下一个编号场景；闭合列表仅包含实际汇合的路线。分支独立结束用【失败结局】或【结局：名称】并写出结局正文，不得把失败路线强行汇回主线。',
+  '每个场景最多一个互动，互动编号和分支编号必须一致。每集以 **本集结束** 收尾。旧版箭头选项格式仅供读取分析，新写、续写和改写交付都用样稿格式。网状或循环仍可在完整分支正文之后显式写（跳转 → 场景ID），不省略选项对应剧情。',
+  '下面是完整短样段，正文长度按剧情需要决定，不照抄情节或台词：',
 ].join('\n');
 
-export const interactiveScriptFormat = [
-  '第1集 雨夜来客',
-  '1-1 老宅门口（夜）',
-  '△雨声里，门被敲响。',
-  '1-1-互动 开不开门？',
-  '1-1-A：隔着门问清来意 → 1-2-A',
-  '1-1-B：直接拉开门 → 1-2-B',
-  '1-2-A 门内',
-  '（合流 → 1-3）',
-  '1-2-B 门口',
-  '（合流 → 1-3）',
-  '1-3 堂屋（夜）',
-  '△茶已凉。',
-  '本集结束',
-].join('\n');
+export const interactiveScriptFormat = `## **EP01 雨夜来客**
 
-export function createDeliverInteractiveScriptTool(files: Pick<WorkspaceFiles, 'write'>) {
+**1-1 夜 内 老宅门厅 林川、来客**
+△门铃响起。林川端着茶走到门边，把杯子搁在鞋柜上。
+来客（门外）：是我。上回落在你这儿的钥匙，还在吗？
+
+**【1-1 互动1】 怎么回应来客？**
+**A. 隔门确认：让来客说出钥匙的特征。**
+**B. 开门查看：先挂上防盗链，再拉开门。**
+
+**【1-1 互动1A】 隔门确认**
+△林川把手从门锁上移开，从鞋柜抽屉里摸出一把钥匙，攥在掌心。
+林川：挂着什么？
+来客（门外）：一条红绳。快断了，你还说要替我换。
+△林川摊开手。红绳只剩两根线连着。他摘下防盗链，把门拉开。
+来客：这回带了新的。
+△来客举起一截红绳。林川侧身，让出门口。
+
+**【识别成功】**
+
+**【1-1 互动1B】 开门查看**
+△林川挂上防盗链，门只开了一掌宽。来客抬脚，鞋尖碰在门槛上，停住了。
+林川：先别进。
+△来客收回脚，从口袋里取出一截红绳，递进门缝。
+来客：给那把钥匙换的。你拿来比比。
+△林川打开抽屉，把两截红绳并在一起，才松开防盗链。
+
+**（1-1 互动1A、互动1B 闭合）**
+
+**1-2 夜 内 老宅门厅 林川、来客**
+△来客脱下湿外套。林川把钥匙放在鞋柜上，推过去。
+林川：先擦干手。
+△来客接过毛巾，蹲下换鞋。门在他身后合上。
+**本集结束**`;
+
+const scriptContent = z.string().trim().min(1).max(200_000);
+
+export function createDeliverInteractiveScriptTool(files: Pick<ConversationFiles, 'saveProjectDocument' | 'read'>) {
   return createTool({
     id: 'deliver_interactive_script',
     description:
-      '交付新写或改写的互动剧本。填入使用标准集号、场景、互动选项、跳转、结局和本集结束的正文；支持树状、合流、网状、枢纽和有出口的循环。工具先校验，再保存文件并把同一稿的分支图展示给用户。校验未通过时按行号修正并重试。',
-    inputSchema: z.object({
-      path: z
-        .string()
-        .max(300)
-        .regex(/^\/?projects\/[^/]+\/(?:[^/]+\/)*[^/]+\.(?:md|txt)$/i)
-        .describe('当前项目下的剧本文件路径'),
-      script: z
-        .string()
-        .trim()
-        .min(1)
-        .max(200_000)
-        .describe(interactiveScriptInstructions + '\n' + interactiveScriptFormat),
-    }),
+      '交付新写或改写的互动剧本。填入使用标准集号、场景、互动选项、跳转、结局和本集结束的正文；支持树状、合流、网状、枢纽和有出口的循环。工具先校验，再保存文件并把同一稿的分支图展示给用户。校验未通过时按行号修正并重试。长文先分段写入 drafts/ 草稿，再用 sourcePath 引用完整草稿；script 与 sourcePath 只能填一个。',
+    inputSchema: z
+      .object({
+        path: projectDocumentPath.describe('新剧本填不带编号的标题，修改剧本填已有文件路径'),
+        script: scriptContent.optional().describe(interactiveScriptInstructions + '\n' + interactiveScriptFormat),
+        sourcePath: z
+          .string()
+          .min(1)
+          .max(1024)
+          .optional()
+          .describe('完整剧本草稿的文件路径，读取后执行相同的校验与交付'),
+      })
+      .refine(
+        input => (input.script !== undefined) !== (input.sourcePath !== undefined),
+        'script 和 sourcePath 必须且只能填一个',
+      ),
     outputSchema: z.discriminatedUnion('delivered', [
       z.object({
         delivered: z.literal(false),
@@ -59,9 +85,12 @@ export function createDeliverInteractiveScriptTool(files: Pick<WorkspaceFiles, '
         graph: branchGraphOutputSchema,
       }),
     ]),
-    execute: async ({ path, script }, context) => {
+    execute: async ({ path, script: inlineScript, sourcePath }, context) => {
       const { userId } = toolIdentity(context);
-      const checked = validateScriptFormat(script);
+      const script = scriptContent.parse(
+        sourcePath !== undefined ? (await files.read(userId, sourcePath)).toString('utf8') : inlineScript,
+      );
+      const checked = validateScriptFormat(script, { production: true });
       if (!checked.valid) return { delivered: false as const, issues: checked.issues };
       if (!checked.stats.interactions || checked.stats.scenes > branchGraphNodeLimit) {
         return {
@@ -82,7 +111,7 @@ export function createDeliverInteractiveScriptTool(files: Pick<WorkspaceFiles, '
           issues: structuralErrors.map(({ rule, message }) => ({ rule, message, lineNumber: -1 })),
         };
       const graph = buildBranchGraph(script);
-      const stored = await files.write(userId, path, Buffer.from(script + '\n'));
+      const stored = await files.saveProjectDocument(userId, path, Buffer.from(script + '\n'));
       return {
         delivered: true as const,
         file: { id: creatorFileId(stored.path, stored.updatedAt), name: stored.name, path: stored.path },
@@ -91,7 +120,7 @@ export function createDeliverInteractiveScriptTool(files: Pick<WorkspaceFiles, '
     },
     toModelOutput: output => ({
       type: 'text',
-      value: output.delivered ? '剧本已保存，文件和分支图已展示给用户。' : JSON.stringify(output.issues),
+      value: output.delivered ? `剧本已保存：${output.file.path}。分支图已展示给用户。` : JSON.stringify(output.issues),
     }),
   });
 }

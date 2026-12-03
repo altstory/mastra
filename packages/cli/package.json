@@ -25,10 +25,11 @@
   "scripts": {
     "generate:api-manifest": "pnpm --filter @mastra/server generate:api-cli-route-metadata && pnpm --filter @mastra/factory generate:api-cli-route-metadata",
     "build:lib": "tsdown --silent --config tsdown.config.ts",
+    "build:agent": "tsdown --silent --config-loader tsx --config tsdown.agent.config.ts",
     "prepack": "tsx ../../scripts/generate-package-docs.ts",
     "test": "vitest run",
     "test:watch": "vitest watch",
-    "clean": "rm -rf dist && rm -rf node_modules",
+    "clean": "rm -rf dist dist-agent node_modules",
     "typecheck": "tsc --noEmit --incremental",
     "lint": "oxlint --type-aware .",
     "lint:fix": "oxlint --type-aware --fix ."

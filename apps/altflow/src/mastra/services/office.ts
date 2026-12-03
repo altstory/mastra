@@ -7,6 +7,8 @@ import { FileStorageError } from '../user-storage';
 import type { UserStorage } from '../user-storage';
 import { decodePlainText, isPlainTextDocument } from './plain-text';
 import { extractDocumentText } from './office-text';
+import { PDF_TEXT_MAX_BYTES } from './pdf-text';
+import type { createPdfTextReader } from './pdf-text';
 
 export const isOfficeDocument = (path: string) => /\.(docx?|odt|xlsx?|ods|pptx?|odp|pdf)$/i.test(path);
 
@@ -42,7 +44,10 @@ function officeConverter() {
 export class OfficeReader {
   private active = 0;
   private queue: Array<() => void> = [];
-  constructor(private readonly storage: Pick<UserStorage, 'info' | 'read' | 'write' | 'remove'>) {}
+  constructor(
+    private readonly storage: Pick<UserStorage, 'info' | 'read' | 'write' | 'remove'>,
+    private readonly pdfText?: ReturnType<typeof createPdfTextReader>,
+  ) {}
 
   async read(owner: string, path: string, signal?: AbortSignal): Promise<string> {
     signal?.throwIfAborted();
@@ -55,6 +60,15 @@ export class OfficeReader {
         .replace(/\r\n?/g, '\n');
     }
     return this.withSnapshot(owner, path, signal, async ({ inputPath, extension, directory, bytes }) => {
+      if (this.pdfText && extension === '.pdf' && bytes.length <= PDF_TEXT_MAX_BYTES) {
+        try {
+          const text = await this.pdfText(owner, bytes, signal);
+          if (!text.trim()) throw new FileStorageError('PDF 没有可读取的文字层。扫描件需要 OCR。');
+          return text;
+        } catch (error) {
+          if (!(error instanceof FileStorageError) || error.status !== 503) throw error;
+        }
+      }
       if (extension === '.docx' || extension === '.odt') {
         try {
           const text = extractDocumentText(bytes, extension);

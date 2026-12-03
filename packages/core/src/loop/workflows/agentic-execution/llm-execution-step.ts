@@ -169,6 +169,7 @@ type ProcessOutputStreamResult = {
 };
 
 type ProcessOutputStreamOptions<OUTPUT = undefined> = {
+  hasIterationHandler?: boolean;
   /** Caller-owned buffer, so chunks streamed before a throw are still available to the caller. */
   collectedChunks?: CollectedChunk[];
   tools?: ToolSet;
@@ -540,6 +541,7 @@ function buildTripWireBailResponse<OUTPUT = undefined, TOOLS extends ToolSet = T
 
 async function processOutputStream<OUTPUT = undefined>({
   collectedChunks = [],
+  hasIterationHandler,
   tools,
   messageId,
   messageList,
@@ -1018,8 +1020,13 @@ async function processOutputStream<OUTPUT = undefined>({
         // A model that spends its whole output budget before answering (typically all of it
         // on reasoning) stops with finishReason 'length' and no text. Truncated text is a
         // usable result, but an empty one is not: without an error the caller just gets ''.
-        // Report it the way AgentController does, through the deferred-error path.
-        if (chunk.payload.stepResult.reason === 'length' && !hasAnswerContent && !runState.state.hasErrored) {
+        // An explicit iteration handler may recover an empty length response; otherwise report it as an error.
+        if (
+          chunk.payload.stepResult.reason === 'length' &&
+          !hasAnswerContent &&
+          !runState.state.hasErrored &&
+          !hasIterationHandler
+        ) {
           const syntheticError = new MastraError({
             id: 'AGENT_STREAM_ERROR',
             text: `${describeNonSuccessFinishReason('length', chunk.payload.metadata?.providerMetadata ?? chunk.payload.providerMetadata)} The step produced no text or tool calls; increase maxOutputTokens to leave room for the answer.`,
@@ -1310,6 +1317,7 @@ export function createLLMExecutionStep<TOOLS extends ToolSet = ToolSet, OUTPUT =
   modelSettings,
   providerOptions,
   options,
+  onIterationComplete,
   toolCallStreaming,
   controller,
   structuredOutput,
@@ -1854,6 +1862,7 @@ export function createLLMExecutionStep<TOOLS extends ToolSet = ToolSet, OUTPUT =
               : undefined;
 
             const processInputStepResult = await processorRunner.runProcessInputStep({
+              runId,
               llmRequestProcessorIds: ProcessorRunner.getLLMRequestProcessorIds(
                 getRequestInputProcessors({ inputProcessors, llmRequestInputProcessors }),
               ),
@@ -2414,6 +2423,7 @@ export function createLLMExecutionStep<TOOLS extends ToolSet = ToolSet, OUTPUT =
         try {
           const { collectedChunks, toolResultTripwire: streamToolResultTripwire } = await processOutputStream({
             collectedChunks: attemptChunks,
+            hasIterationHandler: !!onIterationComplete,
             outputStream,
             openReasoningIds: subscribePendingSignals ? openReasoningIds : undefined,
             includeRawChunks,

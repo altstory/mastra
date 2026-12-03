@@ -1,6 +1,7 @@
 {
   "$schema": "https://v2-9-16.turborepo.dev/schema.json",
   "ui": "stream",
+  "globalEnv": ["ALTFLOW_AGENT_RUNTIME_BUILD"],
   "futureFlags": {
     "affectedUsingTaskInputs": true
   },

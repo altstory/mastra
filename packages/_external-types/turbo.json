@@ -9,7 +9,7 @@
     },
     "build": {
       "dependsOn": ["build:lib"],
-      "inputs": ["package.json"],
+      "inputs": ["package.json", "scripts/build.mjs", "api-extractor.json"],
       "outputs": ["dist/**", "!dist/docs/**"]
     }
   }

@@ -96,10 +96,49 @@ export function projectConversation(value: unknown): unknown {
   );
 }
 
+export const streamingPresentationTools = new Set(['show_creative_brief', 'show_creative_work', 'ask_user']);
+
+export function createConversationEventProjector() {
+  const calls = new Map<string, string>();
+  return (value: unknown): unknown => {
+    if (!value || typeof value !== 'object') return projectConversation(value);
+    const event = value as Record<string, unknown>;
+    const payload = event.payload as Record<string, unknown> | undefined;
+    if (event.type === 'finish' || event.type === 'abort' || event.type === 'error') {
+      const prefix = String(event.runId ?? '') + ':';
+      for (const key of calls.keys()) if (key.startsWith(prefix)) calls.delete(key);
+    }
+    const id = payload?.toolCallId;
+    if (typeof id !== 'string' || !payload) return projectConversation(value);
+    const key = String(event.runId ?? '') + ':' + id;
+    if (event.type === 'tool-call-input-streaming-start') {
+      if (typeof payload.toolName !== 'string' || !streamingPresentationTools.has(payload.toolName)) return undefined;
+      calls.set(key, payload.toolName);
+    }
+    if (event.type === 'tool-call-delta') {
+      const name = calls.get(key);
+      if (!name || typeof payload.argsTextDelta !== 'string' || (payload.toolName && payload.toolName !== name))
+        return undefined;
+      return {
+        type: event.type,
+        runId: event.runId,
+        from: event.from,
+        payload: { toolCallId: id, toolName: name, argsTextDelta: payload.argsTextDelta },
+      };
+    }
+    if (event.type === 'tool-call-input-streaming-end') {
+      if (!calls.delete(key)) return undefined;
+    }
+    if (event.type === 'tool-result' || event.type === 'tool-error') calls.delete(key);
+    return projectConversation(value);
+  };
+}
+
 function projectEventStream(body: ReadableStream<Uint8Array>) {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   let pending = '';
+  const projectEvent = createConversationEventProjector();
   return body.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
@@ -111,7 +150,7 @@ function projectEventStream(body: ReadableStream<Uint8Array>) {
           if (event === 'data: [DONE]' || event === ': connected' || event === ': heartbeat') {
             controller.enqueue(encoder.encode(event + '\n\n'));
           } else if (event.startsWith('data: ')) {
-            const projected = projectConversation(JSON.parse(event.slice(6)));
+            const projected = projectEvent(JSON.parse(event.slice(6)));
             if (projected !== undefined) controller.enqueue(encoder.encode(`data: ${JSON.stringify(projected)}\n\n`));
           }
         }

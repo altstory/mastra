@@ -1,6 +1,7 @@
 node_modules
 .test-tmp/
 dist/
+dist-agent/
 test-outputs/
 .vitest-reports/
 .DS_Store

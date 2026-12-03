@@ -1,5 +1,7 @@
 import { createTool } from '@mastra/core/tools';
+import { toStandardSchema } from '@mastra/schema-compat/schema';
 import { z } from 'zod/v4';
+import { decodeJsonText, isRecord, withInputNormalizer } from './encoded-json';
 
 const shortText = z.string().trim().min(1).max(500);
 const heading = z.string().trim().min(1).max(100);
@@ -152,12 +154,50 @@ export const creativeWorkSchema = z
   });
 
 const displaySchema = z.object({ work: creativeWorkSchema });
+const shownWorkSchema = displaySchema.extend({ id: z.string() });
+
+const encodedArrayKeys = new Set([
+  'directions',
+  'characters',
+  'relationships',
+  'beats',
+  'sections',
+  'scenes',
+  'blocks',
+  'choices',
+]);
+
+function decodeEncodedArrays(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(decodeEncodedArrays);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      decodeEncodedArrays(encodedArrayKeys.has(key) ? decodeJsonText(item, '[') : item),
+    ]),
+  );
+}
+
+export function normalizeCreativeWork(work: unknown) {
+  return decodeEncodedArrays(decodeJsonText(work, '{'));
+}
+
+const displayInputSchema = withInputNormalizer(toStandardSchema(displaySchema), input =>
+  isRecord(input) ? { ...input, work: normalizeCreativeWork(input.work) } : input,
+);
+
+export function shownWorkId(toolCallId: string) {
+  return 'work-' + toolCallId.replace(/[^a-z0-9]/gi, '').slice(-8).toLowerCase();
+}
 
 export const creativeWorkTool = createTool({
   id: 'show_creative_work',
   description:
-    '把刚生成的实际创作成果及时展示在对话里。按内容选择 directions 方案对比、characters 人物及 relationships 关系图、outline 可展开的情节时间轴（emotion 与 details）、script 可试玩的无状态分支样段、revision 修改前后对照（真实 before/after 与 reason）、excerpt 普通试写片段（剧本里的场景、每个 △ 动作、每位人物的每次发言、每个选项及跳转都各占一行）、document 其他文档的分节摘要（如世界观、受众、创作原则或修订）；每份新创作文档与重要修订都应有实际内容展示，不能只展示其中一份。只放当前可讨论的精简成果，不放执行日志或内部资料。无需用户决定时展示后可继续；需要反馈时改用 ask_user.preview 携带同一结构并等待回答，不重复展示两遍。展示不等于用户确认，也不替代文件保存。',
-  inputSchema: displaySchema,
-  outputSchema: displaySchema,
-  execute: async input => input,
+    '把刚生成的实际创作成果及时展示在对话里，返回可被 ask_user.previewId 引用的 id。按内容选择 directions 方案对比（2–4 个）、characters 人物（1–6 个）及 relationships 关系图（最多 12 条）、outline 可展开的情节时间轴（1–12 个 beats，每个 summary 最多 500 字，details 最多 3000 字，emotion 与 details 可选）、script 可试玩的无状态分支样段（2–20 个场景，每个场景 1–20 个 blocks、最多 4 个 choices）、revision 修改前后对照（真实 before/after 与 reason）、excerpt 普通试写片段（最多 8000 字；剧本里的场景、每个 △ 动作、每位人物的每次发言、每个选项及跳转都各占一行）、document 其他文档的分节摘要（1–8 节，每节最多 3000 字，如世界观、受众、创作原则或修订）；每份新创作文档与重要修订都应有实际内容展示，不能只展示其中一份。内容超出上述数量或字数时，挑最值得讨论的部分，或拆成多次调用，不要硬塞进一次。directions、characters、beats、sections、scenes 等必须是 JSON 数组，不要编码成字符串。只放当前可讨论的精简成果，不放执行日志或内部资料。无需用户决定时展示后可继续；需要反馈时调用 ask_user 并用 previewId 引用这里返回的 id，不重复展示两遍，也不要把同一份内容再写进 ask_user。展示不等于用户确认，也不替代文件保存。',
+  inputSchema: displayInputSchema,
+  outputSchema: shownWorkSchema,
+  execute: async (input, context) => ({
+    id: shownWorkId(context?.agent?.toolCallId ?? crypto.randomUUID()),
+    work: input.work,
+  }),
 });

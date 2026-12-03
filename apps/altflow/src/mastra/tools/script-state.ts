@@ -9,10 +9,10 @@ export interface StateVariable {
 }
 
 export const OPTION_TEXT_LIMIT = 20;
-export const FLAG_USE_MINIMUM = 3;
 
 const VARIABLE = /(?:SV|FLAG|ITEM|COUNTER)_\w+/g;
-const CHANGE = /^((?:SV|FLAG|ITEM|COUNTER)_\w+)\s*(\+\d+(?:\.\d+)?|-\d+(?:\.\d+)?|=\s*-?\d+(?:\.\d+)?|=\s*(?:真|假|true|false))$/;
+const CHANGE =
+  /^((?:SV|FLAG|ITEM|COUNTER)_\w+)\s*(\+\d+(?:\.\d+)?|-\d+(?:\.\d+)?|=\s*-?\d+(?:\.\d+)?|=\s*(?:真|假|true|false))$/;
 const STATE_LINE = /^[（(]\s*状态\s*[：:]\s*(.+?)\s*[）)]$/;
 const CONDITION_LINE = /^[（(]\s*若\s+([^）)]+)[）)]/;
 
@@ -26,16 +26,37 @@ interface Change {
 }
 
 function collect(script: string) {
+  const issues: GraphIssue[] = [];
   const changes: Change[] = [];
   const reads = new Map<string, Set<string>>();
   const sets = new Map<string, Set<string>>();
   for (const scene of parseScenes(script)) {
     for (const line of scene.body) {
       const state = line.match(STATE_LINE);
+      if (/^[（(]\s*状态\s*[：:]/.test(line) && (!state || !state[1].replace(/[；;，,\s]/g, ''))) {
+        issues.push({
+          severity: 'error',
+          rule: '状态格式',
+          message: `状态标注不完整：${line}。请使用（状态：SV_trust+10；FLAG_known=真）。`,
+          scenes: [scene.key],
+        });
+        continue;
+      }
       if (state) {
-        for (const part of state[1].split(/[；;，,]/).map(item => item.trim()).filter(Boolean)) {
+        for (const part of state[1]
+          .split(/[；;，,]/)
+          .map(item => item.trim())
+          .filter(Boolean)) {
           const change = part.match(CHANGE);
-          if (!change) continue;
+          if (!change) {
+            issues.push({
+              severity: 'error',
+              rule: '状态格式',
+              message: `无法识别状态变更 ${part}。数值使用 +10、-5 或 =50，标志使用 =真 或 =假。`,
+              scenes: [scene.key],
+            });
+            continue;
+          }
           changes.push({ name: change[1], op: change[2].replace(/\s+/g, ''), scene: scene.key });
           sets.set(change[1], (sets.get(change[1]) ?? new Set()).add(scene.key));
         }
@@ -47,12 +68,11 @@ function collect(script: string) {
           reads.set(name, (reads.get(name) ?? new Set()).add(scene.key));
     }
   }
-  return { changes, reads, sets };
+  return { changes, reads, sets, issues };
 }
 
 export function analyzeScriptState(script: string, variables?: StateVariable[]): GraphIssue[] {
-  const issues: GraphIssue[] = [];
-  const { changes, reads, sets } = collect(script);
+  const { changes, reads, sets, issues } = collect(script);
   const defined = variables?.length ? new Map(variables.map(variable => [variable.name, variable])) : undefined;
   const used = new Set([...sets.keys(), ...reads.keys()]);
 
@@ -80,7 +100,11 @@ export function analyzeScriptState(script: string, variables?: StateVariable[]):
         });
     for (const variable of defined.values()) {
       const [low, high] = [variable.min ?? 0, variable.max ?? 100];
-      if (isNumeric(variable.name) && typeof variable.initial === 'number' && (variable.initial < low || variable.initial > high))
+      if (
+        isNumeric(variable.name) &&
+        typeof variable.initial === 'number' &&
+        (variable.initial < low || variable.initial > high)
+      )
         issues.push({
           severity: 'error',
           rule: '状态越界',
@@ -120,14 +144,14 @@ export function analyzeScriptState(script: string, variables?: StateVariable[]):
       issues.push({
         severity: 'warn',
         rule: '状态无差异',
-        message: `${name} 被修改过，但没有任何条件文本读取它，不同选择没有留下可见的差异。`,
+        message: `${name} 被修改过，但没有条件文本读取它。请确认后续反馈是否遗漏，或它是否只是即时反馈所需的记录。`,
         scenes: [...places],
       });
-    else if (!isNumeric(name) && readIn < FLAG_USE_MINIMUM)
+    else if (!isNumeric(name) && readIn === 0)
       issues.push({
         severity: 'warn',
         rule: '状态遗忘',
-        message: `${name} 被设置后只在 ${readIn} 个场景的条件文本中用到，建议至少 ${FLAG_USE_MINIMUM} 个，否则这个选择的后续影响太弱。`,
+        message: `${name} 被设置后没有条件文本读取它。请确认是否需要后续反馈，或删除多余的状态记录；不要求固定的回收次数。`,
         scenes: [...places, ...(reads.get(name) ?? [])],
       });
   }
@@ -138,7 +162,7 @@ export function analyzeScriptState(script: string, variables?: StateVariable[]):
       issues.push({
         severity: 'warn',
         rule: '状态未设置',
-        message: `${name} 在条件文本里被读取，但剧本中从没有设置过，这个条件永远不会成立。`,
+        message: `${name} 在条件文本里被读取，但当前剧本没有设置记录或已知的真初始值。请核对初始状态、前集承接及条件表达式。`,
         scenes: [...places],
       });
   }

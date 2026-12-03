@@ -12,8 +12,11 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "publish:creator-skills": "node --import tsx scripts/publish-creator-skills.mjs",
     "seed:shared-skills": "node --import tsx scripts/seed-shared-skills.mjs",
-    "test": "node --import tsx --test scripts/creator-gateway.test.mjs scripts/creator-memory.test.mjs scripts/modelhub-gateway.test.mjs scripts/context-compaction.test.mjs scripts/memory-isolation.test.mjs scripts/conversation-preferences.test.mjs scripts/user-storage.test.mjs scripts/conversation-projects.test.mjs scripts/account-preferences.test.mjs scripts/backup.test.mjs",
-    "test:tools": "node --import tsx --test scripts/tool-runtime.test.mjs scripts/creative-work.test.mjs scripts/conversation-tools.test.mjs scripts/subagents.test.mjs scripts/subagents-http.test.mjs scripts/office.test.mjs scripts/office-text.test.mjs scripts/user-storage.test.mjs scripts/document-paths.test.mjs scripts/script-topology.test.mjs scripts/validate-script-format.test.mjs scripts/script-graph.test.mjs scripts/script-qa.test.mjs scripts/project-status.test.mjs scripts/story-ledger.test.mjs scripts/script-state.test.mjs scripts/branch-graph.test.mjs scripts/script-qa-tool.test.mjs",
+    "prepare:references": "node scripts/prepare-references.mjs",
+    "audit:references": "node --import tsx scripts/audit-references.mjs",
+    "test:references": "node --import tsx --test scripts/references.test.mjs",
+    "test": "node --import tsx --test scripts/creator-output-language.test.mjs scripts/presentation-privacy.test.mjs scripts/presentation-stream.test.mjs scripts/creator-gateway.test.mjs scripts/creator-memory.test.mjs scripts/modelhub-gateway.test.mjs scripts/context-compaction.test.mjs scripts/memory-isolation.test.mjs scripts/conversation-preferences.test.mjs scripts/user-storage.test.mjs scripts/conversation-projects.test.mjs scripts/account-preferences.test.mjs scripts/backup.test.mjs scripts/process-guards.test.mjs scripts/trace-payload-limit.test.mjs scripts/trace-checkpoint.test.mjs scripts/model-progress-timeout.test.mjs",
+    "test:tools": "node --import tsx --test scripts/tool-runtime.test.mjs scripts/creative-work.test.mjs scripts/conversation-tools.test.mjs scripts/subagents.test.mjs scripts/subagents-http.test.mjs scripts/office.test.mjs scripts/office-text.test.mjs scripts/user-storage.test.mjs scripts/document-paths.test.mjs scripts/script-topology.test.mjs scripts/validate-script-format.test.mjs scripts/script-graph.test.mjs scripts/script-qa.test.mjs scripts/project-status.test.mjs scripts/story-ledger.test.mjs scripts/script-state.test.mjs scripts/branch-graph.test.mjs scripts/script-qa-tool.test.mjs scripts/file-structure.test.mjs",
     "build": "node start-built.mjs --build-only"
   },
   "dependencies": {
@@ -30,6 +33,7 @@
     "@mastra/observability": "workspace:*",
     "@mastra/schema-compat": "workspace:*",
     "@mastra/server": "workspace:*",
+    "@streamparser/json": "^0.0.26",
     "ali-oss": "^6.23.0",
     "pdfjs-dist": "5.6.205",
     "zod": "^4.3.6"

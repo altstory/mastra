@@ -549,6 +549,9 @@ importers:
       '@mastra/server':
         specifier: workspace:*
         version: link:../../packages/server
+      '@streamparser/json':
+        specifier: ^0.0.26
+        version: 0.0.26
       ali-oss:
         specifier: ^6.23.0
         version: 6.23.0(supports-color@10.2.2)
@@ -21029,6 +21032,9 @@ packages:
     resolution: {integrity: sha512-i7HTNuDgZWb+VdrNVOam9gQhIc5MSSDXKWXgbUrn/4vSRaSMM+Rtl10MQj4wLWPNpF7p80waJsAqFP8HZfb0Jg==}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
+
+  '@streamparser/json@0.0.26':
+    resolution: {integrity: sha512-46597LNFI+MFdUnzX2QJWwmdTRdq0XVD+vVNJTtGVzIrnCuhG9pFo1OAzbNBqci8UJgk/X5KJZ6LcV+y7PTuDQ==}
 
   '@stryker-mutator/api@10.0.0':
     resolution: {integrity: sha512-ZtAJ0ZT3MVRCWJTBE2h90XB/6E+4lifHYtcTyNG6nU2nLekPgTo4gD5esjX6Okxo1b/JB4jJzyxYB54fwKAoJw==}
@@ -45025,6 +45031,8 @@ snapshots:
     dependencies:
       react: 19.3.1
       shiki: 3.23.0
+
+  '@streamparser/json@0.0.26': {}
 
   '@stryker-mutator/api@10.0.0':
     dependencies:

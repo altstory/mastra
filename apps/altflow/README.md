@@ -28,7 +28,8 @@ pnpm exec turbo build --filter=@internal/altflow --concurrency=1
 
 全量构建依赖会同时编译几十个包，turbo 默认并行数等于核数，16GB 内存的机器可能因此内存耗尽。
 
-- 构建依赖用 `pnpm --filter @internal/altflow build:deps`：并行数限为 2，单个 node 进程堆上限 2GB，跳过 `@mastra/playground-ui`（本应用不需要，且最重）。macOS 上交换区已用超过 3GB 时拒绝执行，确认可以继续时加 `-- --force`。
+- 只部署 Agent 时，依次执行 `ALTFLOW_AGENT_RUNTIME_BUILD=1 pnpm --filter @internal/altflow build:deps` 和 `ALTFLOW_AGENT_RUNTIME_BUILD=1 pnpm --filter @internal/altflow start`。此模式只构建服务依赖和专用打包入口，不构建 Studio、Factory UI 或它们的类型检查。`start:prebuilt` 无需设置此开关。
+- 不设置该开关时，`build:deps` 保留完整 CLI 和 Studio 的开发构建。两种模式均限制任务并行数为 1、默认 Node 堆上限为 2GB；macOS 上交换区已用超过 3GB 时拒绝执行。`build:deps -- --dry-run` 只打印真实任务图，不执行编译，可先核对构建范围。
 - 只改了 `.env` 或数据时，不需要重新构建：用 `pnpm --filter @internal/altflow start:prebuilt` 直接启动已有的 `.mastra/output`。`start` 每次都会先删除输出里的 `node_modules` 再完整构建。
 - 只跑应用测试（`test`、`test:tools`）时，不需要在每个新 worktree 里重新构建依赖；复用已构建过的检出。
 
@@ -60,7 +61,7 @@ pnpm --filter @internal/altflow backup restore archive/DATE/HASH.json /tmp/altfl
 
 只注册 AltFlow ModelHub 网关，隐藏 Mastra 公共模型供应商。目录来自 `https://modelhub.altflow.cn/v1/model-catalog` 的 `free_chat_models`，不使用包含内部路由的 `/v1/models`。
 
-选择器展示目录中的产品名称。所有登录用户都可切换 Qwen3.8 Flash 和 Qwen3.8 Max，并调整当前模型的思考强度。档位来自每个模型的 `thinking_options`，切换模型时使用新模型的默认档位；选择保存在当前会话偏好中。实际调用由服务端验证所选档位，并根据该档位转换为 `target`、思考强度及预算，记录目录版本。默认使用 `altflow/qwen3.8-max` 的 `medium` 档。目录缓存 60 秒，刷新失败保留上次有效目录；首次获取失败时不提供公共模型作为替代。这里沿用 DSH 的目录、档位选择和路由规则。
+选择器展示目录中的产品名称。所有登录用户都可切换 DeepSeek V4.1 Flash、Qwen3.8 Flash 和 Qwen3.8 Max，并调整当前模型的思考强度。档位来自每个模型的 `thinking_options`，切换模型时使用新模型的默认档位；选择保存在当前会话偏好中。实际调用由服务端验证所选档位，并根据该档位转换为 `target`、思考强度及预算，记录目录版本。默认使用 `altflow/deepseek-v4.1-flash` 的 `off` 档；DeepSeek 可选 `off / low / high / max`，不支持 `medium`。Go 计费入口把 DeepSeek Flash 映射到已有的 `ALTFLOW_CREATOR_FLASH_TIER`，按 operation 冻结的 Flash 价格快照结算。目录缓存 60 秒，刷新失败保留上次有效目录；首次获取失败时不提供公共模型作为替代。这里沿用 DSH 的目录、档位选择和路由规则。
 
 ModelHub 适配器显式启用 `includeUsage`，流式请求携带 `stream_options.include_usage=true`，要求上游返回输入、输出和缓存用量。缓存是否命中由上游决定，本地 TokenCounter 只做上下文预算，不能测出供应商缓存命中。被中断的请求仍可能没有最终 usage，前端将其他已报告用量标为 `≥`，不把缺失值当成 0 或丢掉已有统计。
 
@@ -75,11 +76,11 @@ ModelHub 适配器显式启用 `includeUsage`，流式请求携带 `stream_optio
 
 ## 能力和持久化
 
-默认开启工作记忆、中文标题和 DSH 检查点压缩。Agent 默认无需审批即可执行已提供的工具。共享 Skill 与创作知识由普通用户对话中的 Agent 内部使用，原文和内部调用记录不对用户展示。知识库管理、编辑器、MCP 及全局可观测性保留给管理员。所有已登录用户均可通过 Agent 使用自己的私有文件工作区。
+默认开启工作记忆、跟随用户语言的标题和 DSH 检查点压缩。Agent 默认无需审批即可执行已提供的工具。共享 Skill 与创作知识由普通用户对话中的 Agent 内部使用，原文和内部调用记录不对用户展示。知识库管理、编辑器、MCP 及全局可观测性保留给管理员。所有已登录用户均可通过 Agent 使用自己的私有文件工作区。
 
 Web 自由创作会话通过 Go 网关使用 Mastra 的标题、会话记忆、任务与交互工具。用户明确自述的姓名、常用称呼和长期偏好可在同一账号的新会话中使用，创作内容、待答问题和文件访问仍按会话隔离。Web 只展示可公开的任务与工具状态。
 
-Web 网关的纯问候消息（如 hello、你好）不触发标题生成。出现实际创作需求后，标题优先概括作品名与具体任务，不以助手自我介绍命名；已有标题和用户改名不由此规则覆盖。文档序号是固定的环节分类，02 表示世界观设定。进度工具区分“存在产出文件”与“未单独建档”，不把可选环节缺少独立文件当作写作阻塞；合并或跳过的原因由 Agent 根据实际材料说明。
+Web 网关的纯问候消息（如 hello、你好）不触发标题生成。出现实际创作需求后，标题优先概括作品名与具体任务，不以助手自我介绍命名；已有标题和用户改名不由此规则覆盖。项目文档通过 `save_project_document` 按实际保存顺序从 `00` 开始编号。标题由内容决定，普通文档和剧本共用编号，修订沿用原文件名。`project_status` 展示实际已保存的文档。
 
 生成中可以把消息排入队列，或立即发给当前运行作为引导。Mastra 会在下一个可处理的位置接收引导。当前运行已结束时，Web 会保留这条消息并提示重新发送。
 
@@ -212,9 +213,15 @@ and working-memory recall even when a client sends stale enabled options.
 
 用户正常描述需求，Agent 按当前问题组合已发布的创作技能，用 ask_user 展示一次一题的问答卡片。title/context 提供问题背景，选项支持说明和推荐标记，仍沿用原生暂停与恢复；回答结果保留 question/answer 供聊天历史展示。
 
+问答选项通常为 2–4 个，校验允许最多 8 个，保留模型给出的完整有效方向。`ask_user` 在参数校验前解码字符串化的选项数组；仅容忍完整 JSON 数组后多出的一个 `}`，不补造截断内容或删除选项。预览缺少 `title` 时复用问题标题，无标题时使用问题前 100 个字符；已有标题和正文不改写。模型仍收到要求数组和预览标题的完整 Schema。暂停恢复时重新执行同一校验，避免历史记录恢复成原始错误参数。选项内容、推荐数量和预览结构仍按原有规则验证。
+
 需求够用时通过 show_creative_brief 展示已确认、假设和待定事项，并将同一份要求写入当前项目的 00-需求确认.md。剧本通过格式校验后交付，整体质检工作流暂未启用。
 
 代码维护的技能发布：pnpm --filter @internal/altflow publish:creator-skills。运行代码和已发布技能是两个更新步骤；发布技能保留历史版本，当前对话下一次创建工作区时读取活跃版本。
+
+本地 `dev`、`start` 和 `start:prebuilt` 在启动服务前运行 `prepare:references`，将代码维护的知识正文和 Skill 同步到同一个 `ALTFLOW_RUNTIME_ROOT`。`build -- --build-only` 不写入运行资料库。同步失败时启动失败，避免服务只带两篇入口说明运行。重复同步不产生重复知识页或 Skill 版本。该过程沿用现有发布语义，会用源码更新同名资料；Studio 修改需先回收到源码。
+
+用 `pnpm --filter @internal/altflow audit:references` 核对运行库是否缺页、缺技能或与源码存在差异，差异返回非零退出码。它不调用模型、不发布内容；不会核验云端实例。指定 `ALTFLOW_RUNTIME_ROOT` 检查目标运行库。`test:references` 使用临时 SQLite 和本机模拟 embedding 服务，验证首次导入、重复同步、全部启用技能的读取、引用标题解析及中文关键词搜索。整体质检技能维持停用。
 
 ## 自由创作长任务与协作状态
 
@@ -233,3 +240,33 @@ and working-memory recall even when a client sends stale enabled options.
 循环图的 `pathCount` 和 `maxPathScenes` 为 `null`，最短路径仍按到达结局的场景数计算。试玩支持无状态的手动选择、回访、回退和重新开始，不执行状态变量、条件门槛或次数限制。交付工具会阻止悬空目标、孤立场景及没有出口的循环。
 
 Agent 保存生成的 Markdown/TXT 时，将内部材料路径替换为文件名；原始上传内容、工具寻址元数据和公开网址不改写。Web 对已保存文档与对话中的材料引用同样只展示文件名。已有文件不会批量重写。
+
+## 会话文档预览
+
+签名网关 `GET /creator-gateway/file/preview?id=<fileId>` 按用户和会话限定文件范围，返回 `{ text, format: "text" }`，设置 `Cache-Control: private, no-store`。它与 `read_document` 共用 OfficeReader 和 PDF 文本服务；无跨会话读取，也不改写原件。Web 通过 Go 的认证接口访问，不向第三方 Office 查看器发送文件。
+
+Office 和带文字层的 PDF 显示提取正文，不保证保留原始排版。纯文本读取支持 STORY、MDX 等现有文本扩展名，以及 UTF-8、带 BOM 的 UTF-16 LE/BE、GBK、GB18030。扫描 PDF 未新增 OCR。
+
+### 输出语言与卡片流式显示
+
+产品页每次发送、插话都通过 `message.metadata.creatorLocale` 传递当前 `zh / en`；回答卡片后继续执行时通过 `locale` 传递。Agent 在每一步注入当前输出语言，覆盖回复、卡片标题、说明、问题、选项和新生成的正文；用户明确指定另一种创作语言时优先遵循该要求。英文界面的问候不会因输入中文而自动切换回复语言；通用题材、媒介名称与行业术语使用目标语言，不附带中文括注。明确指定输出语言、原文引用、专名和代码仍按原有规则处理。既有消息和引用原文不自动翻译。
+
+`show_creative_brief`、`show_creative_work`、`ask_user` 的输入文本通过已有 SSE 工具参数事件逐步显示。模型网关先解码 JSON 字符串并执行内部资料检查，保留必要的尾部缓冲；内部工具参数不公开。前端复用 SDK 累积的参数，仅展示已到达的可见文字；问题预览和待回答表单复用同一位置与组件，工具调用到暂停事件之间保留内容，完整生成并进入待回答状态后才开放交互。停止或失败的执行不保留未完成预览。
+
+### 输出截断恢复
+
+聊天输出命中 `length` 时仍丢弃该步工具调用、保留可见正文；在同一 run 和计费 operation 中自动恢复最多两次。恢复提示要求分段写入 `drafts/`，完成后通过 `save_project_document.sourcePath` 或 `deliver_interactive_script.sourcePath` 读取草稿交付，不重新发送完整正文。内联 `content` / `script` 仍兼容，与 `sourcePath` 互斥。路径读取沿用当前账号和对话权限，剧本校验沿用原流程。
+
+第三次截断后关闭工具，只允许一次简短说明，然后结束本轮。取消、额度不足、网络错误和步数上限仍优先结束；前端显示恢复未完成或停止重试，保留已有内容并允许新问题。恢复额度按 run 隔离，成功步骤不会自动重放。普通工具错误继续走已有的工具结果反馈流程，不直接重放未知结果的写操作。
+
+`data-creator-output-recovery` 记录 `runId`、`attempt` 和 `retrying / summarizing / recovered / exhausted`，供实时展示和历史回放。日志保留 `finish_reason`、用量、丢弃工具名称和参数字节数，以及恢复次数与结果，不记录参数全文。额外调用按实际用量结算，必要时沿用原 operation 追加费用预留。
+
+### 剧本交付格式与写作资料
+
+新写、续写和改写的剧本统一使用影视剧本 Markdown：`EP01` 集标题、`1-1 夜 内 地点 人物` 场次、`△` 动作、人物对白、`【1-1 互动1】`、A/B 选项、`【1-1 互动1A】` 独立分支正文、`（1-1 互动1A、互动1B 闭合）` 和 `本集结束`。分支独立结局支持 `【失败结局】` / `【结局：名称】`，后续结局正文不会被当成另一条路线。完整原创样例在 `skills/interactive-script-writing/references/format-example.md`。
+
+解析与分支图共用同一行级转换，只在内部识别结构，保存的 Markdown 保持原样。历史箭头格式仍可读取和分析，但 `deliver_interactive_script` 拒绝新稿沿用旧格式，并返回原文行号。空分支、仅状态标签或仅跳转不能交付；格式检查不判断对白质量或选择过程是否充分，这些由写作指令和 `screenplay-polish` 指导。错误以工具结果返回，模型可以修订草稿再提交，不把它当作会话异常。
+
+知识库和 Skill 原本就提供给创作 Agent；按当前任务加载，而非每次注入整个资料库。正文写作明确要求读取 `interactive-script-writing` 与 `screenplay-polish`，后者复用现有对白、人物声音与动作设计知识页。`prepare:references` 会发布新增和更新的 Skill，账号工作区通过已发布版本加载；不启用已暂停的整体质检。
+
+DeepSeek V4.1 Flash 的部署默认推理档位为 `high`，Qwen 仍沿用 `medium`。前端读取同一模型目录；用户显式选择的 `off` / `low` / `high` / `max` 优先于默认值。

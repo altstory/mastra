@@ -19,11 +19,12 @@ import type { StoryLedgerStore } from '../services/story-ledger';
 import { creatorQuestionTool } from './creator-question';
 import { creativeBriefTool } from './creative-brief';
 import { creativeWorkTool } from './creative-work';
-import type { WorkspaceFiles } from '../services/conversation-files';
+import type { ConversationFiles } from '../services/conversation-files';
 import { createDeliverInteractiveScriptTool } from './deliver-interactive-script';
 import { createBranchGraphTool } from './branch-graph';
 import { createProjectStatusTool } from './project-status';
 import type { ProjectFiles } from './project-status';
+import { createSaveProjectDocumentTool } from './save-project-document';
 import { createScriptGraphTool } from './script-analysis';
 import { createStoryLedgerTools } from './story-ledger';
 import { createValidateScriptFormatTool } from './validate-script-format';
@@ -32,7 +33,7 @@ export function createCreatorTools(options: {
   countText: ToolAction<any, any>;
   sessionSearch: SessionSearchService;
   delivery: DeliveryService;
-  projectFiles: ProjectFiles & Pick<WorkspaceFiles, 'write'>;
+  projectFiles: ProjectFiles & Pick<ConversationFiles, 'saveProjectDocument' | 'read'>;
   storyLedger: StoryLedgerStore;
   env?: Record<string, string | undefined>;
 }) {
@@ -59,6 +60,7 @@ export function createCreatorTools(options: {
     present: createPresentTool({ service: options.delivery }),
     validate_script_format: createValidateScriptFormatTool(),
     project_status: createProjectStatusTool({ files: options.projectFiles, ledger: options.storyLedger }),
+    save_project_document: createSaveProjectDocumentTool(options.projectFiles),
     analyze_script_graph: createScriptGraphTool(),
     show_branch_graph: createBranchGraphTool(),
     deliver_interactive_script: createDeliverInteractiveScriptTool(options.projectFiles),

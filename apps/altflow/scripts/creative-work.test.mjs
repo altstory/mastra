@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { creativeWorkSchema } from '../src/mastra/tools/creative-work.ts';
+import { creativeWorkSchema, normalizeCreativeWork, shownWorkId } from '../src/mastra/tools/creative-work.ts';
 
 const script = {
   kind: 'script',
@@ -113,4 +113,33 @@ test('playable excerpts allow returning to a hub when an ending remains reachabl
   work.scenes[1].ending = undefined;
   work.scenes[1].choices = [{ label: 'Return', to: 'start' }];
   assert.equal(creativeWorkSchema.safeParse(work).success, true);
+});
+
+test('arrays encoded as JSON strings are decoded before validation, at every nesting level', () => {
+  const beats = [{ title: 'Opening', summary: 'The jar appears.' }];
+  const outline = { kind: 'outline', title: 'Plan', beats: JSON.stringify(beats) };
+  assert.equal(creativeWorkSchema.safeParse(outline).success, false);
+  assert.deepEqual(normalizeCreativeWork(outline).beats, beats);
+  assert.equal(creativeWorkSchema.safeParse(normalizeCreativeWork(outline)).success, true);
+
+  const encodedScript = { ...script, scenes: JSON.stringify(script.scenes) };
+  assert.equal(creativeWorkSchema.safeParse(normalizeCreativeWork(encodedScript)).success, true);
+  assert.equal(creativeWorkSchema.safeParse(normalizeCreativeWork(JSON.stringify(encodedScript))).success, true);
+
+  const nested = { ...script, scenes: script.scenes.map(scene => ({ ...scene, blocks: JSON.stringify(scene.blocks) })) };
+  assert.equal(creativeWorkSchema.safeParse(normalizeCreativeWork(nested)).success, true);
+});
+
+test('truncated or oversized encoded arrays still fail validation', () => {
+  const broken = { kind: 'outline', title: 'Plan', beats: '[{"title":"Opening","summary":"x"' };
+  assert.equal(creativeWorkSchema.safeParse(normalizeCreativeWork(broken)).success, false);
+  const tooMany = Array.from({ length: 13 }, (_, i) => ({ title: `Beat ${i}`, summary: 'x' }));
+  const oversized = { kind: 'outline', title: 'Plan', beats: JSON.stringify(tooMany) };
+  assert.equal(creativeWorkSchema.safeParse(normalizeCreativeWork(oversized)).success, false);
+});
+
+test('shown work ids are short, stable and valid previewId values', () => {
+  const id = shownWorkId('call_7cf2c3757b7a4d07b9a47cfa');
+  assert.match(id, /^work-[a-z0-9]{8}$/);
+  assert.equal(id, shownWorkId('call_7cf2c3757b7a4d07b9a47cfa'));
 });

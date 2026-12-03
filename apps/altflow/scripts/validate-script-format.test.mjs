@@ -24,7 +24,7 @@ const valid = `第1集 雨夜来客
 本集结束
 `;
 
-const rules = (text) => validateScriptFormat(text).issues.map(i => i.rule);
+const rules = text => validateScriptFormat(text).issues.map(i => i.rule);
 
 test('a well-formed branching script passes and is counted', () => {
   const result = validateScriptFormat(valid);
@@ -79,7 +79,9 @@ test('every branch scene must close and be reachable; merges must land on a real
 });
 
 test('a branch may end with a closing or an ending marker instead of a merge', () => {
-  const closed = valid.replace('（合流 → 1-3）\n1-2-B', '（闭合）\n1-2-B').replace('（合流 → 1-3）\n1-3', '（结局：孤身赴约）\n1-3');
+  const closed = valid
+    .replace('（合流 → 1-3）\n1-2-B', '（闭合）\n1-2-B')
+    .replace('（合流 → 1-3）\n1-3', '（结局：孤身赴约）\n1-3');
   assert.deepEqual(validateScriptFormat(closed).issues, []);
 });
 
@@ -93,4 +95,11 @@ test('the tool wraps the validator and returns the same shape', async () => {
   assert.equal(tool.id, 'validate_script_format');
   const result = await tool.execute({ script: valid }, {});
   assert.equal(result.valid, true);
+});
+
+test('an option target cannot consist only of a heading, status labels and a jump', () => {
+  const empty = valid.replace('林川：你先说名字。', '【谨慎】\n（状态：SV_trust+10）');
+  const issue = validateScriptFormat(empty).issues.find(issue => issue.rule === '分支正文');
+  assert.equal(issue?.lineNumber, 8);
+  assert.match(issue?.message ?? '', /1-2-A/);
 });

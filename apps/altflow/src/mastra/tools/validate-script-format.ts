@@ -15,20 +15,32 @@ export interface ScriptFormatResult {
   stats: { episodes: number; scenes: number; branchScenes: number; interactions: number; options: number };
 }
 
-import { EPISODE, SCENE, INTERACTION, OPTION, JUMP, MERGE, CLOSING, EPISODE_END } from './script-syntax';
+import {
+  EPISODE,
+  SCENE,
+  INTERACTION,
+  OPTION,
+  JUMP,
+  MERGE,
+  CLOSING,
+  EPISODE_END,
+  scriptLines,
+  scriptLineText,
+} from './script-syntax';
 
 interface Scene {
   episode: number;
   index: number;
   branch?: string;
   line: number;
+  hasBody: boolean;
 }
 
 /**
  * Checks the interactive-script text format: episode titles, X-Y scene headings, X-Y-互动 markers,
  * X-Y-A/B/C options with explicit jumps, branch closure and "本集结束". Pure and deterministic.
  */
-export function validateScriptFormat(text: string): ScriptFormatResult {
+export function validateScriptFormat(text: string, options: { production?: boolean } = {}): ScriptFormatResult {
   const issues: ScriptFormatIssue[] = [];
   const add = (rule: string, message: string, lineNumber: number) => issues.push({ rule, message, lineNumber });
   const stats = { episodes: 0, scenes: 0, branchScenes: 0, interactions: 0, options: 0 };
@@ -37,10 +49,25 @@ export function validateScriptFormat(text: string): ScriptFormatResult {
     return { valid: false, issues, stats };
   }
 
-  const lines = text
-    .split(/\r?\n/)
-    .map((raw, i) => ({ text: raw.trim(), line: i + 1 }))
-    .filter(l => l.text);
+  if (options.production) {
+    text.split(/\r?\n/).forEach((raw, index) => {
+      const t = scriptLineText(raw);
+      if (INTERACTION.test(t) || OPTION.test(t) || (SCENE.test(t) && t.match(SCENE)?.[3]))
+        add(
+          '交付格式',
+          '新稿必须使用样稿的「【1-1 互动1】→ A./B.选项 →【1-1 互动1A】独立正文」格式，不能交付旧版箭头选项或续场格式。',
+          index + 1,
+        );
+      if (EPISODE.test(t) && !/^EP\s*\d+/i.test(t))
+        add('交付格式', '集标题按样稿使用「## **EP01 集名**」。', index + 1);
+      const scene = t.match(SCENE);
+      if (scene && !/^\d+-\d+\s+\S+\s+(?:内|外|内外|外内)\s+\S+\s+\S/.test(t))
+        add('交付格式', '场次需包含编号、时间、内/外、地点和人物，例如「1-1 夜 内 门厅 林川、来客」。', index + 1);
+    });
+  }
+  const normalized = scriptLines(text);
+  issues.push(...normalized.issues);
+  const lines = normalized.lines.filter(l => l.text);
 
   const scenes = new Map<string, Scene>();
   const targets: { id: string; line: number; from: string }[] = [];
@@ -62,6 +89,12 @@ export function validateScriptFormat(text: string): ScriptFormatResult {
     interaction = undefined;
   };
   const closeScene = () => {
+    if (current?.branch && !current.hasBody && exit !== 'choices')
+      add(
+        '分支正文',
+        `分支 ${current.episode}-${current.index}-${current.branch} 缺少动作或对白；选项说明、状态标签和跳转不能代替剧情正文。`,
+        current.line,
+      );
     if (current?.branch && !currentClosed)
       add(
         '分支收束',
@@ -156,7 +189,7 @@ export function validateScriptFormat(text: string): ScriptFormatResult {
           add('场景编号', `场景 ${key} 的序号没有递增（上一个主线场景是 ${ep0}-${lastMain}）。`, line);
         lastMain = Math.max(lastMain, index);
       }
-      const s: Scene = { episode: ep0, index, ...(branch ? { branch } : {}), line };
+      const s: Scene = { episode: ep0, index, ...(branch ? { branch } : {}), line, hasBody: false };
       scenes.set(`${episode}:${key}`, s);
       stats.scenes++;
       if (branch) stats.branchScenes++;
@@ -179,6 +212,7 @@ export function validateScriptFormat(text: string): ScriptFormatResult {
       exit = 'ending';
       continue;
     }
+    if (current && (/^[△▲]\s*\S/.test(t) || /^[^【（(：:]{1,30}[：:]\s*\S/.test(t))) current.hasBody = true;
     if (/^[（(]\s*(?:跳转|合流|结局|闭合)/.test(t)) {
       add('场景出口', '出口格式不正确，请使用「（跳转 → 场景编号）」「（闭合）」或「（结局：名称）」。', line);
     }
@@ -217,7 +251,7 @@ export function createValidateScriptFormatTool() {
   return createTool({
     id: 'validate_script_format',
     description:
-      '校验互动剧本的文本格式：集标题、场景编号 X-Y、互动标记 X-Y-互动、选项 X-Y-A/B/C 及跳转、分支收束、「本集结束」。只检查格式，不评价内容。传入剧本全文，返回问题列表（含行号）。',
+      '校验互动剧本格式：EP 集标题、场次、【1-1 互动1】、A/B 选项、【1-1 互动1A】独立正文、闭合、结局和本集结束；兼容历史箭头格式的读取检查。返回原文行号；空分支会报错，不评价文笔。新稿交付仍须用 deliver_interactive_script 执行样稿格式检查。',
     inputSchema: z.object({ script: z.string().min(1).describe('剧本全文') }),
     outputSchema: z.object({
       valid: z.boolean(),

@@ -1,8 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
+import { posix } from 'node:path';
 import type { Processor } from '@mastra/core/processors';
 import type { RequestContext } from '@mastra/core/request-context';
 import { displayFileReferences } from './document-paths';
+import { nextProjectDocumentNumber, projectDocumentPath, projectDocumentTitle } from './project-documents';
 import { FileStorageError, filePath } from '../user-storage';
 import type { UserFile, UserStorage } from '../user-storage';
 
@@ -15,6 +17,7 @@ export type WorkspaceFiles = Pick<
 /** Tools share a scope only within an authenticated conversation and its child agents. */
 export class ConversationFiles implements WorkspaceFiles {
   private context = new AsyncLocalStorage<FileScope>();
+  private documentWrites = new Map<string, Promise<UserFile>>();
   constructor(private readonly storage: UserStorage) {}
 
   run<T>(scope: FileScope, action: () => T): T {
@@ -90,6 +93,37 @@ export class ConversationFiles implements WorkspaceFiles {
       if (current.storagePath !== physical) options = { ...options, expectedMtime: undefined, overwrite: false };
     }
     return this.project(await this.storage.write(owner, physical, data, options), this.logical(owner, path));
+  }
+  async saveProjectDocument(owner: string, input: string, data: Buffer) {
+    const path = projectDocumentPath.parse(filePath(input));
+    const project = '/' + path.split('/').slice(1, 3).join('/') + '/';
+    const key = JSON.stringify([owner, this.physical(owner, project)]);
+    const save = async () => {
+      const documents = (await this.list(owner)).filter(
+        file =>
+          file.source === 'generated' &&
+          file.path.startsWith(project) &&
+          projectDocumentPath.safeParse(file.path).success,
+      );
+      const title = projectDocumentTitle(posix.basename(path));
+      const matches = documents.filter(
+        file => posix.dirname(file.path) === posix.dirname(path) && projectDocumentTitle(file.name) === title,
+      );
+      const existing = matches.find(file => file.path === path) ?? (matches.length === 1 ? matches[0] : undefined);
+      if (existing) return this.write(owner, existing.path, data, { expectedMtime: new Date(existing.updatedAt) });
+      if (matches.length > 1) throw new FileStorageError('有多份同名文档，请指定要更新的完整文件名', 409);
+      const next = nextProjectDocumentNumber(documents.map(file => file.name));
+      const target = projectDocumentPath.parse(posix.join(posix.dirname(path), next + '-' + title));
+      return this.write(owner, target, data, { overwrite: false });
+    };
+    const previous = this.documentWrites.get(key);
+    const pending = previous ? previous.then(save, save) : save();
+    this.documentWrites.set(key, pending);
+    try {
+      return await pending;
+    } finally {
+      if (this.documentWrites.get(key) === pending) this.documentWrites.delete(key);
+    }
   }
   async remove(owner: string, path: string) {
     const current = await this.info(owner, path);

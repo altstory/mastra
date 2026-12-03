@@ -23,7 +23,7 @@
   },
   "scripts": {
     "build:lib": "tsdown --silent --config tsdown.config.ts",
-    "build": "api-extractor run --local",
+    "build": "node scripts/build.mjs",
     "test": "vitest run",
     "lint": "oxlint --type-aware .",
     "lint:fix": "oxlint --type-aware --fix ."

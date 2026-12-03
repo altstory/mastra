@@ -1,0 +1,41 @@
+# syntax=docker/dockerfile:1.7
+
+ARG RELEASE_SHA=unknown
+
+FROM altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/node:24.22.3-bookworm-slim AS pruner
+
+ENV COREPACK_HOME=/opt/corepack
+WORKDIR /opt/mastra
+
+RUN corepack enable \
+    && corepack prepare pnpm@11.21.0 --activate
+
+COPY . .
+
+RUN --mount=type=cache,id=altflow-pnpm-store,target=/root/.local/share/pnpm/store/v11 \
+    pnpm dlx turbo@2.11.10 prune @internal/altflow --docker
+
+FROM altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/node:24.22.3-bookworm-slim AS dependencies
+
+ARG RELEASE_SHA
+LABEL org.opencontainers.image.revision=${RELEASE_SHA}
+
+ENV COREPACK_HOME=/opt/corepack \
+    ALTFLOW_RUNTIME_ROOT=/tmp/altflow-agent-runtime
+WORKDIR /opt/mastra
+
+RUN corepack enable \
+    && corepack prepare pnpm@11.21.0 --activate
+
+COPY --from=pruner /opt/mastra/out/json/ ./
+
+RUN --mount=type=cache,id=altflow-pnpm-store,target=/root/.local/share/pnpm/store/v11 \
+    pnpm install --filter '@internal/altflow...' --frozen-lockfile --network-concurrency=4 --child-concurrency=1
+
+COPY --from=pruner /opt/mastra/out/full/ ./
+COPY --from=pruner /opt/mastra/tsconfig*.json ./
+COPY --from=pruner /opt/mastra/packages/_vendored/oidc-stub.ts ./packages/_vendored/oidc-stub.ts
+COPY --from=pruner /opt/mastra/scripts/commonjs-tsc-fixer.js ./scripts/commonjs-tsc-fixer.js
+
+RUN --mount=type=cache,id=altflow-turbo-cache,target=/opt/mastra/.turbo \
+    pnpm --filter @internal/altflow build:deps

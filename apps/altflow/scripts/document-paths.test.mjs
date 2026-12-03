@@ -21,3 +21,28 @@ test('generated material references persist filenames while original uploads and
     assert.deepEqual(await files.read('alice', asset.path), binary);
   });
 });
+
+test('a completed draft is saved by path without duplicating files or crossing conversation boundaries', async t => {
+  const { createSaveProjectDocumentTool } = await import('../src/mastra/tools/save-project-document.ts');
+  const { context } = await import('./tool-fixture.mjs');
+  const { store } = await setup(t);
+  const files = new ConversationFiles(store);
+  const tool = createSaveProjectDocumentTool(files);
+  const ctx = { requestContext: context('alice'), agent: { agentId: 'creator-agent' } };
+  const input = { path: '/projects/story/report.md', sourcePath: '/drafts/report.md' };
+  const content = '# 报告\n' + '第一部分已写完。\n'.repeat(5000);
+  await files.run({ owner: 'alice', root: 'draft-owner' }, async () => {
+    await files.write('alice', input.sourcePath, Buffer.from(content));
+    const saved = await tool.execute(input, ctx);
+    assert.equal((await files.read('alice', saved.path)).toString(), content);
+    const retried = await tool.execute(input, ctx);
+    assert.equal(retried.path, saved.path);
+    const invalid = await tool.execute({ ...input, content: 'must not replace draft' }, ctx);
+    assert.equal(invalid.error, true);
+    assert.equal((await files.read('alice', saved.path)).toString(), content);
+  });
+  await files.run({ owner: 'alice', root: 'another-conversation' }, async () => {
+    await assert.rejects(() => tool.execute(input, ctx));
+    assert.equal((await files.list('alice')).length, 0);
+  });
+});

@@ -48,6 +48,20 @@ test('independent uploads below quota both succeed', async t => {
   assert.equal((await store.summary('alice')).usedBytes, 7);
 });
 
+test('overlapping project saves allocate consecutive numbers and recover from a failed save', async t => {
+  const { ConversationFiles } = await import('../src/mastra/services/conversation-files.ts');
+  const { store } = await setup(t, 12);
+  const files = new ConversationFiles(store);
+  await files.run({ owner: 'alice', root: 'sequence' }, async () => {
+    const filesystem = new UserFilesystem(files, 'alice');
+    await assert.rejects(filesystem.writeFile('/projects/雨夜/09-人物.md', 'bypass'), /save_project_document/);
+    const save = title => files.saveProjectDocument('alice', '/projects/雨夜/' + title + '.md', Buffer.from(title));
+    await assert.rejects(files.saveProjectDocument('alice', '/projects/雨夜/超额.md', Buffer.alloc(13)), /存储空间/);
+    const [characters, scene] = await Promise.all([save('人物'), save('场景')]);
+    assert.deepEqual([characters.name, scene.name], ['00-人物.md', '01-场景.md']);
+  });
+});
+
 test('empty nested directories count as existing nonempty parents and remain isolated', async t => {
   const { store } = await setup(t);
   const fs = new UserFilesystem(store, 'alice');
@@ -217,6 +231,7 @@ for (const mode of ['stream', 'generate']) {
     const { Workspace } = await import('@mastra/core/workspace');
     const { createPresentTool } = await import('@mastra/altflow-tools');
     const { ConversationFiles } = await import('../src/mastra/services/conversation-files.ts');
+    const { createSaveProjectDocumentTool } = await import('../src/mastra/tools/save-project-document.ts');
     const { createProjectStatusTool } = await import('../src/mastra/tools/project-status.ts');
     const { UserDeliveryService } = await import('../src/mastra/services/delivery.ts');
     const { OfficeReader } = await import('../src/mastra/services/office.ts');
@@ -270,6 +285,7 @@ for (const mode of ['stream', 'generate']) {
         workspace,
         tools: {
           project_status: createProjectStatusTool({ files: scoped }),
+          save_project_document: createSaveProjectDocumentTool(scoped),
           present: createPresentTool({ service: new UserDeliveryService(scoped) }),
           ...documents.tools,
         },
@@ -294,8 +310,9 @@ for (const mode of ['stream', 'generate']) {
         .map(message => message.content)
         .join('\n');
     };
-    const path = '/projects/山猫轩/01-创意构思.md';
-    await run('a', [{ name: 'mastra_workspace_write_file', args: { path, content: 'ONLY_CONVERSATION_A' } }]);
+    const draft = '/projects/山猫轩/创意构思.md';
+    const path = '/projects/山猫轩/00-创意构思.md';
+    await run('a', [{ name: 'save_project_document', args: { path: draft, content: 'ONLY_CONVERSATION_A' } }]);
     const own = await run('a', [
       { name: 'project_status', args: {} },
       { name: 'mastra_workspace_read_file', args: { path } },
@@ -320,7 +337,7 @@ for (const mode of ['stream', 'generate']) {
       assert.match(isolated, /"projects":\[\]/);
       assert.doesNotMatch(isolated, /downloadUrl/);
     }
-    await run('b', [{ name: 'mastra_workspace_write_file', args: { path, content: 'ONLY_CONVERSATION_B' } }]);
+    await run('b', [{ name: 'save_project_document', args: { path: draft, content: 'ONLY_CONVERSATION_B' } }]);
     assert.equal((await f.store.list('alice')).filter(file => file.path.startsWith('/conversations/')).length, 2);
     scoped = new ConversationFiles(await f.reopen());
     agent = build();

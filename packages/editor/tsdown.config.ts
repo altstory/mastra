@@ -10,7 +10,7 @@ export default defineConfig({
   format: ['cjs', 'esm'],
   fixedExtension: false,
   nodeProtocol: 'strip',
-  dts: { sourcemap: false },
+  dts: process.env.ALTFLOW_AGENT_RUNTIME_BUILD === '1' ? false : { sourcemap: false },
   clean: true,
   onSuccess: async () => {
     await cp(join('src', 'ee', 'workspace'), join('dist', 'ee', 'workspace'), { recursive: true });

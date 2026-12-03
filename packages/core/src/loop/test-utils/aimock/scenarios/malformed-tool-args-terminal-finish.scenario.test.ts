@@ -41,6 +41,35 @@ function toolMessages(body: unknown): Array<{ role: string; content: unknown }> 
 describeForAllEngines('AIMock scenario: cut-off tool-call arguments in a terminal response', engine => {
   const getMock = useLoopScenarioAimock();
 
+  it('lets an explicit iteration handler recover an empty length response without emitting an error', async () => {
+    const { output, requests, chunks } = await runLoopScenario({
+      engine,
+      llm: getMock(),
+      model: chatModel(getMock()),
+      prompt: 'Finish the report.',
+      maxSteps: 3,
+      collectChunks: true,
+      onIterationComplete: context => (context.finishReason === 'length' ? { continue: true } : undefined),
+      inputProcessors: [
+        {
+          id: 'run-context',
+          processInputStep: ({ runId, messageList }) => {
+            if (!runId) throw new Error('Missing run identity for recovery');
+            messageList.addSystem('Recovery belongs to run ' + runId, 'test-run');
+          },
+        },
+      ],
+      fixtures: llm => {
+        llm.on({ endpoint: 'chat', sequenceIndex: 0 }, { content: '', finishReason: 'length' });
+        llm.on({ endpoint: 'chat', sequenceIndex: 1 }, { content: 'The report is ready.' });
+      },
+    });
+    expect(requests).toHaveLength(2);
+    expect(await output.text).toBe('The report is ready.');
+    expect(chunks?.some(chunk => chunk.type === 'error')).toBe(false);
+    expect(JSON.stringify(requests[1]!.body)).toContain('Recovery belongs to run');
+  });
+
   async function sendCutOffToolCall({
     finishReason,
     args,

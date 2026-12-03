@@ -16,6 +16,7 @@ import { Memory } from '@mastra/memory';
 import { Observability } from '@mastra/observability';
 import { z } from 'zod';
 import { DisabledRecallMemory } from '../src/mastra/agents/disabled-recall-memory.ts';
+import { OutputRecovery, continueOutputRecovery } from '../src/mastra/agents/output-recovery.ts';
 import { ContextCompaction } from '../src/mastra/context-compaction.ts';
 import { CONTEXT_MEMORY_OPTIONS } from '../src/mastra/context-memory.ts';
 import { contextPolicy } from '../src/mastra/context-policy.ts';
@@ -79,6 +80,7 @@ async function setup(t, trace = false, persistedOptOut = false, gatewayOptions =
   });
   const agent = async (tools = {}, modelId = 'deepseek-v4-pro', memoryOptions = {}, agentOptions = {}) => {
     const compaction = new ContextCompaction({ gateway, storage });
+    const recovery = new OutputRecovery();
     const instance = new Agent({
       id: 'test',
       name: 'test',
@@ -97,8 +99,9 @@ async function setup(t, trace = false, persistedOptOut = false, gatewayOptions =
         }),
         new DisabledRecallMemory({ storage, options: { generateTitle: false } }),
       ),
-      inputProcessors: [compaction],
-      outputProcessors: [compaction],
+      inputProcessors: [recovery, compaction],
+      outputProcessors: [recovery, compaction],
+      defaultOptions: { onIterationComplete: continueOutputRecovery },
       errorProcessors: [compaction],
       tools,
       ...agentOptions,
@@ -137,6 +140,130 @@ const options = {
   memory: { thread: 'thread', resource: 'owner' },
   maxSteps: 4,
 };
+
+for (const prelude of ['', 'Here is the report summary.']) {
+  test(`a cut off document keeps its notice after reloading the thread (${prelude ? 'with' : 'without'} text)`, async t => {
+    const { agent, hub, store } = await setup(t);
+    let saved = 0;
+    const creator = await agent({
+      save_project_document: createTool({
+        id: 'save_project_document',
+        description: 'Save the report.',
+        inputSchema: z.object({ content: z.string() }),
+        execute: async () => ++saved,
+      }),
+    });
+    hub.state.toolCall = { name: 'save_project_document', rawArguments: '{"content":"Unfinished' };
+    hub.state.toolPrelude = prelude;
+    hub.state.finishReason = 'length';
+    const output = await creator.stream('Write the report.', options);
+    const parts = [];
+    for await (const part of output.fullStream) parts.push(part);
+    assert.ok((await output.text).includes(hub.state.toolPrelude));
+    assert.equal(saved, 0);
+    assert.ok(parts.some(part => part.type === 'data-creator-output-limit'));
+    assert.ok(!parts.some(part => part.type === 'tool-call' || part.type === 'tool-error'));
+    const { messages } = await store.listMessages({ threadId: 'thread', resourceId: 'owner' });
+    const reply = messages.find(message => message.role === 'assistant');
+    assert.ok(reply?.content.parts.some(part => part.type === 'data-creator-output-limit'));
+    assert.ok(
+      messages.some(message =>
+        message.content.parts?.some(
+          part => part.type === 'data-creator-output-recovery' && part.data.status === 'exhausted',
+        ),
+      ),
+    );
+    if (prelude) assert.ok(reply.content.parts.some(part => part.type === 'text' && part.text === prelude));
+    assert.ok(!parts.some(part => part.type === 'error'));
+  });
+}
+
+for (const mode of ['stream', 'generate']) {
+  test(`${mode}: a truncated save recovers in the same run and writes only the repaired content`, async t => {
+    const { agent, hub, dir } = await setup(t);
+    const writes = [];
+    const creator = await agent({
+      save_project_document: createTool({
+        id: 'save_project_document',
+        description: 'Save the report.',
+        inputSchema: z.object({ content: z.string() }),
+        execute: async ({ content }) => {
+          await writeFile(join(dir, 'report.md'), content);
+          writes.push(content);
+          return { saved: true };
+        },
+      }),
+    });
+    hub.state.onRequest = () => {
+      const attempt = hub.state.requests.length;
+      hub.state.finishReason = attempt === 1 ? 'length' : attempt === 2 ? 'tool_calls' : 'stop';
+      hub.state.toolCall =
+        attempt === 1
+          ? { name: 'save_project_document', rawArguments: '{"content":"Unfinished' }
+          : { name: 'save_project_document', args: { content: 'First completed section.' } };
+      hub.state.toolPrelude = 'I have a summary.';
+    };
+    const output = await creator[mode]('Write the report.', options);
+    if (mode === 'stream') await output.consumeStream();
+    assert.deepEqual(writes, ['First completed section.']);
+    assert.equal(hub.state.requests.length, 3);
+    assert.match(JSON.stringify(hub.state.requests[1].body.messages), /truncated|截断/);
+    assert.match(JSON.stringify(hub.state.requests[1].body.messages), /sourcePath/);
+    assert.equal(await output.finishReason, 'stop');
+  });
+
+  test(`${mode}: repeated truncation stops recovery and the next question still works`, async t => {
+    const { agent, hub } = await setup(t);
+    let executions = 0;
+    const creator = await agent({
+      save_project_document: createTool({
+        id: 'save_project_document',
+        description: 'Save the report.',
+        inputSchema: z.object({ content: z.string() }),
+        execute: async () => ++executions,
+      }),
+    });
+    hub.state.finishReason = 'length';
+    hub.state.toolCall = { name: 'save_project_document', rawArguments: '{"content":"Unfinished' };
+    const output = await creator[mode]('Write the report.', { ...options, maxSteps: 20 });
+    if (mode === 'stream') await output.consumeStream();
+    assert.equal(hub.state.requests.length, 4, 'two repair attempts and one final explanation');
+    assert.equal(executions, 0);
+    assert.equal(hub.state.requests[3].body.tools?.length ?? 0, 0);
+    hub.state.finishReason = 'stop';
+    hub.state.toolCall = undefined;
+    hub.state.replyParts = ['Hello, I can answer your new question.'];
+    const next = await creator[mode]('Hello, new topic.', options);
+    if (mode === 'stream') await next.consumeStream();
+    assert.equal(await next.text, hub.state.replyParts[0]);
+    assert.equal(hub.state.requests.length, 5);
+    assert.ok(hub.state.requests[4].body.tools.length > 0);
+  });
+}
+
+test('cancelling an automatic repair ends the run without saving or starting another attempt', async t => {
+  const { agent, hub } = await setup(t);
+  const cancel = new AbortController();
+  let saved = 0;
+  const creator = await agent({
+    save_project_document: createTool({
+      id: 'save_project_document',
+      description: 'Save the report.',
+      inputSchema: z.object({ content: z.string() }),
+      execute: async () => ++saved,
+    }),
+  });
+  hub.state.toolCall = { name: 'save_project_document', rawArguments: '{"content":"unfinished' };
+  hub.state.finishReason = 'length';
+  hub.state.onRequest = () => {
+    if (hub.state.requests.length === 2) cancel.abort();
+  };
+  const output = await creator.stream('Write the report.', { ...options, abortSignal: cancel.signal });
+  await output.consumeStream();
+  assert.equal(hub.state.requests.length, 2);
+  assert.equal(saved, 0);
+  assert.equal(await output.finishReason, 'aborted');
+});
 
 // Real PNG bytes: a noisy image exceeds the old text-based pressure threshold.
 function imageFixture() {

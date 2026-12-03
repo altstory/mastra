@@ -61,7 +61,7 @@ description: 按篇幅与体验组织故事、短剧和互动作品的大纲，�
 
 ## 工作步骤
 
-1. 读取《故事架构文档》《互动设计文档》，确认总集数及时长。
+1. 读取已有架构、互动设计和用户材料，复用已确认的篇幅与时长；缺少独立文档时只补当前大纲必需的信息，明确必要假设后继续。
 2. 先出整体与分章概要并展示；有未定的关键取舍才问具体问题，用户已授权的内容不重复审批。
 3. 再逐章补互动分场（互动节点、分支路径）和章节钩子。
 4. 检查选定的终点、行动反馈与可达性；非分支作品不强加多结局。
@@ -82,6 +82,6 @@ description: 按篇幅与体验组织故事、短剧和互动作品的大纲，�
 
 ## 可交互的成果展示
 
-人物用 characters，relationships 的 from/to 引用人物 name，label 写关系，tension 写具体矛盾。大纲用 outline，emotion 标情绪，details 放可展开的细节。需要体验选项后果时用 script 展示无状态短样段：start 对应场景 id，blocks 区分 action 与 dialogue，每个场景以 choices 或 ending 收束；目标必须存在，所有场景可达且无环。完整、有状态的互动剧本照常校验交付，不声称短样段能运行全部状态规则。
+人物用 characters，relationships 的 from/to 引用人物 name，label 写关系，tension 写具体矛盾。大纲用 outline，emotion 标情绪，details 放可展开的细节。需要体验选项后果时用 script 展示无状态短样段：start 对应场景 id，blocks 区分 action 与 dialogue，每个场景以 choices 或 ending 收束；目标必须存在，所有场景可达且每个场景都有通往结局的出口，允许有出口的循环。完整、有状态的互动剧本照常校验交付，不声称短样段能运行全部状态规则。
 
 用户修改意见产生新稿时，用 revision 提供真实 before、after 和 reason，原稿来自实际已有版本。所有结构均可放入 ask_user.preview 等待反馈，或 show_creative_work 单独展示。页面点人物、展开大纲、试玩选择不提交创作意见；只有明确反馈才代表用户的创作决定。

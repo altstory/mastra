@@ -18,7 +18,7 @@
       "outputs": ["dist/**", "!dist/docs/**"]
     },
     "build": {
-      "dependsOn": ["build:lib", "generate:provider-docs"],
+      "dependsOn": ["build:lib"],
       "inputs": ["package.json"]
     },
     "generate:provider-docs": {

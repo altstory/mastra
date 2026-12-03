@@ -3,7 +3,7 @@ import { builtinModules, createRequire } from 'node:module';
 import { glob as globby } from 'tinyglobby';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { createReplaceTypesState, replaceTypes } from './replace-types.js';
 import { embedTypes } from './embed-types.js';
 
@@ -25,6 +25,25 @@ function isNodeBuiltinModuleSpecifier(moduleSpecifier) {
 // Always emit declarations with this package's TypeScript 7 compiler, regardless of the
 // `typescript` version a package pins for its own tooling.
 const tscBin = path.join(path.dirname(createRequire(import.meta.url).resolve('typescript/package.json')), 'bin', 'tsc');
+
+function readBuildMemoryStats() {
+  const stats = {};
+  for (const file of [
+    '/sys/fs/cgroup/memory.max',
+    '/sys/fs/cgroup/memory.peak',
+    '/sys/fs/cgroup/memory.events',
+    '/sys/fs/cgroup/memory/memory.limit_in_bytes',
+    '/sys/fs/cgroup/memory/memory.max_usage_in_bytes',
+    '/sys/fs/cgroup/memory/memory.failcnt',
+  ]) {
+    try {
+      stats[file] = readFileSync(file, 'utf8').trim();
+    } catch {
+      // Non-Linux hosts and containers without cgroup access have no memory counters.
+    }
+  }
+  return stats;
+}
 
 function stripComments(code) {
   return code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -135,16 +154,26 @@ async function validateDeclarationRuntimeImports(rootDir, bundledPackages) {
  * @returns {Promise<void>}
  */
 export async function generateTypes(rootDir, bundledPackages = new Set(), { rollupTypes = {} } = {}) {
+  // Agent containers execute JavaScript and do not publish SDK declarations.
+  if (process.env.ALTFLOW_AGENT_RUNTIME_BUILD === '1') {
+    console.info(`[types-builder] Skipping declarations for runtime image: ${rootDir}`);
+    return;
+  }
   try {
+    const memoryBefore = readBuildMemoryStats();
+    console.info(`[types-builder] Generating declarations for ${rootDir}`);
     const tscProcess = spawn(process.execPath, [tscBin, '-p', 'tsconfig.build.json'], {
       cwd: rootDir,
       stdio: 'inherit',
     });
 
     await new Promise((resolve, reject) => {
-      tscProcess.on('close', code => {
+      tscProcess.on('close', (code, signal) => {
         if (code !== 0) {
-          reject({ code });
+          console.error('[types-builder] Compiler failed:', { code, signal });
+          console.error('[types-builder] cgroup memory before:', JSON.stringify(memoryBefore));
+          console.error('[types-builder] cgroup memory after:', JSON.stringify(readBuildMemoryStats()));
+          reject(Object.assign(new Error(`Declaration compiler failed: code=${code}, signal=${signal}`), { code, signal }));
         } else {
           resolve();
         }

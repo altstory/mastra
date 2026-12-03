@@ -36,6 +36,7 @@ import { SharedSkillSource } from '../src/mastra/services/shared-skills.ts';
 import { createCreatorTools } from '../src/mastra/tools/index.ts';
 import { UserStorage } from '../src/mastra/user-storage.ts';
 
+import { shownWorkId } from '../src/mastra/tools/creative-work.ts';
 import { fixture, context, modelServer, runOptions, toolResults } from './tool-fixture.mjs';
 
 test('ordinary agents apply published references while public responses and history hide their source', async t => {
@@ -493,6 +494,132 @@ for (const choice of [
       assert.equal(output.answer, choice.answer);
     }
   });
+
+for (const variant of [
+  'encoded options',
+  'valid encoded options',
+  'five options',
+  'missing preview title',
+  'question as preview title',
+  'nullable option metadata',
+  'combined',
+])
+  test(`creative questions preserve ${variant} without another model call`, async t => {
+    const f = await fixture(t);
+    const options = ['A', 'B', 'C', 'D', 'E'].map(label => ({ label, description: `Effect of ${label}` }));
+    if (variant === 'encoded options') options.pop();
+    const preview = { kind: 'excerpt', title: 'The first order', text: 'Carry this message word for word.' };
+    const args = { title: 'Story direction', question: 'Which direction?', options, preview };
+    if (variant === 'encoded options' || variant === 'combined') args.options = `\n${JSON.stringify(options)}}\n`;
+    if (variant === 'valid encoded options') args.options = JSON.stringify(options);
+    if (variant === 'missing preview title' || variant === 'combined') {
+      args.preview = { kind: preview.kind, text: preview.text };
+      preview.title = args.title;
+    }
+    if (variant === 'question as preview title') {
+      delete args.title;
+      args.preview = { kind: preview.kind, text: preview.text };
+      preview.title = args.question;
+    }
+    if (variant === 'nullable option metadata') {
+      options.forEach(option => {
+        delete option.description;
+      });
+      args.options = options.map(option => ({ ...option, description: null, recommended: null }));
+    }
+    f.responses.push({ calls: [{ name: 'ask_user', args }] });
+    const stream = await f.agent.stream('Choose a story direction.', runOptions());
+    const events = [];
+    for await (const event of stream.fullStream) events.push(event);
+    assert.equal(stream.status, 'suspended');
+    assert.equal(f.requests.length, 1, 'format normalization must not consume another model request');
+    const suspended = events.find(event => event.type === 'tool-call-suspended');
+    assert.deepEqual(suspended.payload.suspendPayload.options, options);
+    assert.deepEqual(suspended.payload.suspendPayload.preview, preview);
+    const wire = f.requests[0].tools.find(tool => tool.function.name === 'ask_user').function.parameters;
+    assert.equal(wire.properties.options.type, 'array');
+    assert.equal(wire.properties.options.maxItems, 8);
+    assert.equal(wire.properties.options.items.properties.label.type, 'string');
+    assert.ok(wire.properties.preview.oneOf.every(schema => schema.required.includes('title')));
+    f.responses.push({ text: 'Continue with the chosen direction.' });
+    const resumed = await f.agent.resumeGenerate(options.at(-1).label, {
+      ...runOptions(),
+      runId: stream.runId,
+      toolCallId: suspended.payload.toolCallId,
+    });
+    const result = toolResults(resumed).find(tool => tool.payload.toolName === 'ask_user').payload.result;
+    assert.deepEqual(result.options, options);
+    assert.deepEqual(result.preview, preview);
+    assert.equal(result.answer, options.at(-1).label);
+  });
+
+test('ask_user resolves previewId to the work shown earlier and show_creative_work repairs encoded arrays', async t => {
+  const f = await fixture(t);
+  const beats = [{ title: 'Opening', summary: 'The jar slides across the table.' }];
+  const options = [{ label: 'A', description: 'Keep it' }, { label: 'B' }];
+  f.responses.push(
+    { calls: [{ name: 'show_creative_work', args: { work: { kind: 'outline', title: 'Plan', beats: JSON.stringify(beats) } } }] },
+    { calls: [{ name: 'ask_user', args: { title: 'Pace', question: 'Keep this pacing?', options, previewId: shownWorkId('call-1-0') } }] },
+  );
+  const stream = await f.agent.stream('Show the outline, then ask about it.', runOptions());
+  const events = [];
+  for await (const event of stream.fullStream) events.push(event);
+  assert.equal(stream.status, 'suspended');
+  const shown = events.find(event => event.type === 'tool-result' && event.payload.toolName === 'show_creative_work');
+  assert.deepEqual(shown.payload.result, { id: shownWorkId('call-1-0'), work: { kind: 'outline', title: 'Plan', beats } });
+  const suspended = events.find(event => event.type === 'tool-call-suspended');
+  assert.deepEqual(suspended.payload.suspendPayload.preview, { kind: 'outline', title: 'Plan', beats });
+  assert.equal(suspended.payload.suspendPayload.previewId, undefined);
+});
+
+test('ask_user rejects a previewId that was never shown instead of showing an empty card', async t => {
+  const f = await fixture(t);
+  f.responses.push(
+    { calls: [{ name: 'ask_user', args: { title: 'Pace', question: 'Keep this?', previewId: 'work-missing1' } }] },
+    { text: 'Show the work first.' },
+  );
+  const result = await f.agent.generate('Ask about the outline.', runOptions('missing-preview'));
+  const tool = toolResults(result).find(tool => tool.payload.toolName === 'ask_user');
+  assert.equal(tool.payload.result.isError, true);
+  assert.match(tool.payload.result.content, /work-missing1/);
+});
+
+test('creative questions still reject invalid content instead of displaying a damaged card', async t => {
+  const f = await fixture(t);
+  const invalid = [
+    { options: '[{"label":"A"},{"label":"B"' },
+    { options: '[{"label":"A"},{"label":"B"}] trailing content' },
+    { options: [{ label: 'A' }, { label: '' }] },
+    { options: Array.from({ length: 9 }, (_, i) => ({ label: `Choice ${i}` })) },
+    {
+      options: [
+        { label: 'A', recommended: true },
+        { label: 'B', recommended: true },
+      ],
+    },
+    { selectionMode: 'multi_select' },
+    { preview: { kind: 'excerpt' } },
+    { preview: { kind: 'excerpt', title: '', text: 'Keep this text.' } },
+    {
+      preview: {
+        kind: 'characters',
+        characters: [{ name: 'Tom', role: 'Runner', desire: 'Help', obstacle: 'Orders', change: 'Disobeys' }],
+        relationships: [{ from: 'Tom', to: 'Nobody', label: 'Ally', tension: 'Distrust' }],
+      },
+    },
+  ];
+  for (const [i, args] of invalid.entries()) {
+    f.responses.push(
+      { calls: [{ name: 'ask_user', args: { title: 'Story direction', question: 'Choose a direction?', ...args } }] },
+      { text: 'The card needs corrected content.' },
+    );
+    const result = await f.agent.generate('Ask about the next direction.', runOptions(`invalid-card-${i}`));
+    const tool = toolResults(result).find(tool => tool.payload.toolName === 'ask_user');
+    assert.equal(tool.payload.result.error, true, `invalid case ${i} must fail validation`);
+    assert.match(tool.payload.result.message, /Tool input validation failed/);
+    assert.equal(result.text, 'The card needs corrected content.');
+  }
+});
 
 test('shared skill sources cannot read host paths or escaping symlinks', async t => {
   const f = await fixture(t);

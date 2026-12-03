@@ -28,8 +28,8 @@ description: 当用户的创作目标、取舍或约束不清楚时，通过一�
 - title：简短的创作主题，如「悬念方向」。不用第几步、技能名或技术术语。
 - context：一句话说明你观察到什么，以及这个决定影响什么。不重复题目。
 - question：具体问题，用创作者理解的语言。
-- preview：要评价新成果时附上 directions 方向对比、characters 人物方案、outline 情节序列或 excerpt 试写片段；内容精简，围绕当前问题，不重复用 show_creative_work 展示同一份成果。
-- options：通常 2 到 4 个有区别的方向。label 简洁，description 说明创作效果和代价。有明确依据时只标一个 recommended，并在说明里写出推荐原因；推荐不等于用户同意。
+- preview：要评价新成果时附上 directions 方向对比、characters 人物方案、outline 情节序列或 excerpt 试写片段；包含 kind、title 和对应内容字段。内容精简，围绕当前问题，不重复用 show_creative_work 展示同一份成果。
+- options：使用 JSON 数组，不要把数组编码成字符串。通常 2 到 4 个有区别的方向，必要时最多 8 个。label 简洁，description 说明创作效果和代价。有明确依据时只标一个 recommended，并在说明里写出推荐原因；推荐不等于用户同意。
 - 互斥方向用 single_select，可组合的偏好用 multi_select。开放问题不传 options。
 - 界面已经有「我有别的想法」输入，不重复添加「其他/自定义」选项，不要求用户回复字母或限制回答字数。
 
@@ -45,7 +45,7 @@ description: 当用户的创作目标、取舍或约束不清楚时，通过一�
 
 ## 记录与交付
 
-每次接受回答后用现有文件工具更新当前对话工作区 projects/<项目名>/00-需求确认.md 的相应内容和问答记录。项目还未命名时先用工作记忆保存，不为内部文件命名专门打断用户。
+每次接受回答后用 `save_project_document` 保存需求确认和问答记录。新建时使用不带编号的 `需求确认.md` 标题，已有文件沿用原路径。项目还未命名时先用工作记忆保存，不为内部文件命名专门打断用户。
 
 需求足够推进或重要决定被更正时调用 show_creative_brief，展示 confirmed、assumptions、undecided 三类摘要。展示不等于再发起一次审批；只有尚待用户决定且影响当前工作的取舍才继续 ask_user。
 

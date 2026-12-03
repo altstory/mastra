@@ -5,11 +5,15 @@ import { resolveCurrentSpan, SpanType } from '@mastra/core/observability';
 import { z } from 'zod';
 import { referenceOutputGuard } from './agents/reference-output';
 import { creatorMeterContext, fetchMeteredCreatorModel } from './creator-meter';
-import { contextPolicy } from './context-policy.ts';
+import { chatOutputLimit, contextPolicy } from './context-policy.ts';
 import { modelHubBaseURL } from './modelhub-url';
+import { fetchWithProgressTimeout, type ModelProgressTimeouts } from './model-progress-timeout';
 
 type ChatModel = ReturnType<ReturnType<typeof createOpenAICompatible>['chatModel']>;
 type ChatPrompt = Parameters<ChatModel['doGenerate']>[0]['prompt'];
+type Generation = Awaited<ReturnType<ChatModel['doGenerate']>>;
+type StreamPart =
+  Awaited<ReturnType<ChatModel['doStream']>>['stream'] extends ReadableStream<infer Part> ? Part : never;
 
 // The OpenAI-compatible adapter stringifies content tool results. Move image
 // parts to a native user attachment after the tool results so their bytes never
@@ -86,7 +90,11 @@ const infoSchema = z.object({
     z.object({
       model_name: z.string(),
       model_info: z
-        .object({ context_window: z.unknown().optional(), max_input_tokens: z.unknown().optional() })
+        .object({
+          context_window: z.unknown().optional(),
+          max_input_tokens: z.unknown().optional(),
+          max_output_tokens: z.unknown().optional(),
+        })
         .optional(),
     }),
   ),
@@ -100,11 +108,14 @@ export class ModelHubGateway extends MastraModelGateway {
   #apiKey: string;
   #allowedModels?: readonly string[];
   #defaultReasoningLevel?: string;
+  #defaultReasoningLevels: Record<string, string>;
   #baseURL: string;
+  #progressTimeouts?: ModelProgressTimeouts;
   #snapshot?: Catalog;
   #expires = 0;
   #pending?: Promise<Catalog>;
   #info: Record<string, number> = {};
+  #outputs: Record<string, number> = {};
   #infoExpires = 0;
   #infoPending?: Promise<Record<string, number>>;
   constructor(options: {
@@ -112,13 +123,18 @@ export class ModelHubGateway extends MastraModelGateway {
     baseURL?: string;
     allowedModels?: readonly string[];
     defaultReasoningLevel?: string;
+    defaultReasoningLevels?: Record<string, string>;
+    /** No-progress timeouts for upstream model requests; omitted means none. */
+    progressTimeouts?: ModelProgressTimeouts;
   }) {
     super();
     if (!options.apiKey) throw new Error('ModelHub credential is not configured');
     this.#apiKey = options.apiKey;
     this.#allowedModels = options.allowedModels;
     this.#defaultReasoningLevel = options.defaultReasoningLevel;
+    this.#defaultReasoningLevels = options.defaultReasoningLevels ?? {};
     this.#baseURL = modelHubBaseURL(options.baseURL);
+    this.#progressTimeouts = options.progressTimeouts;
   }
   handlesModel(id: string) {
     return id.startsWith('altflow/');
@@ -142,7 +158,11 @@ export class ModelHubGateway extends MastraModelGateway {
             .filter(model => !this.#allowedModels || this.#allowedModels.includes(model.id))
             .map(model => ({
               ...model,
-              default_thinking_level: this.#defaultReasoningLevel ?? model.default_thinking_level,
+              default_thinking_level: model.thinking_options.some(
+                option => option.level === (this.#defaultReasoningLevels[model.id] ?? this.#defaultReasoningLevel),
+              )
+                ? (this.#defaultReasoningLevels[model.id] ?? this.#defaultReasoningLevel!)
+                : model.default_thinking_level,
             })),
         });
       } catch {
@@ -163,6 +183,7 @@ export class ModelHubGateway extends MastraModelGateway {
     if (this.#infoPending) return this.#infoPending;
     this.#infoPending = (async () => {
       const capacities: Record<string, number> = {};
+      const outputs: Record<string, number> = {};
       try {
         const response = await fetch(new URL('/model/info', this.#baseURL), {
           headers: { Authorization: `Bearer ${this.#apiKey}` },
@@ -178,12 +199,15 @@ export class ModelHubGateway extends MastraModelGateway {
             if (!capacity.success) continue;
             // Routing pools can publish multiple deployments. Use the smallest declared input limit.
             capacities[row.model_name] = Math.min(capacities[row.model_name] ?? capacity.data, capacity.data);
+            const output = capacitySchema.safeParse(row.model_info?.max_output_tokens);
+            if (output.success) outputs[row.model_name] = Math.min(outputs[row.model_name] ?? output.data, output.data);
           }
         }
       } catch {
         // Info is optional metadata. Unknown capacity must not break model routing or become a guessed limit.
       }
       this.#info = capacities;
+      this.#outputs = outputs;
       this.#infoExpires = Date.now() + 60000;
       return capacities;
     })();
@@ -192,6 +216,10 @@ export class ModelHubGateway extends MastraModelGateway {
     } finally {
       this.#infoPending = undefined;
     }
+  }
+  async modelOutputLimit(target: string): Promise<number | undefined> {
+    await this.modelInfo();
+    return this.#outputs[target];
   }
   async fetchProviders(): Promise<Record<string, ProviderConfig>> {
     const [catalog, info] = await Promise.all([this.catalog(), this.modelInfo()]);
@@ -283,8 +311,8 @@ export class ModelHubGateway extends MastraModelGateway {
         ])
           delete body[key];
         const capacity = (await this.modelInfo())[option.target];
-        const policy = contextPolicy(capacity);
-        const outputLimit = purpose === 'title' ? 256 : summary ? 65536 : policy.output;
+        const outputLimit =
+          purpose === 'title' ? 256 : summary ? 65536 : chatOutputLimit(await this.modelOutputLimit(option.target));
         body.max_tokens = Math.min(
           typeof body.max_tokens === 'number' && body.max_tokens > 0 ? body.max_tokens : outputLimit,
           outputLimit,
@@ -333,24 +361,102 @@ export class ModelHubGateway extends MastraModelGateway {
             product.id,
             summary,
             upperBound,
+            this.#progressTimeouts,
           );
         }
-        return fetch(url, { ...init, body: serialized, redirect: 'error' });
+        return fetchWithProgressTimeout(
+          url,
+          { ...init, body: serialized, redirect: 'error' },
+          this.#progressTimeouts ?? { firstByteMs: 0, idleMs: 0 },
+        );
       },
     });
     const model = provider.chatModel(modelId);
+    const finishLogger = () => {
+      const operationId = creatorMeterContext.getStore()?.operationId;
+      const traceId = resolveCurrentSpan()?.traceId;
+      return (
+        { finishReason, usage }: Pick<Generation, 'finishReason' | 'usage'>,
+        discardedTools: Array<{ name: string; argumentBytes: number }> = [],
+      ) => {
+        console.info(
+          '[altflow modelhub] ' +
+            JSON.stringify({
+              operationId,
+              traceId,
+              modelId,
+              purpose,
+              finish_reason: finishReason.raw ?? null,
+              finishReason: finishReason.unified,
+              inputTokens: usage.inputTokens.total,
+              outputTokens: usage.outputTokens.total,
+              discardedTools,
+            }),
+        );
+      };
+    };
     return {
       specificationVersion: model.specificationVersion,
       provider: model.provider,
       modelId: model.modelId,
       supportedUrls: model.supportedUrls,
       doGenerate: async (options: Parameters<ChatModel['doGenerate']>[0]) => {
+        const logFinish = finishLogger();
         const result = await model.doGenerate({ ...options, prompt: nativeToolImages(options.prompt) });
-        return (purpose === 'chat' && referenceOutputGuard(options.prompt)?.generate(result)) || result;
+        logFinish(
+          result,
+          purpose === 'chat' && result.finishReason.unified === 'length'
+            ? result.content.flatMap(part =>
+                part.type === 'tool-call'
+                  ? [{ name: part.toolName, argumentBytes: Buffer.byteLength(part.input) }]
+                  : [],
+              )
+            : [],
+        );
+        const settled =
+          purpose === 'chat' && result.finishReason.unified === 'length'
+            ? { ...result, content: result.content.filter(part => part.type !== 'tool-call') }
+            : result;
+        return (purpose === 'chat' && referenceOutputGuard(options.prompt)?.generate(settled)) || settled;
       },
       doStream: async (options: Parameters<ChatModel['doStream']>[0]) => {
+        const logFinish = finishLogger();
         const result = await model.doStream({ ...options, prompt: nativeToolImages(options.prompt) });
-        return (purpose === 'chat' && referenceOutputGuard(options.prompt)?.stream(result)) || result;
+        const pending: StreamPart[] = [];
+        const inputs = new Map<string, { name: string; argumentBytes: number }>();
+        const settled = {
+          ...result,
+          stream: result.stream.pipeThrough(
+            new TransformStream<StreamPart, StreamPart>({
+              transform(part, controller) {
+                if (part.type === 'tool-input-start') inputs.set(part.id, { name: part.toolName, argumentBytes: 0 });
+                if (part.type === 'tool-input-delta') {
+                  const input = inputs.get(part.id);
+                  if (input) input.argumentBytes += Buffer.byteLength(part.delta);
+                }
+                if (part.type === 'tool-call' && !inputs.has(part.toolCallId))
+                  inputs.set(part.toolCallId, { name: part.toolName, argumentBytes: Buffer.byteLength(part.input) });
+                if (purpose === 'chat' && (part.type === 'tool-call' || part.type === 'tool-input-end')) {
+                  pending.push(part);
+                  return;
+                }
+                if (part.type === 'finish') {
+                  logFinish(
+                    part,
+                    purpose === 'chat' && part.finishReason.unified === 'length' ? [...inputs.values()] : [],
+                  );
+                  inputs.clear();
+                  if (part.finishReason.unified !== 'length') {
+                    for (const call of pending) controller.enqueue(call);
+                  }
+                  pending.length = 0;
+                }
+                controller.enqueue(part);
+              },
+            }),
+          ),
+        };
+        return (purpose === 'chat' && referenceOutputGuard(options.prompt)?.stream(settled)) || settled;
       },
     };
   }

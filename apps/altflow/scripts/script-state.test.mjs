@@ -38,6 +38,24 @@ const variables = [
 ];
 const rules = (text, vars) => analyzeScriptState(text, vars).map(issue => issue.rule);
 
+test('one meaningful flag payoff is sufficient for a short script', async () => {
+  const text = script()
+    .replace('（若 FLAG_know_name）老陈低声道谢。', '老陈低声道谢。')
+    .replace('（若 FLAG_know_name）老陈回头看了他一眼。', '老陈回头看了他一眼。');
+  const report = await createScriptGraphTool().execute({ script: text, variables });
+  assert.ok(!report.issues.some(issue => issue.rule === '状态遗忘'));
+});
+
+test('unsupported state notation cannot silently pass a script analysis', async () => {
+  for (const notation of ['（状态：SV_trust += 150）', '（状态：）', '（状态： ； ）', '（状态：SV_trust+10']) {
+    const report = await createScriptGraphTool().execute({ script: script({ a: notation }), variables });
+    assert.ok(
+      report.issues.some(issue => issue.rule === '状态格式' && issue.severity === 'error'),
+      notation,
+    );
+  }
+});
+
 test('a script with defined variables, readable conditions and short options is clean', () => {
   assert.deepEqual(analyzeScriptState(script(), variables), []);
 });
@@ -48,7 +66,10 @@ test('without a variable list, definitions are not checked but usage still is', 
 });
 
 test('a variable that is used but not defined is an error', () => {
-  const found = analyzeScriptState(script({ a: '（状态：SV_trust+10；FLAG_know_name=真；FLAG_secret=真）' }), variables);
+  const found = analyzeScriptState(
+    script({ a: '（状态：SV_trust+10；FLAG_know_name=真；FLAG_secret=真）' }),
+    variables,
+  );
   const issue = found.find(item => item.rule === '状态未定义');
   assert.equal(issue?.severity, 'error');
   assert.match(issue.message, /FLAG_secret/);
@@ -66,20 +87,25 @@ test('a change larger than the range, an absolute value outside it and a bad ini
   assert.equal(rules(script({ a: '（状态：SV_trust+20）' }), variables).includes('状态越界'), false);
 });
 
-test('a flag read in fewer than three scenes is forgotten, a number never read has no effect', () => {
-  const few = script({ c: '（若 FLAG_know_name）林川直呼其名：老陈。' })
+test('unused flags and numbers prompt review of whether later feedback is missing', () => {
+  const few = script({ c: '林川直呼其名：老陈。' })
     .replace('（若 FLAG_know_name）老陈低声道谢。', '老陈低声道谢。')
     .replace('（若 FLAG_know_name）老陈回头看了他一眼。', '老陈回头看了他一眼。');
   const forgotten = analyzeScriptState(few, variables).find(item => item.rule === '状态遗忘');
   assert.match(forgotten.message, /FLAG_know_name/);
-  assert.ok(analyzeScriptState(few, variables).some(item => item.rule === '状态无差异' && item.message.includes('SV_trust')));
+  assert.ok(
+    analyzeScriptState(few, variables).some(item => item.rule === '状态无差异' && item.message.includes('SV_trust')),
+  );
 });
 
 test('a condition on a flag that is never set can never hold', () => {
   const issues = analyzeScriptState(script({ a: '', b: '' }), variables);
   assert.ok(issues.some(item => item.rule === '状态未设置' && item.message.includes('FLAG_know_name')));
   const initiallyTrue = analyzeScriptState(script({ a: '', b: '' }), [{ name: 'FLAG_know_name', initial: true }]);
-  assert.equal(initiallyTrue.some(item => item.rule === '状态未设置'), false);
+  assert.equal(
+    initiallyTrue.some(item => item.rule === '状态未设置'),
+    false,
+  );
 });
 
 test('an option longer than twenty characters is reported with its id', () => {

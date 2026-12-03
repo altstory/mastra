@@ -8,20 +8,31 @@ const apiKey = await modelCredential();
 const runtimeRoot = resolve(process.env.ALTFLOW_RUNTIME_ROOT ?? process.env.MASTRA_PREVIEW_ROOT ?? root);
 await mkdir(resolve(runtimeRoot, 'src/mastra/public'), { recursive: true });
 await mkdir(resolve(runtimeRoot, 'data'), { recursive: true });
-const child = spawn(resolve(root, 'node_modules/.bin/mastra'), ['dev'], {
-  cwd: root,
-  stdio: 'inherit',
-  env: {
-    ...process.env,
-    ALTFLOW_MODELHUB_API_KEY: apiKey,
-    ALTFLOW_RUNTIME_ROOT: runtimeRoot,
-  },
-});
-for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => child.kill(signal));
-child.on('error', error => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
-child.on('exit', code => {
-  process.exitCode = code ?? 1;
-});
+const env = {
+  ...process.env,
+  ALTFLOW_MODELHUB_API_KEY: apiKey,
+  ALTFLOW_RUNTIME_ROOT: runtimeRoot,
+};
+let child;
+let interrupted = false;
+for (const signal of ['SIGTERM', 'SIGINT'])
+  process.on(signal, () => {
+    interrupted = true;
+    child?.kill(signal);
+  });
+for (const [command, args] of [
+  [process.execPath, ['scripts/prepare-references.mjs']],
+  [resolve(root, 'node_modules/.bin/mastra'), ['dev']],
+]) {
+  if (interrupted) break;
+  const code = await new Promise((done, reject) => {
+    child = spawn(command, args, { cwd: root, stdio: 'inherit', env });
+    child.once('error', reject);
+    child.once('exit', code => done(code ?? 1));
+  });
+  if (code !== 0) {
+    process.exitCode = code;
+    break;
+  }
+}
+if (interrupted) process.exitCode = 1;

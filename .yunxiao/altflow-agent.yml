@@ -1,0 +1,91 @@
+name: AltFlow Agent Dev CI/CD
+
+sources:
+  agent:
+    type: codeup
+    name: altflow-harness
+    endpoint: https://codeup.aliyun.com/692960d0df33344f19408c82/altstory/altflow-harness.git
+    branch: altflow
+    branchesFilter: ^altflow$
+    cloneDepth: '1'
+    certificate:
+      type: serviceConnection
+      serviceConnection: r1aycaga93m4uda8
+
+stages:
+  build:
+    name: Agent 构建范围校验、构建并推送 ACR
+    jobs:
+      image:
+        name: Agent 镜像构建
+        runsOn:
+          group: public/cn-hongkong
+          container: build-steps-public-registry.cn-hongkong.cr.aliyuncs.com/build-steps/alinux3:latest
+          instanceType: LARGE_4C8G
+        timeoutMinutes: 90
+        steps:
+          push_image:
+            name: 校验构建范围并推送 Agent 服务镜像
+            step: DockerBuildPushACREE
+            with:
+              serviceConnection: u6jeotmwgzxzuqs9
+              artifact: altflow_agent_image
+              region: cn-beijing
+              instance: altstory
+              namespace: altflow
+              dockerRegistry: altflow-agent
+              dockerTag: ${CI_COMMIT_SHA}
+              dockerfilePath: Dockerfile.flow
+              contextPath: .
+              cacheType: remote
+              options: >-
+                --target runtime
+                --platform linux/amd64
+                --provenance=false
+                --cache-from type=registry,ref=altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/altflow-agent:flow-intermediate-cache
+                --cache-to type=registry,ref=altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/altflow-agent:flow-intermediate-cache,mode=max,image-manifest=true,oci-mediatypes=true,compression=zstd,compression-level=1
+                --secret id=modelhub_api_key,env=ALTFLOW_MODELHUB_API_KEY
+                -t altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/altflow-agent:dev-latest
+          upload_deploy_script:
+            name: 上传 ECS 部署脚本
+            step: ArtifactUpload
+            with:
+              uploadType: packages
+              serviceConnection: piwye43frjfrjxz3
+              repo: repo-ogybr
+              artifact: default
+              filePath: 'scripts/deploy-altflow-agent.sh'
+              version: '${BUILD_NUMBER}'
+
+  deploy:
+    name: 部署到 Dev ECS
+    jobs:
+      ecs:
+        name: 更新 Agent 容器
+        component: VMDeploy
+        with:
+          artifact: $[stages.build.image.upload_deploy_script.artifacts.default]
+          downloadArtifact: true
+          artifactDownloadPath: /tmp/altflow-agent-deploy-script.tar.gz
+          machineGroup: harness_ecs
+          executeUser: root
+          run: |
+            set -eu
+            app_dir=/apps/altflow
+            runtime_dir=/var/lib/altflow
+            image="altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/altflow-agent:${CI_COMMIT_SHA}"
+            archive=/tmp/altflow-agent-deploy-script.tar.gz
+            script_dir=/tmp/altflow-agent-deploy-script
+
+            test -s "$app_dir/.env"
+            test -d "$runtime_dir"
+            command -v docker >/dev/null
+            mkdir -p "$script_dir"
+            tar -xf "$archive" -C "$script_dir"
+            deploy_script="$(find "$script_dir" -type f -name deploy-altflow-agent.sh -print -quit)"
+            test -n "$deploy_script"
+
+            printf '%s' "$ACR_PASSWORD" | docker login altstory-registry.cn-beijing.cr.aliyuncs.com \
+              --username "$ACR_USERNAME" --password-stdin
+            trap 'docker logout altstory-registry.cn-beijing.cr.aliyuncs.com >/dev/null 2>&1 || true' EXIT
+            bash "$deploy_script" "$image" "$app_dir" altflow-agent "$runtime_dir"

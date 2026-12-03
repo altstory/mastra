@@ -13,37 +13,33 @@ test('without a project name every project folder is listed, ignoring other file
   assert.deepEqual(result, { projects: ['雨夜', '长街'].sort() });
 });
 
-test('a project reports finished stages and what a script still needs', () => {
+test('a named project lists its generated documents by number and continues legacy numbering', () => {
   const result = describeProjects(
-    files(['/projects/雨夜/01-创意构思.md', '/projects/雨夜/03-人物设计.md', '/projects/雨夜/05-互动设计.md']),
+    [
+      ...files([
+        '/projects/雨夜/05-互动设计.md',
+        '/projects/雨夜/00-需求确认.md',
+        '/projects/雨夜/02-人物设计.md',
+        '/projects/雨夜/旧笔记.md',
+        '/projects/长街/99-大纲.md',
+      ]),
+      { path: '/projects/雨夜/98-原著.md', updatedAt: at, source: 'upload' },
+    ],
     '雨夜',
   );
   assert.equal(result.exists, true);
-  assert.equal(result.readyForScript, false);
-  assert.deepEqual(result.missingForScript, ['分集大纲']);
-  assert.equal(result.stages.find(stage => stage.id === '03').done, true);
-  assert.equal(result.nextStage, '分集大纲');
-  const world = result.stages.find(stage => stage.id === '02');
-  assert.equal(world.documentStatus, 'not-created');
-  assert.equal(world.requiredForScript, false);
-  assert.equal(world.done, false);
-});
-
-test('a project with 01, 03, 05 and 06 is ready for scripting; 00 is optional', () => {
-  const result = describeProjects(
-    files(
-      ['01-创意构思.md', '03-人物设计.md', '05-互动设计.md', '06-分集大纲.md'].map(name => `/projects/雨夜/${name}`),
-    ),
-    '雨夜',
+  assert.deepEqual(
+    result.documents.map(file => file.name),
+    ['00-需求确认.md', '02-人物设计.md', '05-互动设计.md', '旧笔记.md'],
   );
-  assert.equal(result.readyForScript, true);
-  assert.deepEqual(result.missingForScript, []);
+  assert.equal(result.nextNumber, '06');
 });
 
-test('an unknown project does not exist and is not ready', () => {
+test('an unknown project has no documents and starts at 00', () => {
   const result = describeProjects(files(['/projects/雨夜/01-创意构思.md']), '不存在');
   assert.equal(result.exists, false);
-  assert.equal(result.readyForScript, false);
+  assert.deepEqual(result.documents, []);
+  assert.equal(result.nextNumber, '00');
 });
 
 test('the tool lists files for the calling user only', async () => {
@@ -61,7 +57,7 @@ test('the tool lists files for the calling user only', async () => {
     { requestContext: context('alice'), agent: { agentId: 'creator-agent', threadId: 't', toolCallId: 'c' } },
   );
   assert.deepEqual(owners, ['alice']);
-  assert.equal(result.stages[1].done, true);
+  assert.equal(result.documents[0].name, '01-创意构思.md');
   assert.equal(result.ledger, undefined);
 });
 

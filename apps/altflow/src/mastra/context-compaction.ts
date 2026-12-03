@@ -510,6 +510,9 @@ export class ContextCompaction implements Processor {
     return { prompt };
   }
   async processOutputStep(args: ProcessOutputStepArgs) {
+    if (args.finishReason === 'length') {
+      await args.writer?.custom({ type: 'data-creator-output-limit', data: null });
+    }
     const { store, thread } = await this.#scope(args);
     const route = await this.#route(args);
     const input = args.usage?.inputTokens;

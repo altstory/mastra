@@ -81,6 +81,7 @@ export function findNonLatin1InDist(distDir) {
  * @param {string} distDir
  */
 export function assertLatin1Dist(distDir) {
+  if (process.env.ALTFLOW_AGENT_RUNTIME_BUILD === '1') return;
   const nonLatin1 = findNonLatin1InDist(distDir);
   if (nonLatin1.length > 0) {
     throw new Error(

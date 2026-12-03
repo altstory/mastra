@@ -4,7 +4,7 @@
 
 Agent 的 Nginx HTTPS `server` 块必须设置 `client_max_body_size 20m;`，与 Go 和 Agent 的文件上传上限一致。Dev ECS 的配置文件是 `/etc/nginx/conf.d/harness-dev.conf`。修改后先执行 `nginx -t`，再执行 `systemctl reload nginx`；等待新 worker 接管后验证。不配置时 Nginx 默认的 1 MiB 上限会在文件到达 Agent 前返回 413。
 
-云效 `harness-dev` 使用 `instanceType: SMALL_1C2G`。在线流水线和仓库 YAML 保持一致，避免同步配置时恢复成更大的计费规格。
+云效 `harness-dev` 使用 `instanceType: MEDIUM_2C4G`。在线流水线和仓库 YAML 保持一致，避免同步配置时恢复成其他计费规格。
 
 ## 镜像保留
 
@@ -14,15 +14,77 @@ Agent 的 Nginx HTTPS `server` 块必须设置 `client_max_body_size 20m;`，与
 
 运行 `bash scripts/test-deploy-image-retention.sh` 使用真实本机 Docker 验证当前版本、回滚版本、停止容器引用和其他仓库均被保留，且未使用的旧标签被删除。测试只创建和清理自己的临时资源。
 
+## 发布失败回滚
+
+新容器在约 15 分钟内未通过健康检查（或 `docker run` 失败）时，`deploy-altflow-agent.sh` 先停止并移除失败的容器，再用 `.agent-healthy-images` 中与新镜像不同的最近一个已验证镜像（先取当前，再取上一个，且本机镜像仍存在）按完全相同的 `docker run` 参数重新启动，并对它做同样的健康检查。回滚容器健康后设置 `--restart unless-stopped`，状态文件记录的当前镜像与实际运行一致；失败的新镜像不会被记为健康。无论回滚是否成功，本次发布都以非零状态退出。
+
+- 回滚成功：输出“新版本未通过健康检查，已回滚到上一个镜像”。
+- 没有可用的上一个镜像（首次部署、状态文件为空、镜像已被清理）：保持原有行为，服务保持停止，输出明确说明。
+- 回滚也未通过健康检查：停止容器，输出“回滚到上一个镜像也未通过健康检查”，需要人工处理。
+
+镜像清理始终保留状态文件中的当前和上一个镜像，所以回滚用的镜像不会被清理；失败发布不触发清理。回滚只切换镜像，不回退入口脚本已对数据目录做的改动（种子数据、向量重建、技能库导入、创作技能发布），旧版本代码能否读取这些数据需要发布方自行确认。
+
+`AGENT_HEALTH_CHECK_ATTEMPTS`（默认 450）和 `AGENT_HEALTH_CHECK_INTERVAL`（默认 2 秒）可缩短健康检查等待，仅用于测试。运行 `bash scripts/test-deploy-rollback.sh` 用假 `docker` 和 `flock` 验证健康发布、回滚成功、无上一个镜像、回滚也失败等场景，不需要真实 Docker 或服务器。
+
 ## 构建缓存
 
 云效 `harness-dev`（5423072）的镜像构建步骤保留原有远程缓存，并在 `options` 增加以下固定缓存引用：
 
 ```text
 --cache-from type=registry,ref=altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/altflow-agent:flow-intermediate-cache
---cache-to type=registry,ref=altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/altflow-agent:flow-intermediate-cache,mode=max,image-manifest=true,oci-mediatypes=true
+--cache-to type=registry,ref=altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/altflow-agent:flow-intermediate-cache,mode=max,image-manifest=true,oci-mediatypes=true,compression=zstd,compression-level=1
 ```
 
-`mode=max` 导出多阶段构建的中间结果，包含依赖安装层。固定标签重复更新，不按发布次数创建新缓存标签。首次运行需要填充缓存；后续依赖清单和安装命令不变时可复用安装层。锁文件或安装输入变化仍需重装，`RUN --mount=type=cache` 的 pnpm store 不会随普通 registry 缓存导出到新的 BuildKit 实例。不能承诺每次都零下载。
+缓存导出使用 `compression=zstd,compression-level=1`。默认 gzip 在 4C8G 构建机上压缩中间层很慢，一次完整导出约 280 秒，大部分花在压缩而不是上传。zstd 低级别压缩更快，产物略大。切换后第一次构建导入的仍是旧的 gzip 缓存，可以正常复用。验证时看日志 `exporting cache to registry` 一步的 `preparing build cache for export` 耗时。镜像本身的压缩由云效构建步骤自带的 `--push` 决定，这里没有改。
+
+`Dockerfile.flow` 先用裁剪后的锁文件、workspace 配置和依赖补丁执行 `pnpm fetch`。包缓存和供应链校验所需的 registry 元数据保存为普通构建层，由 ACR `mode=max` 导出。随后复制各包清单，挂载这两份缓存执行 `pnpm install --offline --frozen-lockfile`。这些缓存只供安装步骤使用，最终镜像只包含安装后的依赖。
+
+依赖安装使用裁剪后的清单，其中省略 Agent 的 `test` 和 `test:tools` 命令。依赖包编译完成后再复制 Agent 源码和完整清单，因此只改 Agent 源码或 Skill 时，可以同时复用依赖下载、安装和 workspace 编译层。只改各包的 `package.json` 脚本时，安装重新执行，但下载层仍可复用。首次构建、裁剪后的锁文件或下载配置变化、以及 ACR 缓存缺失时，需重新执行 `pnpm fetch`。改 workspace 包源码时，可通过 Turbo cache hit/miss 日志确认哪些编译任务得到复用。
+
+云效公共构建集群按同一流水线任务恢复 BuildKit 缓存，云效文档注明缓存超过 5 GB 时不会上传。Turbo 编译缓存和 `pnpm dlx` 的缓存挂载依赖这条恢复链路。ACR 则保存普通 Docker 构建层，依赖下载层可以独立恢复。验证时先检查成功运行是否导出 `flow-intermediate-cache`，再检查下一次是否导入同一标签。只改 `package.json` 脚本的构建应显示 `dependency-fetch` 的 `pnpm fetch` 为 `CACHED`，安装步骤的 `downloaded` 为 `0`。只改 Agent 源码时，安装和 `build:deps` 也应显示 `CACHED`。
 
 参考：[Docker registry cache](https://docs.docker.com/build/cache/backends/registry/)。
+
+## workspace 编译被终止时的排查
+
+### Agent 容器仅构建运行代码
+
+`ALTFLOW_AGENT_RUNTIME_BUILD=1` 同时选择 Agent 专用构建图。`build-deps.mjs` 从应用清单读取直接 workspace 服务依赖，调用明确的 `<package>#build` 任务，以及 `mastra#build:agent`。不要混用普通 `build` 和包级任务：Turbo 会把选择范围合并，让完整 CLI 的 `build` 再次进入任务图。
+
+`mastra#build:agent` 只打包现有 CLI 的 `build()` 实现，输出到独立的 `dist-agent/agent-build.js`，不执行完整 CLI 的 Studio/Factory 资源复制与管理命令元数据生成。`start-built.mjs` 在同一模式下调用这个入口，继续使用原有服务打包、静态资源处理和 `.mastra/output` 启动逻辑。普通 CLI 构建及 Studio 开发入口不变。
+
+Hono 的 `build` 显式依赖 Core、Server 和类型构建工具；测试任务仍依赖完整测试依赖。测试专用的 MCP 页面组件不再通过 `^build` 带入 Agent 镜像。只有 CLI 侧排除 `playground-ui` 无法切断这条间接路径。
+
+运行 `node --test apps/altflow/scripts/agent-build.test.mjs` 验证真实 Turbo 任务图：Agent 服务及其打包入口齐全，Studio、Factory、MCP 页面组件和 UI 类型检查均不存在，普通 Studio 模式仍包含完整 CLI 与 UI。此验证不执行编译，也不需要模型或 OSS 凭证。镜像能否成功启动仍需构建镜像并通过健康检查。
+
+`Dockerfile.flow` 在依赖编译前执行这组回归检查，防止后续依赖变化重新引入 UI 编译。云效 YAML 显式选择 `runtime` 镜像阶段；构建模式由 Dockerfile 设置，无需再增加流水线环境变量。流水线步骤名中的“构建范围校验”指这组检查，不代表完整应用测试。`dist-agent` 与普通 `dist` 一样排除在 Docker 构建上下文之外，避免本机产物进入镜像；CLI 的 `clean` 会清理两种产物。
+
+`Dockerfile.flow` 在 workspace 阶段设置 `ALTFLOW_AGENT_RUNTIME_BUILD=1`。此模式跳过共享类型构建器的声明编译、声明内联和导入校验，也关闭 Editor 及内部工具包的声明输出、CommonJS 声明兼容文件生成、发布 JS 字符扫描和浏览器入口检查。JS 编译、运行时 JSON/静态资源复制、Agent 应用打包和容器健康检查仍然执行。`.d.ts` 是给 TypeScript 开发者使用的声明，并非 Node 服务执行的代码；这个模式仅用于运行镜像，不可用于发布 SDK 或执行依赖完整声明的类型检查。
+
+独立 `test` 阶段已从 Flow Dockerfile 删除（此前最终镜像也没有依赖它），流水线仅标示实际执行的构建范围校验和镜像构建。没有添加跳过不存在的 size/exports/files 校验的命令；打包器的大小统计和包的 `exports`/`files` 元数据继续保留。
+
+`@internal/external-types` 的独立 `build` 任务也必须跳过 API Extractor：它读取 `build:lib` 生成的 `dist/index.d.ts`，仅关闭声明生成而继续执行 Extractor 会因文件不存在失败。其 `scripts/build.mjs` 在运行镜像模式下直接退出成功，普通构建仍执行本地 API Extractor；脚本和 Extractor 配置均纳入任务缓存输入。`@internal/ai-sdk-v4` 的 `finalize-build.ts` 同样在该模式下跳过声明复制、内联和导出修复，保留前面的两个 JS 构建步骤。
+
+Agent Browser、Stagehand 和 Discord/Slack/Teams/Telegram 渠道包也支持运行镜像模式，在被依赖时关闭 tsdown 内置声明生成。Discord 和 Teams 的声明复制脚本也跳过，避免读取没有生成的 `dist/index.d.ts`；这些包被选中时仍构建其 JS 入口。实际构建范围以应用依赖生成的任务图为准。常规 SDK 构建不受这个开关影响。
+
+Turbo 的 `globalEnv` 包含此开关，使其传入子任务并参与缓存键计算，避免运行镜像与完整类型构建混用缓存。普通包构建不设置开关时仍生成和检查声明。首次切换此模式会重建受影响层；后续按输入复用缓存。去掉声明编译会减少资源消耗，但并不保证 2C4G 能容纳所有 JS 打包或依赖安装峰值。
+
+`@mastra/core` 的 JS 打包显示 `Build complete` 后，还会运行 `generateTypes()` 生成声明文件。此时显示 `{ code: null }` 表示声明编译子进程被信号终止，不能据此直接判定 OOM。类型构建器现在会打印实际 `signal`，并在失败时输出编译前后的 cgroup 内存计数。若 `SIGKILL` 同时伴随 `memory.events` 的 `oom_kill` 增长，是该容器发生 OOM 的证据；只看到 `SIGKILL` 时仍需结合构建环境或宿主机日志判断。没有这些计数的环境不能依靠本日志排除 OOM。
+
+2C4G 是试运行规格，不保证依赖冷编译峰值能够容纳。Turbo 的 `--concurrency=1` 只限制任务并发，一个构建任务仍可能同时保留打包器和声明编译器进程。若确认内存不足，应提高构建内存，或使用本地 Linux/amd64 预编译依赖镜像方案；缓存优先只减少已有缓存时的重复工作，不能消除首次编译的资源需求。
+
+## 停止等待和内存上限
+
+`deploy-altflow-agent.sh` 停旧容器时默认等待 120 秒，可用 `ALTFLOW_AGENT_STOP_TIMEOUT` 调整。追踪库（`data/observability.duckdb`）关闭时要合并日志，等待过短会被强杀在半途，留下下次打不开的日志文件。
+
+容器默认带 `--memory 6g`，可用 `ALTFLOW_AGENT_MEMORY_LIMIT` 调整。超出部分先用宿主机 swap。追踪库合并大日志时的内存用量不受 `ALTFLOW_TRACE_MEMORY_LIMIT` 约束，上限设得过低会让容器在合并时被杀。
+
+## 追踪库体积与日志合并
+
+追踪库（`data/observability.duckdb`）里，`processor_run`、`skill_action`、`workspace_action` 三类 span 的 input/output 带着完整对话，且存储层每个 span 会把同一份 input 写三遍，是库体积的主要来源。应用现在在导出前把这三类 span 中超过阈值的 input/output 换成一个小对象（含 `truncated: true`、原始字节数 `_originalBytes` 和开头 512 个字符的 `preview`）。模型调用、工具调用、Agent 等其他 span 不受影响。截断只对新写入的 span 生效，已有的大数据仍靠启动前压缩回收。
+
+- `ALTFLOW_TRACE_PROCESSOR_PAYLOAD_LIMIT`：截断阈值，单位字节，默认 `8192`。取值不是正整数时回退默认值。
+
+运行期间应用还会定期对追踪库执行普通 `CHECKPOINT`（不是 `FORCE CHECKPOINT`），把日志（WAL）合并回主文件，避免日志只在启动前压缩和备份清理时才合并而持续增长。上一次还没结束时不会重复执行；失败只记一条警告（仅含错误消息），下个周期重试。
+
+- `ALTFLOW_TRACE_CHECKPOINT_MINUTES`：合并间隔，单位分钟，默认 `5`。设为 `0` 关闭；取值非法时回退默认值。

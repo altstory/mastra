@@ -100,13 +100,15 @@ export async function modelHubFixture() {
                 type: 'function',
                 function: {
                   name: plannedCall.name,
-                  arguments: JSON.stringify(plannedCall.args),
+                  arguments: plannedCall.rawArguments ?? JSON.stringify(plannedCall.args),
                 },
               },
             ],
           }
         : { role: 'assistant', content: summarizing ? state.summaryText : (state.replyParts?.join('') ?? 'verified') };
-      const finishReason = summarizing ? state.summaryFinish : callTool ? 'tool_calls' : 'stop';
+      const finishReason = summarizing
+        ? state.summaryFinish
+        : (state.finishReason ?? (callTool ? 'tool_calls' : 'stop'));
       const usage =
         state.usage ??
         (summarizing
@@ -126,16 +128,30 @@ export async function modelHubFixture() {
           model: 'test',
           choices: [{ index: 0, delta, finish_reason: null }],
         });
+        if (callTool && state.toolPrelude) {
+          response.write('data: ' + JSON.stringify(chunk({ role: 'assistant', content: state.toolPrelude })) + '\n\n');
+        }
         const delta = callTool
           ? {
               role: 'assistant',
               tool_calls: message.tool_calls.map(tool => ({ index: 0, ...tool })),
             }
           : message;
-        for (const part of callTool || summarizing || !state.replyParts
-          ? [delta]
-          : state.replyParts.map(content => ({ role: 'assistant', content }))) {
+        for (const part of callTool && state.toolArgumentParts
+          ? state.toolArgumentParts.map((argumentsPart, index) => ({
+              tool_calls: [
+                {
+                  index: 0,
+                  ...(index === 0 ? { id: plannedCall.id ?? 'count-test', type: 'function' } : {}),
+                  function: { ...(index === 0 ? { name: plannedCall.name } : {}), arguments: argumentsPart },
+                },
+              ],
+            }))
+          : callTool || summarizing || !state.replyParts
+            ? [delta]
+            : state.replyParts.map(content => ({ role: 'assistant', content }))) {
           response.write('data: ' + JSON.stringify(chunk(part)) + '\n\n');
+          if (callTool) await state.afterToolFragment?.(part);
         }
         if (!callTool && !summarizing) await state.beforeReplyFinish?.();
         response.write(

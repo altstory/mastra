@@ -11,4 +11,6 @@
 // is emitted.
 import { copyFile } from 'node:fs/promises';
 
-await copyFile('dist/index.d.ts', 'dist/index.d.cts');
+if (process.env.ALTFLOW_AGENT_RUNTIME_BUILD !== '1') {
+  await copyFile('dist/index.d.ts', 'dist/index.d.cts');
+}

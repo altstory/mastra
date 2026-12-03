@@ -58,5 +58,7 @@ async function writeDtsFiles() {
   }
 }
 
-await cleanupDtsFiles();
-await writeDtsFiles();
+if (process.env.ALTFLOW_AGENT_RUNTIME_BUILD !== '1') {
+  await cleanupDtsFiles();
+  await writeDtsFiles();
+}

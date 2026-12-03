@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Client } from '@libsql/client';
 import { conversationModels } from './model-policy';
+import { fetchWithProgressTimeout, type ModelProgressTimeouts } from './model-progress-timeout';
 
 export const creatorProductModels: ReadonlySet<string> = new Set(conversationModels);
 type Usage = { inputTokens: number; outputTokens: number; cacheReadTokens: number };
@@ -174,6 +175,8 @@ export async function fetchMeteredCreatorModel(
   modelId: string,
   summary: boolean,
   ceiling: number,
+  progressTimeouts: ModelProgressTimeouts = { firstByteMs: 0, idleMs: 0 },
+  fetchImpl: typeof fetch = fetch,
 ) {
   const context = creatorMeterContext.getStore();
   if (!context) throw new Error('Creator model request has no meter');
@@ -234,7 +237,7 @@ export async function fetchMeteredCreatorModel(
     },
   };
   try {
-    const response = await fetch(url, { ...init, signal: upstream.signal });
+    const response = await fetchWithProgressTimeout(url, { ...init, signal: upstream.signal }, progressTimeouts, fetchImpl);
     return await meterCreatorResponse(response, meteredCall, () => steered);
   } catch (error) {
     await meteredCall.finish(null);
