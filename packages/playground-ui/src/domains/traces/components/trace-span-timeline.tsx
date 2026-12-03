@@ -7,10 +7,7 @@ import type { TraceStreamingTimings } from '../utils/timeline-markers';
 import { SpanRows } from './span-rows';
 import { SpanTimelineRow, TimelineGridlines } from './span-timeline-row';
 import { TimelineTimingRows } from './trace-span-timeline-markers';
-import { TraceSpanTreeLoading } from './trace-span-tree';
 import { Txt } from '@/ds/components/Txt';
-
-import { t as studioT, useLocale } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 /** Axis ticks are approximate gridline marks, so two decimals are enough: `250 ms`, `3.74 s`. */
@@ -24,7 +21,6 @@ export type TraceSpanTimelineProps = {
   hierarchicalSpans: UISpan[];
   onSpanClick: (id: string) => void;
   selectedSpanId?: string;
-  isLoading?: boolean;
   fadedTypes?: string[];
   expandedSpanIds?: string[];
   setExpandedSpanIds?: Dispatch<SetStateAction<string[]>>;
@@ -46,7 +42,6 @@ export function TraceSpanTimeline({
   hierarchicalSpans = [],
   onSpanClick,
   selectedSpanId,
-  isLoading,
   fadedTypes,
   expandedSpanIds,
   setExpandedSpanIds,
@@ -55,9 +50,6 @@ export function TraceSpanTimeline({
   leadingSlot,
   streamingTimings,
 }: TraceSpanTimelineProps) {
-  useLocale();
-  if (isLoading) return <TraceSpanTreeLoading />;
-
   const overallLatency = getOverallLatency(hierarchicalSpans);
   const markers = getTimelineMarkersLayout(hierarchicalSpans, overallLatency, streamingTimings);
 
@@ -68,7 +60,7 @@ export function TraceSpanTimeline({
         {/* Header row: empty name cell, then the axis on the same track as the bars. */}
         <div />
         <div className={TIMELINE_TRACK_PADDING}>
-          <div aria-label={studioT('Trace time axis')} className="relative h-6 tabular-nums">
+          <div aria-label="Trace time axis" className="relative h-6 tabular-nums">
             <TimelineGridlines />
             {TIMELINE_TICKS.map((tick, index) => (
               <Txt

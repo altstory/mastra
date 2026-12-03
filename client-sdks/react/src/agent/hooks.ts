@@ -251,6 +251,9 @@ interface SharedArgs {
 /** JSON-serializable metadata attached to a user message sent through `useChat`. */
 export type UserMessageMetadata = NonNullable<SendAgentSignalParams['signal']['metadata']>;
 
+/** Attributes rendered on the user message tag the model sees, e.g. `{ timeZone: 'Asia/Tokyo' }`. */
+export type UserMessageAttributes = NonNullable<SendAgentSignalParams['signal']['attributes']>;
+
 export type SendMessageArgs = {
   message: string;
   coreUserMessages?: CoreUserMessage[];
@@ -261,6 +264,12 @@ export type SendMessageArgs = {
    * precedence over user-supplied values.
    */
   metadata?: UserMessageMetadata;
+  /**
+   * Attributes for the user message tag the model sees. Sent only on the
+   * thread-signals path; the legacy `stream`, `generate` and `network` routes
+   * have no attributes field and drop them.
+   */
+  attributes?: UserMessageAttributes;
 } & (
   | ({ mode: 'generate' } & Omit<GenerateArgs, 'coreUserMessages'>)
   | ({ mode: 'stream' } & Omit<StreamArgs, 'coreUserMessages'>)
@@ -288,6 +297,8 @@ export type StreamArgs = SharedArgs & {
   clientMessageId?: string;
   /** Custom user-message metadata sent alongside the thread signal. */
   metadata?: UserMessageMetadata;
+  /** User-message attributes sent alongside the thread signal. */
+  attributes?: UserMessageAttributes;
 };
 
 export type NetworkArgs = SharedArgs & {
@@ -1117,6 +1128,7 @@ export const useChat = ({
     clientMessageId,
     metadata,
     deliveryMode,
+    attributes,
   }: StreamArgs) => {
     const {
       frequencyPenalty,
@@ -1298,9 +1310,10 @@ export const useChat = ({
     try {
       const result = await (deliveryMode === 'queue' ? agent.queueMessage.bind(agent) : agent.sendMessage.bind(agent))({
         message:
-          clientMessageId || metadata
+          clientMessageId || metadata || attributes
             ? {
                 contents: messageContents,
+                ...(attributes ? { attributes } : {}),
                 metadata: { ...metadata, ...(clientMessageId ? { [CLIENT_MESSAGE_ID_KEY]: clientMessageId } : {}) },
               }
             : messageContents,
@@ -1362,6 +1375,7 @@ export const useChat = ({
               id: resolvedSignalId,
               type: 'user-message',
               contents: messageContents,
+              ...(attributes ? { attributes } : {}),
               ...(metadata ? { metadata } : {}),
             },
             resourceId: resourceId || agentId,
@@ -1482,7 +1496,9 @@ export const useChat = ({
           const result = threadId
             ? await agent.abortThread({ threadId, resourceId: resourceId || agentId, expectedRunId: runId }, options)
             : await agent.abortRun(runId, options);
-          if (result.aborted) return;
+          // A run that already finished cannot be stopped, so the server reports it as terminal. Retrying
+          // would never change the answer, and the run is over, so treat it like an acknowledged abort.
+          if (result.aborted || result.reason === 'finished') return;
           // Stop can overtake stream registration. Keep the request alive until cancellation is applied.
           await new Promise(resolve => setTimeout(resolve, 100));
         }
@@ -1773,7 +1789,7 @@ export const useChat = ({
     setIsRunning(false);
   };
 
-  const sendMessage = async ({ mode = 'stream', metadata: userMetadata, ...args }: SendMessageArgs) => {
+  const sendMessage = async ({ mode = 'stream', metadata: userMetadata, attributes, ...args }: SendMessageArgs) => {
     if (!isRunning && !isAwaitingToolApproval) _currentRunId.current = undefined;
     const coreUserMessages = [createUserMessage(args.message, args.coreUserMessages)];
 
@@ -1819,7 +1835,7 @@ export const useChat = ({
       if (mode === 'generate') {
         await generate({ ...args, coreUserMessages });
       } else if (mode === 'stream') {
-        await stream({ ...args, coreUserMessages, signalId, clientMessageId, metadata: userMetadata });
+        await stream({ ...args, coreUserMessages, signalId, clientMessageId, metadata: userMetadata, attributes });
       } else if (mode === 'network') {
         await network({ ...args, coreUserMessages });
       }
@@ -1836,8 +1852,7 @@ export const useChat = ({
         !!liveRunId.current &&
         !liveRunFinished.current &&
         pendingToolApprovalIdsRef.current.size === 0;
-      if (!replyGoesOn && !isRunning && !isAwaitingToolApproval && (!liveRunId.current || liveRunFinished.current))
-        setIsRunning(false);
+      if (!replyGoesOn) setIsRunning(false);
       // Drop the optimistic bubble instead of leaving it pending until reload
       // (issue #26831). If the server did accept the turn before the response
       // was lost, the message can still reappear through the live subscription

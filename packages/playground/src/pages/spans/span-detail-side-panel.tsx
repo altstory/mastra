@@ -1,9 +1,7 @@
 import { DataPanel } from '@mastra/playground-ui/components/DataPanel';
-import { SpanDetailPanel } from '@mastra/playground-ui/domains/spans/components/span-detail-panel';
-import type { SpanSelection } from '@mastra/playground-ui/domains/spans/components/span-detail-panel';
+import type { SpanSelection } from '@mastra/playground-ui/domains/spans/span-selection';
 import { useIsMobile } from '@mastra/playground-ui/hooks/use-is-mobile';
-import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
-
+import { SpanDetailPanel } from '@/domains/spans/components/span-detail-panel';
 import { RouteSidePanel, useSelectedItemSidePanel } from '@/lib/route-side-panel';
 
 export type { SpanSelection };
@@ -23,7 +21,6 @@ export interface SpanDetailSidePanelProps {
  * Mobile keeps the drawer, since the edge drawer can't be opened programmatically.
  */
 export function SpanDetailSidePanel({ selection, spans, onSelect, onClose, onShowTrace }: SpanDetailSidePanelProps) {
-  useLocale();
   const isMobile = useIsMobile();
   // Span ids are only unique within a trace, so the pair identifies the selection.
   useSelectedItemSidePanel(selection ? `${selection.traceId}:${selection.spanId}` : undefined, onClose);
@@ -41,7 +38,7 @@ export function SpanDetailSidePanel({ selection, spans, onSelect, onClose, onSho
   // The drawer stays mounted so it animates in and out; `selection` drives `open`.
   if (isMobile) {
     return (
-      <DataPanel open={!!selection} onClose={onClose} title={studioT('Span details')}>
+      <DataPanel open={!!selection} onClose={onClose} title="Span details">
         {view}
       </DataPanel>
     );
@@ -50,7 +47,7 @@ export function SpanDetailSidePanel({ selection, spans, onSelect, onClose, onSho
 
   return (
     <RouteSidePanel owner="span-detail">
-      <DataPanel variant="inline" title={studioT('Span details')}>
+      <DataPanel variant="inline" title="Span details">
         {view}
       </DataPanel>
     </RouteSidePanel>

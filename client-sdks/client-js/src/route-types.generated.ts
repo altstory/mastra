@@ -5737,6 +5737,7 @@ export type PostAgentsAgentIdRunsRunIdAbort_PathParams = {
 
 export type PostAgentsAgentIdRunsRunIdAbort_Response = {
   aborted: boolean;
+  reason?: 'finished' | undefined;
 };
 
 export type PostAgentsAgentIdRunsRunIdAbort_Request = Simplify<
@@ -15550,6 +15551,24 @@ export interface PostWorkflowsWorkflowIdObserveStreamLegacy_RouteContract {
   request: PostWorkflowsWorkflowIdObserveStreamLegacy_Request;
   response: PostWorkflowsWorkflowIdObserveStreamLegacy_Response;
   responseType: 'stream';
+}
+
+// ============================================================================
+// Route: ALL /mcp/server-card
+// ============================================================================
+export type AllMcpServerCard_Request = Simplify<
+  (never extends never ? {} : { params: never }) &
+    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (never extends never ? {} : {} extends never ? { body?: never } : { body: never })
+>;
+
+export interface AllMcpServerCard_RouteContract {
+  pathParams: never;
+  queryParams: never;
+  body: never;
+  request: AllMcpServerCard_Request;
+  response: unknown;
+  responseType: 'datastream-response';
 }
 
 // ============================================================================
@@ -26058,6 +26077,7 @@ export interface RouteTypes {
   'POST /agents/:agentId/stream-legacy': PostAgentsAgentIdStreamLegacy_RouteContract;
   'POST /workflows/:workflowId/stream-legacy': PostWorkflowsWorkflowIdStreamLegacy_RouteContract;
   'POST /workflows/:workflowId/observe-stream-legacy': PostWorkflowsWorkflowIdObserveStreamLegacy_RouteContract;
+  'ALL /mcp/server-card': AllMcpServerCard_RouteContract;
   'ALL /mcp': AllMcp_RouteContract;
   'GET /mcp/builtin': GetMcpBuiltin_RouteContract;
   'GET /mcp/v0/servers': GetMcpV0Servers_RouteContract;
@@ -26861,6 +26881,9 @@ export interface Client {
   };
   '/mcp/builtin': {
     GET: GetMcpBuiltin_RouteContract;
+  };
+  '/mcp/server-card': {
+    ALL: AllMcpServerCard_RouteContract;
   };
   '/mcp/v0/servers': {
     GET: GetMcpV0Servers_RouteContract;

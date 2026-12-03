@@ -5,6 +5,7 @@ import { homedir, hostname } from 'node:os';
 import path from 'node:path';
 
 import type { Agent } from '@mastra/core/agent';
+import { createDurableAgent } from '@mastra/core/agent/durable';
 import { AgentController, migratePersistedModelSelection } from '@mastra/core/agent-controller';
 import type {
   IntervalHandler,
@@ -100,9 +101,9 @@ import { AuthStorage } from './auth/storage.js';
 import { CODE_AGENT_ID, DEFAULT_CONFIG_DIR, DEFAULT_OM_MODEL_ID, validateConfigDirName } from './constants.js';
 import {
   resolveAgentStreamsOff,
+  resolveEventedStorageVersion,
   resolveExperimentalAgent,
   validateExperimentalAgent,
-  wrapExperimentalAgent,
 } from './experimental-agent.js';
 import { HookManager } from './hooks/index.js';
 import { createKnowledgeInspector as createScopedKnowledgeInspector } from './knowledge-inspector.js';
@@ -420,6 +421,8 @@ export interface MastraCodeConfig {
   }) => readonly ModelFallback[] | Promise<readonly ModelFallback[]>;
   /** Create a thread during local boot when no existing thread matches. Default: true */
   createInitialThread?: boolean;
+  /** Bind the latest thread for this project during local boot. Set false to start a new conversation. Default: true */
+  resumeLatestThread?: boolean;
   /** Trusted host instructions resolved outside mutable session state. */
   hostInstructions?:
     | string
@@ -440,6 +443,12 @@ export interface MastraCodeConfig {
   mcpServers?: Record<string, McpServerConfig>;
   /** Disable MCP server discovery. Default: false */
   disableMcp?: boolean;
+  /**
+   * Let MCP clients install their own exit and signal handlers. Default: true.
+   * Set false when the host handles SIGINT/SIGTERM and disconnects `mcpManager` itself;
+   * otherwise those handlers race the host's shutdown and can end the process first.
+   */
+  mcpProcessHooks?: boolean;
   /** Disable hooks. Default: false */
   disableHooks?: boolean;
   /** Skip loading cwd/.env into the process environment. Useful for multi-session hosts. */
@@ -655,6 +664,7 @@ export async function createMastraCodeAgentController(config?: MastraCodeConfig)
   const authStorage = createAuthStorage();
   const globalSettings = loadSettings(config?.settingsPath);
   const experimentalAgent = resolveExperimentalAgent(globalSettings);
+  const eventedStorageVersion = experimentalAgent === 'evented' ? resolveEventedStorageVersion() : undefined;
   const agentStreamsOff = resolveAgentStreamsOff();
   const backgroundToolsEnabled = globalSettings.backgroundTools?.enabled ?? false;
   const storedGatewayKey = authStorage.getStoredApiKey(MASTRA_GATEWAY_PROVIDER);
@@ -953,7 +963,9 @@ export async function createMastraCodeAgentController(config?: MastraCodeConfig)
   // MCP
   const mcpManager = config?.disableMcp
     ? undefined
-    : createMcpManager(project.rootPath, configDir, config?.mcpServers, globalSettings.mcp);
+    : createMcpManager(project.rootPath, configDir, config?.mcpServers, globalSettings.mcp, {
+        registerProcessHooks: config?.mcpProcessHooks,
+      });
 
   // Hooks
   const hookManager = config?.disableHooks
@@ -1433,7 +1445,11 @@ export async function createMastraCodeAgentController(config?: MastraCodeConfig)
   const baseCodeAgent: Agent = createCodingAgent({
     id: CODE_AGENT_ID,
     name: 'Code Agent',
-    ...(agentStreamsOff ? { durable: false } : {}),
+    ...(experimentalAgent === 'evented'
+      ? { durable: { executionEngine: 'evented', storageVersion: eventedStorageVersion } }
+      : agentStreamsOff
+        ? { durable: false }
+        : {}),
     // Workspace is wired per-request at the AgentController level (see
     // `config.workspace` below), so opt out of the factory's default local
     // workspace. An explicit `undefined` is required: the factory only builds a
@@ -1637,6 +1653,7 @@ export async function createMastraCodeAgentController(config?: MastraCodeConfig)
       // `continue` nudge and spend the one retry this handler allows.
       new CyberRefusalHandler(),
       new RouteAwareStreamErrorRetryProcessor({
+        credentialStore: authStorage,
         matchers: [
           // Account rotation owns a stream the provider cut after accepting the
           // request, with its own per-step budget. The matcher walk stops at the
@@ -1679,7 +1696,10 @@ export async function createMastraCodeAgentController(config?: MastraCodeConfig)
     // ceiling for custom/plugin processors that might retry indefinitely.
     maxProcessorRetries: MASTRACODE_MAX_PROCESSOR_RETRIES,
   });
-  const codeAgent = wrapExperimentalAgent(baseCodeAgent, experimentalAgent);
+  const codeAgent =
+    experimentalAgent === 'durable'
+      ? (createDurableAgent({ agent: baseCodeAgent }) as unknown as Agent)
+      : baseCodeAgent;
 
   const planMode = createPlanMode(!disabledBuiltinTools.has('submit_plan'));
   const defaultModes: AgentControllerMode[] = [
@@ -2272,6 +2292,7 @@ export async function bootLocalAgentController(config?: MastraCodeConfig) {
     id: sessionId,
     ownerId,
     createInitialThread: config?.createInitialThread,
+    resumeLatestThread: config?.resumeLatestThread,
   });
   await wireSessionConcerns(base, session);
   // Knowledge is opt-in: only touch Knowledge storage when a runtime is configured, and never let

@@ -1,6 +1,8 @@
 import type { en } from './en';
 
 export const zh = {
+  '{value0}: start automatically': '{value0}自动开始',
+  'Start automatically': '自动启动',
   '. Drag to reorder.': '。拖动可调整顺序。',
   '{value0} actions': '{value0} 的操作',
   '{value0} applies to': '{value0} 的作用范围',

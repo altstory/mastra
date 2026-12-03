@@ -1,4 +1,6 @@
 export const en = {
+  '{value0}: start automatically': '{value0}: start automatically',
+  'Start automatically': 'Start automatically',
   'No assembly details recorded.': 'No assembly details recorded.',
   'Prompt assembly': 'Prompt assembly',
   'Some message contents were not recorded.': 'Some message contents were not recorded.',

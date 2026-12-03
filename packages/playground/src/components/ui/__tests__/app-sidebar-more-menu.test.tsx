@@ -24,7 +24,8 @@ function workspacesHandler(response: ListWorkspacesResponse) {
 }
 
 async function choosePlacement(name: string, placement: string) {
-  fireEvent.click(await screen.findByRole('button', { name: 'More' }));
+  await screen.findByRole('link', { name: 'Agents' });
+  fireEvent.click(screen.getByRole('button', { name: 'More' }));
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Customize sidebar' }));
   const dialog = await screen.findByRole('dialog', { name: 'Customize sidebar' });
   fireEvent.click(within(dialog).getByRole('combobox', { name: `${name} placement` }));
@@ -92,7 +93,8 @@ describe('AppSidebar More menu', () => {
       expect(screen.queryByRole('link', { name: 'MCP Servers' })).toBeNull();
       first.unmount();
       renderSidebar();
-      fireEvent.click(await screen.findByRole('button', { name: 'More' }));
+      await screen.findByRole('link', { name: 'Agents' });
+      fireEvent.click(screen.getByRole('button', { name: 'More' }));
       expect(await screen.findByRole('menuitem', { name: 'MCP Servers' })).toBeTruthy();
       expect(screen.queryByRole('link', { name: 'MCP Servers' })).toBeNull();
     });
@@ -114,7 +116,8 @@ describe('AppSidebar More menu', () => {
       renderSidebar('/processors');
       expect((await screen.findByRole('link', { name: 'Processors' })).getAttribute('aria-current')).toBe('page');
       expect(localStorage.getItem('mastra:nav-recent:/processors')).toBeNull();
-      expect(localStorage.getItem('mastra:studio:sidebar-visibility')).toBe('{}');
+      const savedLayout = JSON.parse(localStorage.getItem('mastra:studio:sidebar-visibility') ?? '{}');
+      expect(savedLayout.placements).toEqual({});
     });
   });
 });

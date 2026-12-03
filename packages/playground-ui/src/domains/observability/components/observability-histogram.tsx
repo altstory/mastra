@@ -1,16 +1,13 @@
 import { useMemo } from 'react';
+import type { ReactNode } from 'react';
 import type { HistogramBucket } from '../lib/histogram-buckets';
 import { BUCKET_AXIS } from '@/domains/metrics/lib/chart-axis';
 import { CHART_COLORS } from '@/domains/metrics/lib/chart-colors';
 import { formatCount } from '@/domains/metrics/lib/chart-format';
 import { MetricsStackedBarChart } from '@/ds/components/MetricsStackedBarChart';
+import { Skeleton } from '@/ds/components/Skeleton';
 import { Txt } from '@/ds/components/Txt';
 import type { DragSelectionRange } from '@/ds/primitives/charts/drag-selection';
-
-import { t as studioT, useLocale } from '@/lib/i18n';
-
-import { Trans } from '@/lib/i18n/trans';
-import { cn } from '@/lib/utils';
 
 /** A thin strip: about 34px of bars above the time axis, so the list keeps its vertical space. */
 const CHART_HEIGHT = 64;
@@ -18,24 +15,18 @@ const CHART_HEIGHT = 64;
 const VOLUME_COLOR = 'var(--fill-strong)';
 /** Up to 90 bars share the width; the cap only matters for short custom windows with few bars. */
 const MAX_BAR_SIZE = 40;
-const ERRORS_SERIES = {
-  dataKey: 'errors',
-  get label() {
-    return studioT('Errors');
-  },
-  color: CHART_COLORS.error,
-};
+const ERRORS_SERIES = { dataKey: 'errors', label: 'Errors', color: CHART_COLORS.error };
 
 export type ObservabilityHistogramProps = {
   /** Accessible name of the chart region, e.g. "Traces over time". */
   label: string;
   /** Series and total label for non-error rows, e.g. "Traces". */
   resourceLabel: string;
+  /**
+   * The counts the host loaded. While it loads the first ones, it renders `ObservabilityHistogramSkeleton`
+   * instead; while it loads newer ones, it wraps the previous chart in `ObservabilityHistogramUpdating`.
+   */
   buckets: HistogramBucket[];
-  isLoading?: boolean;
-  isError?: boolean;
-  /** Previous buckets stay on screen, dimmed, while a new selection loads. */
-  isUpdating?: boolean;
   /** Dragging across bars, or clicking one, reports the first and last selected bar; turn it into a window with `zoomWindow`. */
   onZoom?: (range: DragSelectionRange) => void;
 };
@@ -44,16 +35,7 @@ export type ObservabilityHistogramProps = {
  * A compact, full-width stacked bar strip of non-error and error counts over the list's time
  * range. Per-bucket values live in the tooltip; the totals are announced to assistive tech only.
  */
-export function ObservabilityHistogram({
-  label,
-  resourceLabel,
-  buckets,
-  isLoading = false,
-  isError = false,
-  isUpdating = false,
-  onZoom,
-}: ObservabilityHistogramProps) {
-  useLocale();
+export function ObservabilityHistogram({ label, resourceLabel, buckets, onZoom }: ObservabilityHistogramProps) {
   const series = useMemo(
     () => [{ dataKey: 'ok', label: resourceLabel, color: VOLUME_COLOR }, ERRORS_SERIES],
     [resourceLabel],
@@ -66,38 +48,55 @@ export function ObservabilityHistogram({
   }
 
   return (
-    <section aria-label={label} aria-busy={isLoading || isUpdating} className="shrink-0">
-      {!isError && !isLoading && (
-        <span className="sr-only">
-          <Trans
-            id="{part0} {part1}, {part2} errors"
-            values={{ part0: formatCount(ok + errors), part1: resourceLabel.toLowerCase(), part2: formatCount(errors) }}
-          />
-        </span>
-      )}
-      {isError ? (
-        <div className="flex items-center justify-center" style={{ height: CHART_HEIGHT }}>
-          <Txt variant="caption" tone="muted">
-            {studioT("Couldn't load the chart.")}
-          </Txt>
-        </div>
-      ) : (
-        <div className={cn('transition-opacity duration-200', isUpdating && 'opacity-50')}>
-          <MetricsStackedBarChart
-            data={buckets}
-            series={series}
-            height={CHART_HEIGHT}
-            showYAxis={false}
-            showLegend={false}
-            maxBarSize={MAX_BAR_SIZE}
-            valueFormatter={formatCount}
-            isLoading={isLoading}
-            onZoom={onZoom}
-            onBucketClick={onZoom ? (_row, index) => onZoom({ start: index, end: index }) : undefined}
-            {...BUCKET_AXIS}
-          />
-        </div>
-      )}
+    <section aria-label={label} className="shrink-0">
+      <span className="sr-only">
+        {formatCount(ok + errors)} {resourceLabel.toLowerCase()}, {formatCount(errors)} errors
+      </span>
+      <MetricsStackedBarChart
+        data={buckets}
+        series={series}
+        height={CHART_HEIGHT}
+        showYAxis={false}
+        showLegend={false}
+        maxBarSize={MAX_BAR_SIZE}
+        valueFormatter={formatCount}
+        onZoom={onZoom}
+        onBucketClick={onZoom ? (_row, index) => onZoom({ start: index, end: index }) : undefined}
+        {...BUCKET_AXIS}
+      />
     </section>
+  );
+}
+
+export type ObservabilityHistogramStateProps = Pick<ObservabilityHistogramProps, 'label'>;
+
+/** The chart strip while the host loads the counts: same height, so the list does not move when they land. */
+export function ObservabilityHistogramSkeleton({ label }: ObservabilityHistogramStateProps) {
+  return (
+    <section aria-label={label} aria-busy className="shrink-0">
+      <Skeleton className="w-full rounded-md" style={{ height: CHART_HEIGHT }} />
+    </section>
+  );
+}
+
+/** The chart strip when the counts failed to load. */
+export function ObservabilityHistogramError({ label }: ObservabilityHistogramStateProps) {
+  return (
+    <section aria-label={label} className="shrink-0">
+      <div className="flex items-center justify-center" style={{ height: CHART_HEIGHT }}>
+        <Txt variant="caption" tone="muted">
+          Couldn't load the chart.
+        </Txt>
+      </div>
+    </section>
+  );
+}
+
+/** Dims the previous chart while the host loads the counts of a new selection, and marks it busy. */
+export function ObservabilityHistogramUpdating({ children }: { children: ReactNode }) {
+  return (
+    <div aria-busy="true" className="opacity-50 transition-opacity duration-200">
+      {children}
+    </div>
   );
 }

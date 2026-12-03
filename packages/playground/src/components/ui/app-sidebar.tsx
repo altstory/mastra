@@ -152,7 +152,7 @@ export function AppSidebar() {
       <SidebarConversations newChatOnly />
 
       <Sidebar.Nav>
-        <Sidebar.Sections sections={sections} visibilityStorageKey="mastra:studio:sidebar-visibility" />
+        <Sidebar.Sections sections={sections} visibilityStorageKey="mastra:studio:sidebar-visibility" customizable />
         <SidebarConversations hideNewChat />
       </Sidebar.Nav>
 

@@ -5,6 +5,7 @@ import type { LightSpanRecord } from '../../types';
 import { formatHierarchicalSpans } from '../format-hierarchical-spans';
 
 import { TraceSpanTree } from '../trace-span-tree';
+import { TraceSpanTreeSkeleton } from '../trace-span-tree-skeleton';
 import { useThreadTrace } from './thread-trace-context';
 import { useThreadTraceRow } from './thread-trace-row-context';
 import { Button } from '@/ds/components/Button';
@@ -26,13 +27,9 @@ function useSpansClamp() {
   return { budget, overflows, isExpanded, setExpanded };
 }
 
-const NO_SPANS: LightSpanRecord[] = [];
-
 export interface ThreadTraceSpansProps extends Omit<ComponentProps<'div'>, 'children'> {
-  /** The row's spans, as its trace returned them (`getTrace`, or the light `getTraceLight`). */
-  spans: LightSpanRecord[] | undefined;
-  /** The row's spans are still loading. */
-  isLoading?: boolean;
+  /** The row's spans, as its trace returned them (`getTrace`, or the light `getTraceLight`). While the host loads them, it renders `ThreadTrace.SpansSkeleton` instead. */
+  spans: LightSpanRecord[];
   /** Class name of the measured wrapper around the timeline. */
   timelineClassName?: string;
 }
@@ -42,13 +39,7 @@ export interface ThreadTraceSpansProps extends Omit<ComponentProps<'div'>, 'chil
  * Clicking the fade or its Expand button expands it; a Collapse button sits under the expanded tree
  * (hidden while a span of the row is open). Clamping needs the measured height of the row's messages column.
  */
-export function ThreadTraceSpans({
-  spans = NO_SPANS,
-  isLoading,
-  className,
-  timelineClassName,
-  ...props
-}: ThreadTraceSpansProps) {
+export function ThreadTraceSpans({ spans, className, timelineClassName, ...props }: ThreadTraceSpansProps) {
   const { selectSpan } = useThreadTrace();
   const { traceId, selectedSpanId, featuredSpanIds, revealSpanId, timelineRef, isActive } = useThreadTraceRow();
   const { budget, overflows, isExpanded, setExpanded } = useSpansClamp();
@@ -86,7 +77,6 @@ export function ThreadTraceSpans({
           onSpanClick={id => selectSpan(traceId, selectedSpanId === id ? undefined : id)}
           expandedSpanIds={expandedSpanIds}
           setExpandedSpanIds={setExpandedSpanIds}
-          isLoading={isLoading}
         />
       </div>
       {isExpanded && overflows && !isActive && (
@@ -97,5 +87,14 @@ export function ThreadTraceSpans({
         </div>
       )}
     </CollapsibleBox>
+  );
+}
+
+/** The row's span tree while the host loads its spans, padded like `ThreadTrace.Spans`. */
+export function ThreadTraceSpansSkeleton({ className }: { className?: string }) {
+  return (
+    <div data-slot="thread-trace-spans" className={cn('px-4 pt-2 pb-4', className)}>
+      <TraceSpanTreeSkeleton />
+    </div>
   );
 }

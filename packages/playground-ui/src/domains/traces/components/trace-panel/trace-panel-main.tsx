@@ -1,19 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { Panel } from 'react-resizable-panels';
-import { getAllSpanIds } from '../../hooks/get-all-span-ids';
 
 import { useTraceSearchResult } from '../../hooks/use-trace-search';
 import type { TraceSearchResult } from '../../hooks/use-trace-search';
 import type { TraceSpanRecord } from '../../types';
 import { getSignalLabel, getSpanSignal } from '../../utils/span-signal';
 import { formatHierarchicalSpans } from '../format-hierarchical-spans';
-import { TraceSpanTimeline } from '../trace-span-timeline';
 import type { TraceStreamingTimings } from '../trace-span-timeline';
-import { TraceSpanTree } from '../trace-span-tree';
 import type { TraceSpanTreeProps } from '../trace-span-tree';
+import { TraceSpanTreeSkeleton } from '../trace-span-tree-skeleton';
+import { TracesErrorContent } from '../traces-error-content';
 import { useTracePanel } from './trace-panel-context';
 import type { TracePanelSpan } from './trace-panel-context';
+import { TracePanelSpanRows } from './trace-panel-span-rows';
 import { Button } from '@/ds/components/Button';
 import { DataPanel } from '@/ds/components/DataPanel';
 import { Notice } from '@/ds/components/Notice';
@@ -21,7 +21,6 @@ import { IconCodeTree } from '@/ds/icons/central/IconCodeTree';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
 import { IconGanttChart } from '@/ds/icons/central/IconGanttChart';
 import { IconMagnifyingGlass } from '@/ds/icons/central/IconMagnifyingGlass';
-import { t as studioT } from '@/lib/i18n';
 
 const NO_SPANS: TracePanelSpan[] = [];
 
@@ -50,7 +49,6 @@ export interface TracePanelMainProps {
   toolbar?: ReactNode;
   /** Above the spans, e.g. `TracePanel.RootError`. */
   notices?: ReactNode;
-  loadError?: Error;
   /** Typically a `TracePanel.Spans`. */
   spans: ReactNode;
 }
@@ -99,8 +97,8 @@ export function TracePanelSearch() {
       <IconMagnifyingGlass aria-hidden className="ml-1 size-icon-md shrink-0 text-muted-foreground" />
       <input
         type="search"
-        aria-label={studioT('Search spans')}
-        placeholder={studioT('Search spans')}
+        aria-label="Search spans"
+        placeholder="Search spans"
         value={query}
         onChange={event => setQuery(event.target.value)}
         className="h-full min-w-0 flex-1 bg-transparent px-1.5 text-label text-foreground outline-hidden placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
@@ -109,7 +107,7 @@ export function TracePanelSearch() {
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label={studioT('Clear search')}
+          aria-label="Clear search"
           className="rounded-md"
           onClick={() => setQuery('')}
         >
@@ -121,15 +119,15 @@ export function TracePanelSearch() {
 }
 
 const SPAN_VIEWS = [
-  { view: 'tree', label: studioT('Span tree'), icon: <IconCodeTree /> },
-  { view: 'timeline', label: studioT('Timeline'), icon: <IconGanttChart /> },
+  { view: 'tree', label: 'Span tree', icon: <IconCodeTree /> },
+  { view: 'timeline', label: 'Timeline', icon: <IconGanttChart /> },
 ] as const;
 
 /** Switches the spans between the tree and the timeline, as flat square icons. */
 export function TracePanelSpanViewSwitch() {
   const { spanView, setSpanView } = useTracePanel();
   return (
-    <div role="group" aria-label={studioT('Span view')} className="flex shrink-0 items-center gap-0.5">
+    <div role="group" aria-label="Span view" className="flex shrink-0 items-center gap-0.5">
       {SPAN_VIEWS.map(({ view, label, icon }) => (
         <Button
           key={view}
@@ -176,10 +174,10 @@ export function TracePanelSpans({
   leading,
   renderRowTrailing,
 }: TracePanelSpansProps) {
-  const { spans, isLoading, anchorSpanId, rootSpan, selectedSpanId, selectSpan, query, spanView } = useTracePanel();
+  const { spans, anchorSpanId, rootSpan, query } = useTracePanel();
 
   const labels = useMemo(() => getSignalLabels(traceSpans), [traceSpans]);
-  // Kept stable: the rows re-expand whenever the spans change identity.
+  // Kept stable: the search and the tree are rebuilt whenever the spans change identity.
   const labelledSpans = useMemo(() => {
     if (labels.size === 0) return spans ?? NO_SPANS;
     return (spans ?? NO_SPANS).map(span => {
@@ -201,38 +199,43 @@ export function TracePanelSpans({
     [matches, payloadOnlyMatchIds, anchorSpanId],
   );
 
-  const [expandedSpanIds, setExpandedSpanIds] = useState<string[]>([]);
-  useEffect(() => {
-    if (hierarchicalSpans.length > 0) setExpandedSpanIds(getAllSpanIds(hierarchicalSpans));
-  }, [hierarchicalSpans]);
-
-  const viewProps = {
-    hierarchicalSpans,
-    onSpanClick: (id: string) => selectSpan(selectedSpanId === id ? undefined : id),
-    selectedSpanId,
-    expandedSpanIds,
-    setExpandedSpanIds,
-    featuredSpanIds,
-    revealSpanId: featuredSpanIds?.at(-1),
-    isLoading,
-    leadingSlot: leading,
-  };
-  if (!isLoading && !spans?.length) return <DataPanel.NoData>No spans found for this trace.</DataPanel.NoData>;
+  if (!spans?.length) return <DataPanel.NoData>No spans found for this trace.</DataPanel.NoData>;
 
   const rootTimings =
     streamingTimings && rootSpan && !anchorSpanId ? { ...streamingTimings, startedAt: rootSpan.startedAt } : undefined;
 
   return (
     <>
-      {spanView === 'timeline' ? (
-        <TraceSpanTimeline {...viewProps} streamingTimings={rootTimings} />
-      ) : (
-        <TraceSpanTree {...viewProps} renderTrailing={renderRowTrailing} />
-      )}
-      {!isLoading && hierarchicalSpans.length === 0 && (
-        <DataPanel.NoData>{studioT('No spans match your search.')}</DataPanel.NoData>
-      )}
+      {/* A new query starts from every row expanded, so the reader's collapses never hide a match. */}
+      <TracePanelSpanRows
+        key={query}
+        hierarchicalSpans={hierarchicalSpans}
+        featuredSpanIds={featuredSpanIds}
+        streamingTimings={rootTimings}
+        leading={leading}
+        renderRowTrailing={renderRowTrailing}
+      />
+      {hierarchicalSpans.length === 0 && <DataPanel.NoData>No spans match your search.</DataPanel.NoData>}
     </>
+  );
+}
+
+/** The spans while the host loads the trace: render it in the main column's `spans` slot. */
+export function TracePanelSpansSkeleton() {
+  return <TraceSpanTreeSkeleton />;
+}
+
+export interface TracePanelSpansErrorProps {
+  /** The error the host's request for the trace's spans failed with. */
+  error: unknown;
+}
+
+/** The span tree's place when the host's request for the trace's spans failed. */
+export function TracePanelSpansError({ error }: TracePanelSpansErrorProps) {
+  return (
+    <div className="flex min-h-32 items-center justify-center p-4">
+      <TracesErrorContent error={error} resource="trace" errorTitle="Failed to load trace" />
+    </div>
   );
 }
 
@@ -244,8 +247,8 @@ export function TracePanelRootError() {
   return (
     <Notice
       variant="destructive"
-      title={rootError.name ?? studioT('Error')}
-      action={<Notice.Button onClick={() => selectSpan(rootSpan.spanId)}>{studioT('View details')}</Notice.Button>}
+      title={rootError.name ?? 'Error'}
+      action={<Notice.Button onClick={() => selectSpan(rootSpan.spanId)}>View details</Notice.Button>}
       className="mb-4"
     >
       <Notice.Message className="line-clamp-3">{rootError.message}</Notice.Message>
@@ -258,9 +261,7 @@ export function TracePanelUnavailableFeaturesNotice() {
   return (
     <Notice variant="info" className="mb-6">
       <Notice.Message>
-        {studioT(
-          'Evaluating traces and saving them as dataset items is available in Mastra Studio (local or deployed).',
-        )}
+        Evaluating traces and saving them as dataset items is available in Mastra Studio (local or deployed).
       </Notice.Message>
     </Notice>
   );

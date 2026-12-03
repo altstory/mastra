@@ -5,12 +5,16 @@ import { downloadJson } from '@/lib/file';
 import { t as studioT, useLocale } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
 
+/**
+ * Downloads a trace as `trace-<id>.json`, through the Mastra client. `download` resolves once the download
+ * settled, a failure being reported by its toast, so a button can wait for it.
+ */
 export function useDownloadTraceJson() {
   useLocale();
   const fetchTraceSpans = useFetchTraceSpans();
   const [isPending, setIsPending] = useState(false);
 
-  const download = (traceId: string) => {
+  const download = async (traceId: string): Promise<void> => {
     if (isPending) return;
     setIsPending(true);
 
@@ -24,6 +28,12 @@ export function useDownloadTraceJson() {
       successMessage: 'Trace downloaded',
       errorMessage: 'Failed to download trace',
     });
+
+    try {
+      await task;
+    } catch {
+      // Reported by the toast.
+    }
   };
 
   return { download, isPending };
