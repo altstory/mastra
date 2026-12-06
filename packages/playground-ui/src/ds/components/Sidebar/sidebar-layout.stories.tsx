@@ -294,7 +294,7 @@ const StudioSidebarBody = () => {
 };
 
 const meta: Meta<typeof Sidebar> = {
-  title: 'Layout/SidebarParts',
+  title: 'Design System/Layout/SidebarParts',
   component: Sidebar,
   decorators: [withProvider()],
   parameters: {

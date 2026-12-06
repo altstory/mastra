@@ -173,7 +173,6 @@ const AgentMetadataModelListItem = ({
             defaultProvider={modelConfig.model.provider}
             defaultModel={modelConfig.model.modelId}
             updateModel={params => updateModelInModelList({ modelConfigId: modelConfig.id, model: params })}
-            autoSave
           />
         </div>
         {isLastEnabled ? (

@@ -1,3 +1,5 @@
+import { t as studioT } from '@/lib/i18n';
+import type { SpansHistogram } from '@mastra/react/hooks/traces';
 import type { ReactNode } from 'react';
 import { ColumnsMenu } from '../../../traces/components/columns-menu';
 import type { ColumnsMenuSupport } from '../../../traces/components/columns-menu';
@@ -8,7 +10,6 @@ import { TracesListLoadMore } from '../../../traces/components/traces-list/trace
 import type { TracesListLoadMoreProps } from '../../../traces/components/traces-list/traces-list-load-more';
 import { TracesListLoadingMore } from '../../../traces/components/traces-list/traces-list-loading-more';
 import { TracesListSkeleton } from '../../../traces/components/traces-list/traces-list-skeleton';
-import type { SpansHistogramQuery } from '../../hooks/use-spans-histogram-query';
 import { SpansFilterBar } from '../spans-filter-bar';
 import type { SpansFilterBarProps } from '../spans-filter-bar';
 import { useSpansExplorer } from './spans-explorer-context';
@@ -51,7 +52,7 @@ export function SpansExplorerBody({ toolbar, chart, fallback, children }: SpansE
 
   return (
     <>
-      <h1 className="sr-only">Spans</h1>
+      <h1 className="sr-only">{studioT('Spans')}</h1>
       <ObservabilityListBody toolbar={toolbar} chart={chart} fallback={fallback || empty}>
         {children}
       </ObservabilityListBody>
@@ -91,8 +92,8 @@ export function SpansExplorerColumnsMenu({ support }: { support: ColumnsMenuSupp
 }
 
 export type SpansExplorerHistogramProps = {
-  /** Span and error counts over the window (Studio: `useSpansHistogramQuery(…).data`). */
-  data: NonNullable<SpansHistogramQuery['data']>;
+  /** Span and error counts over the window (`useSpansHistogram(…).data` from `@mastra/react/hooks/traces`). */
+  data: NonNullable<SpansHistogram['data']>;
 };
 
 /** Span and error counts over the list's window. Dragging across bars narrows the list to their time span. */
@@ -102,7 +103,7 @@ export function SpansExplorerHistogram({ data }: SpansExplorerHistogramProps) {
   return (
     <ObservabilityHistogram
       label={HISTOGRAM_LABEL}
-      resourceLabel="Spans"
+      resourceLabel={studioT('Spans')}
       buckets={buckets}
       onZoom={range => {
         const { from, to } = zoomWindow(buckets, range, data.timeRange);
@@ -129,15 +130,29 @@ export function SpansExplorerListSkeleton() {
     <TracesListSkeleton
       listId={SPANS_LIST_ID}
       columns={spanListColumns(displayedColumns)}
-      label="Loading spans"
+      label={studioT('Loading spans')}
       header={<SpansExplorerListHeader />}
     />
   );
 }
 
+export interface SpansExplorerListErrorProps {
+  /** The error the host's list request failed with. */
+  error: unknown;
+  /** Shown when the session expired (a 401), with the host's way to log in again, e.g. `SessionExpired`. */
+  sessionExpired?: ReactNode;
+}
+
 /** The list failed to load: pass it as `SpansExplorer.Body`'s `fallback`. */
-export function SpansExplorerListError({ error }: { error: unknown }) {
-  return <TracesErrorContent error={error} resource="spans" errorTitle="Failed to load spans" />;
+export function SpansExplorerListError({ error, sessionExpired }: SpansExplorerListErrorProps) {
+  return (
+    <TracesErrorContent
+      error={error}
+      resource="spans"
+      errorTitle={studioT('Failed to load spans')}
+      sessionExpired={sessionExpired}
+    />
+  );
 }
 
 /** The end of the list while the host has another page: asks for it once scrolled into view. */

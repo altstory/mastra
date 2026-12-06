@@ -1,8 +1,9 @@
-import { usePendingAction } from './use-pending-action';
+import { t as studioT } from '@/lib/i18n';
 import { AlertDialog } from '@/ds/components/AlertDialog';
 import { Button } from '@/ds/components/Button';
 import { Notice } from '@/ds/components/Notice';
 import { TrashIcon } from '@/ds/icons/TrashIcon';
+import { usePendingAction } from '@/hooks/use-pending-action';
 
 const DELETE_FAILED_MESSAGE = 'Could not delete feedback. Please try again.';
 
@@ -28,9 +29,9 @@ export function FeedbackDeleteDialog({ onConfirm, onClose }: FeedbackDeleteDialo
     >
       <AlertDialog.Content>
         <AlertDialog.Header>
-          <AlertDialog.Title>Delete feedback?</AlertDialog.Title>
+          <AlertDialog.Title>{studioT('Delete feedback?')}</AlertDialog.Title>
           <AlertDialog.Description>
-            This permanently deletes this feedback comment. This action cannot be undone.
+            {studioT('This permanently deletes this feedback comment. This action cannot be undone.')}
           </AlertDialog.Description>
         </AlertDialog.Header>
         {deletion.failed && (
@@ -39,9 +40,9 @@ export function FeedbackDeleteDialog({ onConfirm, onClose }: FeedbackDeleteDialo
           </Notice>
         )}
         <AlertDialog.Footer>
-          <AlertDialog.Cancel disabled={deletion.isRunning}>Cancel</AlertDialog.Cancel>
+          <AlertDialog.Cancel disabled={deletion.isRunning}>{studioT('Cancel')}</AlertDialog.Cancel>
           <Button icon={<TrashIcon />} variant="primary" loading={deletion.isRunning} onClick={() => void confirm()}>
-            Delete
+            {studioT('Delete')}
           </Button>
         </AlertDialog.Footer>
       </AlertDialog.Content>

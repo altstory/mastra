@@ -136,9 +136,6 @@ export function TemplateForm({
                 defaultProvider={defaultModelProvider || ''}
                 defaultModel={defaultModelId || ''}
                 updateModel={onModelUpdate || (() => Promise.resolve({ message: studioT('Updated') }))}
-                closeEditor={() => {}} // No need to close in template context
-                autoSave
-                selectProviderPlaceholder="Provider"
               />
             </div>
           </>

@@ -1,14 +1,9 @@
 'use client';
 
+import type { ValidationError } from '../../utils/csv-validation';
 import { Notice } from '@/ds/components/Notice';
 import { Txt } from '@/ds/components/Txt';
 import { t as studioT, useLocale } from '@/lib/i18n';
-
-export interface ValidationError {
-  row: number;
-  column: string;
-  message: string;
-}
 
 export interface ValidationSummaryProps {
   errors: ValidationError[];

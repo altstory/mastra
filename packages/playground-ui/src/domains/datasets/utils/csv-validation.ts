@@ -7,8 +7,11 @@ import type { ZodSchema, ZodError, ZodIssue } from 'zod';
 import { jsonSchemaToZodRuntime } from '@/lib/form/json-schema-to-zod-runtime';
 import { t as studioT } from '@/lib/i18n';
 
-/** Column mapping configuration */
-export type ColumnMapping = Record<string, 'input' | 'groundTruth' | 'metadata' | 'ignore'>;
+/** The dataset field a CSV column feeds. */
+export type FieldType = 'input' | 'groundTruth' | 'metadata' | 'ignore';
+
+/** The field each CSV column feeds, keyed by column name. */
+export type ColumnMapping = Record<string, FieldType>;
 
 /** Validation error for a specific row/column */
 export interface ValidationError {

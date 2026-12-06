@@ -1,3 +1,4 @@
+import { t as studioT } from '@/lib/i18n';
 import type { RuleCondition, RuleGroup } from '@mastra/client-js';
 import type { FilterBarField, FilterBarOperator, FilterBarOption } from '@/ds/components/FilterBar';
 import type { RuleBuilderProps } from '@/ds/components/RuleBuilder';
@@ -9,10 +10,30 @@ const CARD_FACT_PROPERTIES = {
     type: 'object',
     title: 'Card',
     properties: {
-      labels: { type: 'string', title: 'Labels' },
-      title: { type: 'string', title: 'Title' },
-      author: { type: 'string', title: 'Author' },
-      key: { type: 'string', title: 'Key' },
+      labels: {
+        type: 'string',
+        get title() {
+          return studioT('Labels');
+        },
+      },
+      title: {
+        type: 'string',
+        get title() {
+          return studioT('Title');
+        },
+      },
+      author: {
+        type: 'string',
+        get title() {
+          return studioT('Author');
+        },
+      },
+      key: {
+        type: 'string',
+        get title() {
+          return studioT('Key');
+        },
+      },
       assignees: { type: 'string', title: 'Assignees' },
       pullRequest: { type: 'number', title: 'Has pull request' },
       trusted: { type: 'boolean', title: 'Author trusted' },
@@ -25,9 +46,16 @@ const CARD_FACT_PROPERTIES = {
   },
   source: {
     type: 'object',
-    title: 'Source',
+    get title() {
+      return studioT('Source');
+    },
     properties: {
-      provider: { type: 'string', title: 'Source' },
+      provider: {
+        type: 'string',
+        get title() {
+          return studioT('Source');
+        },
+      },
       // A GitHub repository or GitLab project path, a Linear team key (ENG), a Jira project key (PLAT).
       repository: { type: 'string', title: 'Repository, team or project' },
     },
@@ -55,7 +83,12 @@ const ROUTE_FACT_PROPERTIES = {
     type: 'object',
     title: 'Closed issue',
     properties: {
-      phase: { type: 'string', title: 'Phase' },
+      phase: {
+        type: 'string',
+        get title() {
+          return studioT('Phase');
+        },
+      },
     },
   },
 } as const;
@@ -71,10 +104,17 @@ const LEGACY_FACTS: Facts = {
     item: { type: 'object', title: 'Card', properties: { state: { type: 'string', title: 'State' } } },
     source: {
       type: 'object',
-      title: 'Source',
+      get title() {
+        return studioT('Source');
+      },
       properties: {
         kind: { type: 'string', title: 'Kind' },
-        integration: { type: 'string', title: 'Integration' },
+        integration: {
+          type: 'string',
+          get title() {
+            return studioT('Integration');
+          },
+        },
       },
     },
     closedIssue: {
@@ -108,24 +148,93 @@ const ISSUE_ARRIVAL = new Set(['work_item.opened', 'work_item.created']);
 export function intakeRouteFacts(on: readonly string[]): Facts {
   if (on.every(type => ISSUE_ARRIVAL.has(type))) return { type: 'object', properties: ROUTE_FACT_PROPERTIES };
   const event = {
-    type: { type: 'string', title: 'Type' },
+    type: {
+      type: 'string',
+      get title() {
+        return studioT('Type');
+      },
+    },
     ...(on.includes('work_item.closed') ? { reason: { type: 'string', title: 'Reason' } } : {}),
     ...(on.some(type => UPDATE_EVENTS.has(type)) ? CHANGE_FACTS : {}),
   };
+  const pullRequestEvent = on.some(type => type.startsWith('pull_request.'));
   return {
     type: 'object',
-    properties: { ...ROUTE_FACT_PROPERTIES, event: { type: 'object', title: 'Event', properties: event } },
+    properties: {
+      ...ROUTE_FACT_PROPERTIES,
+      card: {
+        type: 'object',
+        title: 'Card',
+        properties: {
+          phase: {
+            type: 'string',
+            get title() {
+              return studioT('Phase');
+            },
+          },
+        },
+      },
+      ...(pullRequestEvent
+        ? {
+            actor: { type: 'object', title: 'Actor', properties: { trusted: { type: 'boolean', title: 'Trusted' } } },
+            pullRequest: {
+              ...ROUTE_FACT_PROPERTIES.pullRequest,
+              properties: {
+                ...ROUTE_FACT_PROPERTIES.pullRequest.properties,
+                working: { type: 'boolean', title: 'Is the card’s' },
+              },
+            },
+          }
+        : {}),
+      event: { type: 'object', title: 'Event', properties: event },
+    },
   };
 }
 
 /** Rule operators in words. Ids are the rule's own operators, so rows map back to rules unchanged. */
 export const CONDITION_OPERATORS: FilterBarOperator[] = [
-  { id: 'equals', label: 'is' },
-  { id: 'not_equals', label: 'is not' },
-  { id: 'in', label: 'is any of', arity: 'many' },
-  { id: 'not_in', label: 'is none of', arity: 'many' },
-  { id: 'contains', label: 'contains', freeText: true },
-  { id: 'not_contains', label: 'does not contain', freeText: true },
+  {
+    id: 'equals',
+    get label() {
+      return studioT('is');
+    },
+  },
+  {
+    id: 'not_equals',
+    get label() {
+      return studioT('is not');
+    },
+  },
+  {
+    id: 'in',
+    get label() {
+      return studioT('is any of');
+    },
+    arity: 'many',
+  },
+  {
+    id: 'not_in',
+    get label() {
+      return studioT('is none of');
+    },
+    arity: 'many',
+  },
+  {
+    get id() {
+      return studioT('contains');
+    },
+    get label() {
+      return studioT('contains');
+    },
+    freeText: true,
+  },
+  {
+    id: 'not_contains',
+    get label() {
+      return studioT('does not contain');
+    },
+    freeText: true,
+  },
   { id: 'exists', label: 'is set', arity: 'none' },
   { id: 'not_exists', label: 'is not set', arity: 'none' },
   { id: 'greater_than', label: 'is more than' },
@@ -161,7 +270,12 @@ const LIST_OPERATOR_LABELS: Record<string, string> = {
 const INTEGRATIONS: FilterBarOption[] = [
   { value: 'github', label: 'GitHub' },
   { value: 'gitlab', label: 'GitLab' },
-  { value: 'linear', label: 'Linear' },
+  {
+    value: 'linear',
+    get label() {
+      return studioT('Linear');
+    },
+  },
   { value: 'jira', label: 'Jira' },
   { value: 'incidentio', label: 'incident.io' },
 ];
@@ -190,10 +304,27 @@ export function isPresenceField(id: string): boolean {
 
 /** How each fact reads in the condition editor, beyond its fact title. */
 const FIELD_SHAPES: Record<string, FieldShape> = {
-  'item.labels': { label: 'Labels', list: true },
-  'item.title': { label: 'Title' },
-  'item.author': { label: 'Author' },
-  'item.key': { label: 'Key' },
+  'item.labels': {
+    get label() {
+      return studioT('Labels');
+    },
+    list: true,
+  },
+  'item.title': {
+    get label() {
+      return studioT('Title');
+    },
+  },
+  'item.author': {
+    get label() {
+      return studioT('Author');
+    },
+  },
+  'item.key': {
+    get label() {
+      return studioT('Key');
+    },
+  },
   'item.state': { label: 'State' },
   'item.assignees': { label: 'Assignees', list: true },
   'item.pullRequest': { label: 'Has pull request' },
@@ -210,12 +341,29 @@ const FIELD_SHAPES: Record<string, FieldShape> = {
       { value: 'pull_request', label: 'Pull request' },
     ],
   },
-  'source.integration': { label: 'Integration', options: INTEGRATIONS },
-  'source.provider': { label: 'Source', options: INTEGRATIONS },
+  'source.integration': {
+    get label() {
+      return studioT('Integration');
+    },
+    options: INTEGRATIONS,
+  },
+  'source.provider': {
+    get label() {
+      return studioT('Source');
+    },
+    options: INTEGRATIONS,
+  },
   // Suggested from the project's repositories, teams and projects, but any value can be typed: `strict: false`.
   'source.repository': { label: 'Repository, team or project', strict: false },
   'pullRequest.closesIssue': { label: 'Pull request closes an issue', options: yesNo(), strict: true },
   'closedIssue.phase': { label: 'Closed issue phase' },
+  'card.phase': { label: 'Card phase' },
+  'actor.trusted': { label: 'Who acted', options: yesNo('Has write access', 'Outsider'), strict: true },
+  'pullRequest.working': {
+    label: 'Pull request the card works on',
+    options: yesNo('The card’s', 'Another'),
+    strict: true,
+  },
   'closedIssue.hasPullRequest': { label: 'Closed issue has a pull request', options: yesNo(), strict: true },
   'event.labels.added': { label: 'Label added', list: true },
   'event.labels.removed': { label: 'Label removed', list: true },
@@ -229,7 +377,12 @@ const FIELD_SHAPES: Record<string, FieldShape> = {
       { value: 'work_item.closed', label: 'Issue closed' },
       { value: 'work_item.reopened', label: 'Issue reopened' },
       { value: 'work_item.updated', label: 'Issue labels or assignees changed' },
-      { value: 'pull_request.opened', label: 'Pull request opened' },
+      {
+        value: 'pull_request.opened',
+        get label() {
+          return studioT('Pull request opened');
+        },
+      },
       { value: 'pull_request.reopened', label: 'Pull request reopened' },
       { value: 'pull_request.updated', label: 'Pull request labels or assignees changed' },
       { value: 'pull_request.synchronized', label: 'Pull request got new commits' },
@@ -242,7 +395,12 @@ const FIELD_SHAPES: Record<string, FieldShape> = {
     label: 'Close reason',
     strict: true,
     options: [
-      { value: 'completed', label: 'Completed' },
+      {
+        value: 'completed',
+        get label() {
+          return studioT('Completed');
+        },
+      },
       { value: 'canceled', label: 'Not planned' },
     ],
   },
@@ -297,13 +455,20 @@ const BOOLEAN_TEXT: Record<string, readonly [yes: string, no: string]> = {
   'item.trusted': ['author is trusted', 'author is not trusted'],
   'pullRequest.trusted': ["pull request's author is trusted", "pull request's author is not trusted"],
   'pullRequest.closesIssue': ['pull request closes an issue', 'pull request closes no issue'],
+  'actor.trusted': ['someone with write access acted', 'an outsider acted'],
+  'pullRequest.working': ['pull request is the one the card works on', 'pull request is not the one the card works on'],
   'closedIssue.hasPullRequest': ['closed issue has a pull request', 'closed issue has no pull request'],
 };
 
 /** Values named after a product or a phase keep their capitals mid-sentence. */
-const PROPER_VALUES = new Set(['source.integration', 'source.provider', 'closedIssue.phase']);
+const PROPER_VALUES = new Set(['source.integration', 'source.provider', 'closedIssue.phase', 'card.phase']);
 
-const EVERY_FACT = intakeRouteFacts(['work_item.opened', 'work_item.closed', 'work_item.updated']);
+const EVERY_FACT = intakeRouteFacts([
+  'work_item.opened',
+  'work_item.closed',
+  'work_item.updated',
+  'pull_request.updated',
+]);
 const everyField = (options: Record<string, FilterBarOption[]>) =>
   new Map([...conditionFields(EVERY_FACT, options), ...legacyConditionFields(options)].map(field => [field.id, field]));
 

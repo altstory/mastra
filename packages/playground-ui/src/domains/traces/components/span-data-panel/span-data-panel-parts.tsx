@@ -134,7 +134,7 @@ export function SpanDataPanelCloseButton({ onClose }: { onClose: () => void }) {
  * Tab parts
  * ---------------------------------------------------------------------------------------------- */
 
-/** The Details tab: prompt changes, model, token usage, timing, ids, metadata and attributes. */
+/** The Details tab: why it failed or stopped, prompt changes, model, token usage, timing, ids, metadata and attributes. */
 export function SpanDataPanelDetails({ traceSpans }: { traceSpans?: TraceSpanRecord[] }) {
   const { traceId, span } = useSpanDataPanel();
   if (!span) return null;
@@ -372,6 +372,9 @@ function DetailsTab({
   return (
     <Stack>
       <SpanKnowledgeTrace span={span} traceSpans={traceSpans} />
+      {/* The tab a span opens on: lead with why it failed or stopped, so the reader needn't find Output. */}
+      <SpanProblem span={span} />
+
       <PromptSection span={span} />
 
       {hasModel && (

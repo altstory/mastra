@@ -1,8 +1,8 @@
 import type { ExperimentItemUsage } from '@mastra/react/hooks/experiments';
 import type { ReactNode } from 'react';
-import { ScorerLabel } from './comparison-metric-list';
 import type { ComparisonMetric } from './comparison-metric-list';
 import { ScoreReasonHoverCard } from './score-reason-hover-card';
+import { ScorerLabel } from './scorer-label';
 import {
   costDeltaFormatter,
   formatCostValue,
@@ -20,6 +20,8 @@ import { t as studioT } from '@/lib/i18n';
 import { formatDuration } from '@/utils/duration';
 
 export interface ItemMetricScore {
+  /** The score's own id: tells apart the scores one scorer gave the same item. */
+  id?: string;
   scorerId: string;
   value: number | null;
   /** Difference against the baseline. Omitted outside of a comparison. */
@@ -128,7 +130,7 @@ export function itemMetrics({
     ...average,
     ...tokens,
     ...scores.map(score => ({
-      id: `scorer:${score.scorerId}`,
+      id: score.id ? `score:${score.id}` : `scorer:${score.scorerId}`,
       icon: <ScorersIcon />,
       label: score.label ?? <ScorerLabel scorerId={score.scorerId} />,
       value: score.reason?.trim() ? (

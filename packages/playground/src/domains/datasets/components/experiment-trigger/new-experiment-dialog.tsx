@@ -11,15 +11,15 @@ import {
 } from '@mastra/playground-ui/components/Dialog';
 
 import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
-import { useDatasetMutations } from '@mastra/react/hooks/datasets';
+import { useAllDatasets, useDatasetMutations } from '@mastra/react/hooks/datasets';
 import { useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { toast } from 'sonner';
 import { AdvancedToggle } from './advanced-toggle';
 import { AgentModelField } from './agent-model-field';
 import { AgentVersionField } from './agent-version-field';
-import { DatasetField } from './dataset-field';
 import { DatasetVersionField } from './dataset-version-field';
+import { ExperimentDatasetField } from './experiment-dataset-field';
 import { ExperimentDescriptionField } from './experiment-description-field';
 import { ExperimentNameField } from './experiment-name-field';
 import type { ExperimentTriggerInitialValues } from './experiment-trigger-options';
@@ -67,7 +67,8 @@ export function NewExperimentDialog({
   useLocale();
   const contentRef = useRef<HTMLDivElement>(null);
   const targetChoice = useTargetChoice({ initialTargetType, initialTargetId });
-  const datasetChoice = useDatasetChoice({ initialDatasetId, initialDatasetVersion });
+  const allDatasets = useAllDatasets();
+  const datasetChoice = useDatasetChoice({ datasets: allDatasets.data, initialDatasetId, initialDatasetVersion });
   const scorerChoice = useScorerChoice({ datasetId: datasetChoice.datasetId, initialScorerIds });
   const requestContextInput = useRequestContextInput(datasetChoice.datasetId);
   const { target } = targetChoice;
@@ -171,13 +172,11 @@ export function NewExperimentDialog({
                 />
                 {isAgentTarget && (
                   <AgentModelField
-                    provider={agentModelChoice.provider}
-                    modelId={agentModelChoice.modelId}
+                    value={{ provider: agentModelChoice.provider, modelId: agentModelChoice.modelId }}
+                    agentModel={target?.defaultModel}
                     canReset={agentModelChoice.canReset}
-                    onProviderChange={agentModelChoice.setProvider}
-                    onModelIdChange={agentModelChoice.setModelId}
+                    onValueChange={agentModelChoice.setModel}
                     onReset={agentModelChoice.reset}
-                    container={contentRef}
                   />
                 )}
               </div>
@@ -189,12 +188,14 @@ export function NewExperimentDialog({
                   container={contentRef}
                 />
               )}
-              <DatasetField
+              <ExperimentDatasetField
                 datasets={datasetChoice.datasets}
                 datasetId={datasetId}
                 version={datasetChoice.version}
                 onDatasetChange={handleDatasetChange}
                 container={contentRef}
+                loadFailed={Boolean(allDatasets.error)}
+                onRetry={() => void allDatasets.refetch()}
               />
               <ScorersField
                 scorerIds={scorerChoice.scorerIds}

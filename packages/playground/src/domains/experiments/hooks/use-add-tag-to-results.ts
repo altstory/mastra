@@ -5,6 +5,8 @@ import { toast } from '@mastra/playground-ui/utils/toast';
 import { useDatasetMutations } from '@mastra/react/hooks/datasets';
 import { useCallback, useState } from 'react';
 
+const resultCount = (count: number) => `${count} result${count > 1 ? 's' : ''}`;
+
 type UseAddTagToResultsArgs = {
   datasetId: string;
   experimentId: string;
@@ -13,7 +15,7 @@ type UseAddTagToResultsArgs = {
 /**
  * Applies a tag to a batch of experiment results (union with each result's
  * existing tags). Results that already carry the tag are skipped; individual
- * failures do not stop the remaining updates.
+ * failures do not stop the remaining updates, and a toast says how many failed.
  */
 export function useAddTagToResults({ datasetId, experimentId }: UseAddTagToResultsArgs) {
   const studioLocale = useLocale();
@@ -43,11 +45,9 @@ export function useAddTagToResults({ datasetId, experimentId }: UseAddTagToResul
         setIsPending(false);
       }
 
-      if (added > 0) {
-        toast(`Tag "${tag}" added to ${added} result${added > 1 ? 's' : ''}`);
-      } else {
-        toast.error(studioT('Failed to add tag'));
-      }
+      const failed = targets.length - added;
+      if (added > 0) toast(`Tag "${tag}" added to ${resultCount(added)}`);
+      if (failed > 0) toast.error(`Could not add tag "${tag}" to ${resultCount(failed)}`);
     },
     [datasetId, experimentId, isPending, updateExperimentResult, studioLocale],
   );

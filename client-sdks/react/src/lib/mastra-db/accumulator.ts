@@ -1712,6 +1712,7 @@ export const accumulateChunk = ({ chunk, conversation, metadata }: AccumulateChu
       let suspPayload: unknown;
       let suspSuspendedAt: Date | undefined;
       let suspTaskId: string | undefined;
+      let suspResumeSchema: string | undefined;
       if (chunk.type === 'background-task-suspended') {
         suspToolCallId = chunk.payload.toolCallId;
         suspToolName = chunk.payload.toolName;
@@ -1724,6 +1725,8 @@ export const accumulateChunk = ({ chunk, conversation, metadata }: AccumulateChu
         suspToolName = chunk.payload.toolName;
         suspArgs = chunk.payload.args as Record<string, unknown>;
         suspPayload = chunk.payload.suspendPayload;
+        // Kept as the JSON text core stores, so a live entry matches a reloaded one.
+        suspResumeSchema = typeof chunk.payload.resumeSchema === 'string' ? chunk.payload.resumeSchema : undefined;
       }
 
       const location = isBgTaskEvent
@@ -1760,6 +1763,7 @@ export const accumulateChunk = ({ chunk, conversation, metadata }: AccumulateChu
               args: suspArgs,
               suspendPayload: suspPayload,
               runId: chunk.runId,
+              ...(suspResumeSchema !== undefined ? { resumeSchema: suspResumeSchema } : {}),
             },
           },
         },

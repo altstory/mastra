@@ -1,41 +1,43 @@
-'use client';
+import { t as studioT } from '@/lib/i18n';
+('use client');
 
-import { useDatasetMutations } from '@mastra/react/hooks/datasets';
 import { AlertDialog } from '@/ds/components/AlertDialog';
-import { t as studioT, useLocale } from '@/lib/i18n';
+import { Button } from '@/ds/components/Button';
+import { TrashIcon } from '@/ds/icons/TrashIcon';
+import { usePendingAction } from '@/hooks/use-pending-action';
 import { toast } from '@/utils/toast';
 
 export interface DeleteDatasetDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  datasetId: string;
   datasetName: string;
+  /** Deletes the dataset. The dialog shows its progress; a rejection keeps it open and says why. */
+  onDelete: () => Promise<void>;
   onSuccess?: () => void;
 }
 
 export function DeleteDatasetDialog({
   open,
   onOpenChange,
-  datasetId,
   datasetName,
+  onDelete,
   onSuccess,
 }: DeleteDatasetDialogProps) {
   useLocale();
-  const { deleteDataset } = useDatasetMutations();
-
-  const handleDelete = async () => {
-    try {
-      await deleteDataset.mutateAsync(datasetId);
-      toast.success(studioT('Dataset deleted successfully'));
-      onOpenChange(false);
-      onSuccess?.();
-    } catch (error) {
+  const deletion = usePendingAction(onDelete, {
+    onError: error =>
       toast.error(
         studioT('Failed to delete dataset: {value0}', {
           value0: error instanceof Error ? error.message : 'Unknown error',
         }),
-      );
-    }
+      ),
+  });
+
+  const handleDelete = async () => {
+    if (!(await deletion.run())) return;
+    toast.success(studioT('Dataset deleted successfully'));
+    onOpenChange(false);
+    onSuccess?.();
   };
 
   return (
@@ -52,10 +54,15 @@ export function DeleteDatasetDialog({
           </AlertDialog.Description>
         </AlertDialog.Header>
         <AlertDialog.Footer>
-          <AlertDialog.Cancel>{studioT('Cancel')}</AlertDialog.Cancel>
-          <AlertDialog.Action onClick={handleDelete} loading={deleteDataset.isPending}>
+          <AlertDialog.Cancel disabled={deletion.isRunning}>{studioT('Cancel')}</AlertDialog.Cancel>
+          <Button
+            icon={<TrashIcon />}
+            variant="primary"
+            loading={deletion.isRunning}
+            onClick={() => void handleDelete()}
+          >
             {studioT('Delete')}
-          </AlertDialog.Action>
+          </Button>
         </AlertDialog.Footer>
       </AlertDialog.Content>
     </AlertDialog>

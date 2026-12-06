@@ -1,3 +1,4 @@
+import { t as studioT } from '@/lib/i18n';
 import { describeRunError } from '@internal/factory-contract';
 import type { RunErrorRecovery } from '@internal/factory-contract';
 import type { MastraErrorPart } from '@mastra/core/agent/message-list';
@@ -5,7 +6,7 @@ import { useContext } from 'react';
 import type { ComponentType } from 'react';
 import { ChatSessionContext } from '../context/ChatSessionContext';
 import { ChatThreadMessagesContext } from '../context/ChatThreadMessagesContext';
-import { AddGatewayCreditsAction } from './AddGatewayCreditsAction';
+import { HostGatewayCreditsAction } from './AddGatewayCreditsAction';
 import { ChangeMemoryModelAction } from './ChangeMemoryModelAction';
 import { ContinueRunAction } from './ContinueRunAction';
 import { NewSessionAction } from './NewSessionAction';
@@ -23,7 +24,7 @@ import { formatModelName } from '@/utils/model';
 const RECOVERY_ACTIONS: Record<RunErrorRecovery, ComponentType<{ entryId: string }>> = {
   continue: ContinueRunAction,
   credentials: ProviderReconnectAction,
-  credits: AddGatewayCreditsAction,
+  credits: HostGatewayCreditsAction,
   model: ChangeModelAction,
   memory_model: ChangeMemoryModelAction,
   new_session: NewSessionAction,
@@ -78,7 +79,8 @@ export function RunErrorNotice({ error, entryId }: { error: MastraErrorPart['err
       <Notice.Message>{message}</Notice.Message>
       {model && (
         <Txt variant="body-sm" tone="muted">
-          Model: {formatModelName(model)}
+          {studioT('Model:')}
+          {formatModelName(model)}
         </Txt>
       )}
       {model && recoveries.includes('credentials') && <RunErrorCredential entryId={entryId} modelId={model} />}

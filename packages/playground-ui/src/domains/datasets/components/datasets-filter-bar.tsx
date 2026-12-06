@@ -1,12 +1,5 @@
-import { useMemo } from 'react';
-import {
-  filterBarItem,
-  getFilterBarItemValue,
-  targetFromItems,
-  targetToItems,
-  useTargetFilterFields,
-} from '../hooks/use-target-filter-fields';
-import type { TargetFilterValue } from '../hooks/use-target-filter-fields';
+import { filterBarItem, getFilterBarItemValue, targetFromItems, targetToItems } from '../hooks/target-filter-items';
+import type { TargetFilterValue } from '../hooks/target-filter-items';
 import { DATASET_EXPERIMENT_OPTIONS } from './datasets-list/helpers';
 import { FilterBar } from '@/ds/components/FilterBar';
 import type { FilterBarField, FilterBarItem, FilterBarOperator } from '@/ds/components/FilterBar';
@@ -47,9 +40,12 @@ export interface DatasetsFilters extends TargetFilterValue {
   tagFilter: string;
 }
 
-export interface DatasetsFilterBarProps extends DatasetsFilters {
-  tagOptions: Array<{ value: string; label: string }>;
+export interface DatasetsFilterBarProps {
+  filters: DatasetsFilters;
   onChange: (next: DatasetsFilters) => void;
+  tagOptions: Array<{ value: string; label: string }>;
+  /** `Target type` + `Target` fields from the host (e.g. Studio's `useTargetFilterFields(filters.targetType)`); `[]` hides them. */
+  targetFields: FilterBarField[];
 }
 
 const toItems = ({ search, experimentFilter, tagFilter, targetType, targetId }: DatasetsFilters) => {
@@ -69,66 +65,51 @@ const fromItems = (items: FilterBarItem[]): DatasetsFilters => ({
 });
 
 /** Typeahead filter bar scoping the datasets list by free text, target, experiments and tag. */
-export function DatasetsFilterBar({
-  search,
-  experimentFilter,
-  tagFilter,
-  targetType,
-  targetId,
-  tagOptions,
-  onChange,
-}: DatasetsFilterBarProps) {
-  useLocale();
-  const targetFields = useTargetFilterFields(targetType);
-
-  const searchLabel = studioT('Search');
-  const experimentsLabel = studioT('Experiments');
-  const tagLabel = studioT('Tag');
-  const fields = useMemo<FilterBarField[]>(() => {
-    const tagSuggestions = tagOptions.filter(option => option.value !== ALL);
-    return [
-      // Listed first so free text lands on it by default.
-      {
-        id: SEARCH_FIELD_ID,
-        label: searchLabel,
-        icon: IconMagnifyingGlass,
-        search: true,
-        operators: ['contains'],
+export function DatasetsFilterBar({ filters, onChange, tagOptions, targetFields }: DatasetsFilterBarProps) {
+  const tagSuggestions = tagOptions.filter(option => option.value !== ALL);
+  const fields: FilterBarField[] = [
+    // Listed first so free text lands on it by default.
+    {
+      id: SEARCH_FIELD_ID,
+      get label() {
+        return studioT('Search');
       },
-      ...targetFields,
-      {
-        id: EXPERIMENTS_FIELD_ID,
-        label: experimentsLabel,
-        icon: IconLab,
-        color: hueAccentColor('pink'),
-        operators: ['is'],
-        strict: true,
-        suggestions: EXPERIMENTS_SUGGESTIONS,
+      icon: IconMagnifyingGlass,
+      search: true,
+      operators: ['contains'],
+    },
+    ...targetFields,
+    {
+      id: EXPERIMENTS_FIELD_ID,
+      get label() {
+        return studioT('Experiments');
       },
-      {
-        id: TAG_FIELD_ID,
-        label: tagLabel,
-        icon: IconTag,
-        color: hueAccentColor('pink'),
-        operators: ['is'],
-        strict: true,
-        // Nothing to pick from until the datasets carry tags.
-        hidden: tagSuggestions.length === 0,
-        suggestions: tagSuggestions,
+      icon: IconLab,
+      color: hueAccentColor('pink'),
+      operators: ['is'],
+      strict: true,
+      suggestions: EXPERIMENTS_SUGGESTIONS,
+    },
+    {
+      id: TAG_FIELD_ID,
+      get label() {
+        return studioT('Tag');
       },
-    ];
-  }, [targetFields, tagOptions, searchLabel, experimentsLabel, tagLabel]);
-
-  const value = useMemo(
-    () => toItems({ search, experimentFilter, tagFilter, targetType, targetId }),
-    [search, experimentFilter, tagFilter, targetType, targetId],
-  );
+      icon: IconTag,
+      color: hueAccentColor('pink'),
+      operators: ['is'],
+      strict: true,
+      // Nothing to pick from until the datasets carry tags.
+      hidden: tagSuggestions.length === 0,
+      suggestions: tagSuggestions,
+    },
+  ];
 
   return (
     <FilterBar
       fields={fields}
       operators={OPERATORS}
-      value={value}
+      value={toItems(filters)}
       onValueChange={(items: FilterBarItem[]) => onChange(fromItems(items))}
       // Items are rebuilt from state with `id: fieldId`; keep the draft on the same id so the chip survives.
       createItemId={fieldId => fieldId}

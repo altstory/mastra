@@ -4,7 +4,6 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MetricsProvider } from '../../hooks/use-metrics';
-import { BreakdownCard } from '../breakdown-card';
 import {
   agentRunsByName,
   agentRunsByProjectAndName,
@@ -24,6 +23,7 @@ import {
   usageByModel,
   usageByThread,
 } from './fixtures/breakdown';
+import { Breakdown } from './fixtures/hosts/breakdown';
 import { emptyBreakdownFixture } from './fixtures/metrics';
 import { aggregateCapabilities, traceAggregateCapabilities } from './fixtures/trace-aggregate';
 import {
@@ -91,7 +91,7 @@ function serveSpans(previous: AggregateTracesResponse = previousAgentRunsByName)
 function atPreset(preset: '24h' | '7d') {
   return (
     <MetricsProvider preset={preset} filterTokens={[]} onPresetChange={() => {}} onFilterTokensChange={() => {}}>
-      <BreakdownCard />
+      <Breakdown />
     </MetricsProvider>
   );
 }
@@ -141,7 +141,7 @@ describe('BreakdownCard', () => {
     it('opens on agents, ranks them by the traces they ran in, nested ones included, and has no projects view', async () => {
       serveCapabilities(aggregateCapabilities);
       const spans = serveSpans();
-      renderInMetrics(<BreakdownCard onRowClick={() => {}} />);
+      renderInMetrics(<Breakdown onRowClick={() => {}} />);
 
       expect(await screen.findByLabelText('Explore Subagent')).toBeDefined();
       expect(rowNames()).toEqual(['Explore Subagent', 'Code Agent', 'Reflector']);
@@ -165,7 +165,7 @@ describe('BreakdownCard', () => {
       serveCapabilities(aggregateCapabilities);
       serveSpans();
       const totals = serveUsageTotals(agentTotals);
-      renderInMetrics(<BreakdownCard onRowClick={() => {}} />);
+      renderInMetrics(<Breakdown onRowClick={() => {}} />);
 
       const code = await rowOf('Code Agent');
       expect(within(code).getByText('20.0%')).toBeDefined();
@@ -181,7 +181,7 @@ describe('BreakdownCard', () => {
     it('has no Before, Trend, Share or Project column, no bars or colours, and ends with the count then % Change', async () => {
       serveCapabilities(aggregateCapabilities);
       serveSpans();
-      renderInMetrics(<BreakdownCard />);
+      renderInMetrics(<Breakdown />);
       await screen.findByLabelText('Code Agent');
 
       const headers = screen
@@ -196,7 +196,7 @@ describe('BreakdownCard', () => {
     it('explains traces on the count column, and what % Change compares, with both ranges', async () => {
       serveCapabilities(aggregateCapabilities);
       serveSpans();
-      renderInMetrics(<BreakdownCard />);
+      renderInMetrics(<Breakdown />);
       await screen.findByLabelText('Code Agent');
 
       expect(headerDescription('Traces')).toBe('A trace is one end-to-end request, with every step it took.');
@@ -212,7 +212,7 @@ describe('BreakdownCard', () => {
     it('sorts the rows by that column, then the other way on a second click', async () => {
       serveCapabilities(aggregateCapabilities);
       serveSpans();
-      renderInMetrics(<BreakdownCard onRowClick={() => {}} />);
+      renderInMetrics(<Breakdown onRowClick={() => {}} />);
       await screen.findByLabelText('Code Agent');
 
       fireEvent.click(screen.getByRole('button', { name: 'Errors' }));
@@ -227,7 +227,7 @@ describe('BreakdownCard', () => {
       serveCapabilities(aggregateCapabilities);
       const spans = serveSpans();
       const totals = serveUsageTotals(agentTotals);
-      renderInMetrics(<BreakdownCard onRowClick={() => {}} />);
+      renderInMetrics(<Breakdown onRowClick={() => {}} />);
       await screen.findByLabelText('Code Agent');
       const sentBefore = totals.length;
 
@@ -253,7 +253,7 @@ describe('BreakdownCard', () => {
       serveCapabilities(aggregateCapabilities);
       serveSpans();
       const onRowClick = vi.fn();
-      renderInMetrics(<BreakdownCard onRowClick={onRowClick} />);
+      renderInMetrics(<Breakdown onRowClick={onRowClick} />);
       await screen.findByLabelText('Code Agent');
       await pickView('Breakdown by agent', 'Breakdown by tool');
       fireEvent.click(await screen.findByLabelText('search'));
@@ -272,7 +272,7 @@ describe('BreakdownCard', () => {
         request.current && request.groupBy[0] === 'environment' ? tokensByEnvironment : agentTotals(request),
       );
       const onRowClick = vi.fn();
-      renderInMetrics(<BreakdownCard onRowClick={onRowClick} />);
+      renderInMetrics(<Breakdown onRowClick={onRowClick} />);
       await screen.findByLabelText('Code Agent');
 
       await pickView('Breakdown by agent', 'Breakdown by environment');
@@ -288,7 +288,7 @@ describe('BreakdownCard', () => {
     it('says sorting covers only those', async () => {
       serveCapabilities(aggregateCapabilities);
       serveSpanAggregate(() => truncatedToolCalls);
-      renderInMetrics(<BreakdownCard />);
+      renderInMetrics(<Breakdown />);
       expect(await screen.findByText(/Showing the 500 busiest; sorting covers only these./)).toBeDefined();
     });
   });
@@ -296,7 +296,7 @@ describe('BreakdownCard', () => {
   describe('when the server can not aggregate spans', () => {
     it('renders nothing, as the page keeps its earlier cards', async () => {
       serveCapabilities(traceAggregateCapabilities);
-      const { container } = renderInMetrics(<BreakdownCard />);
+      const { container } = renderInMetrics(<Breakdown />);
       await waitFor(() => expect(screen.queryByText(/^Breakdown/)).toBeNull());
       expect(container.textContent).toBe('');
     });
@@ -306,7 +306,7 @@ describe('BreakdownCard', () => {
     it('shows each row’s change in traces, and New for a row without a previous figure', async () => {
       serveCapabilities(aggregateCapabilities);
       serveSpans();
-      renderInMetrics(<BreakdownCard />);
+      renderInMetrics(<Breakdown />);
 
       const explore = await rowOf('Explore Subagent');
       expect(await within(explore).findByText('+100.0%')).toBeDefined();
@@ -320,7 +320,7 @@ describe('BreakdownCard', () => {
       serveUsageTotals(request =>
         !request.current && request.groupBy[0] === 'entityName' ? previousAgentUsage : agentTotals(request),
       );
-      renderInMetrics(<BreakdownCard />);
+      renderInMetrics(<Breakdown />);
       await screen.findByLabelText('Code Agent');
 
       fireEvent.click(screen.getByRole('button', { name: 'Cost' }));
@@ -334,7 +334,7 @@ describe('BreakdownCard', () => {
     it('ranks by the change shown, rises first, then falls first, new rows last', async () => {
       serveCapabilities(aggregateCapabilities);
       serveSpans();
-      renderInMetrics(<BreakdownCard />);
+      renderInMetrics(<Breakdown />);
       await screen.findByText('+100.0%');
 
       // Explore Subagent +100%, Code Agent 0%, Reflector is new.
@@ -349,7 +349,7 @@ describe('BreakdownCard', () => {
     it('still lists it, at zero and −100%', async () => {
       serveCapabilities(aggregateCapabilities);
       serveSpans(previousWithRetiredAgent);
-      renderInMetrics(<BreakdownCard />);
+      renderInMetrics(<Breakdown />);
 
       const retired = await rowOf('Retired Agent');
       expect(within(retired).getByText('−100.0%')).toBeDefined();
@@ -367,7 +367,7 @@ describe('BreakdownCard', () => {
         return request.aggregation === 'count' ? modelSpansByModel : usageByModel;
       });
       const onRowClick = vi.fn();
-      renderInMetrics(<BreakdownCard onRowClick={onRowClick} />);
+      renderInMetrics(<Breakdown onRowClick={onRowClick} />);
       await screen.findByLabelText('Code Agent');
 
       await pickView('Breakdown by agent', 'Breakdown by model');
@@ -399,7 +399,7 @@ describe('BreakdownCard', () => {
         request.current && request.groupBy[0] === 'threadId' ? usageByThread : agentTotals(request),
       );
       const onRowClick = vi.fn();
-      renderInMetrics(<BreakdownCard onRowClick={onRowClick} />);
+      renderInMetrics(<Breakdown onRowClick={onRowClick} />);
       await screen.findByLabelText('Code Agent');
 
       await pickView('Breakdown by agent', 'Breakdown by thread');
@@ -421,7 +421,7 @@ describe('BreakdownCard', () => {
       serveCapabilities(aggregateCapabilities);
       serveOrgAggregate('traces', () => tracesByProject(['p1', 'p2']));
       const onRowClick = vi.fn();
-      renderInMetrics(<BreakdownCard onRowClick={onRowClick} />, { scope });
+      renderInMetrics(<Breakdown onRowClick={onRowClick} />, { scope });
 
       fireEvent.click(await screen.findByLabelText('Project p2'));
       expect(rowNames()).toEqual(['Project p1', 'Project p2']);
@@ -441,7 +441,7 @@ describe('BreakdownCard', () => {
       });
       const totals = serveUsageTotals(() => emptyBreakdownFixture);
       const onRowClick = vi.fn();
-      renderInMetrics(<BreakdownCard onRowClick={onRowClick} />, { scope });
+      renderInMetrics(<Breakdown onRowClick={onRowClick} />, { scope });
       await screen.findByLabelText('Project p1');
 
       await pickView('Breakdown by project', 'Breakdown by agent');
@@ -468,7 +468,7 @@ describe('BreakdownCard', () => {
         return groupBy[0] === 'resourceId' ? threadResourcesFixture : tracesByProjectAndThread;
       });
       const onRowClick = vi.fn();
-      renderInMetrics(<BreakdownCard onRowClick={onRowClick} />, { scope });
+      renderInMetrics(<Breakdown onRowClick={onRowClick} />, { scope });
       await screen.findByLabelText('Project p1');
 
       await pickView('Breakdown by project', 'Breakdown by thread');
@@ -492,7 +492,7 @@ describe('BreakdownCard', () => {
       serveCapabilities(aggregateCapabilities);
       serveOrgAggregate('traces', () => tracesByProject(['p1']));
       serveOrgAggregate('spans', () => agentRunsByProjectAndName);
-      renderInMetrics(<BreakdownCard />, { scope: { projectLabel: id => id } });
+      renderInMetrics(<Breakdown />, { scope: { projectLabel: id => id } });
 
       expect(await screen.findByLabelText('Code Agent')).toBeDefined();
       expect(screen.getByRole('button', { name: 'Breakdown by agent' })).toBeDefined();
@@ -503,7 +503,7 @@ describe('BreakdownCard', () => {
     it('keeps the view menu and says so', async () => {
       serveCapabilities(aggregateCapabilities);
       serveSpanAggregate(() => HttpResponse.json({ error: 'boom' }, { status: 500 }));
-      renderInMetrics(<BreakdownCard />);
+      renderInMetrics(<Breakdown />);
       expect(await screen.findByText(/Couldn't load this data/)).toBeDefined();
       expect(await openViewMenu('Breakdown by agent')).toContain('Breakdown by tool');
     });
@@ -521,7 +521,7 @@ describe('BreakdownCard', () => {
         return agentRunsByName;
       });
       server.use(http.post(BREAKDOWN_API, () => HttpResponse.json({ error: 'boom' }, { status: 400 })));
-      const { queryClient } = renderInMetrics(<BreakdownCard />);
+      const { queryClient } = renderInMetrics(<Breakdown />);
 
       await waitFor(() =>
         expect(

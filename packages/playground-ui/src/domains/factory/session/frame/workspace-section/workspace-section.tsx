@@ -1,3 +1,4 @@
+import { t as studioT } from '@/lib/i18n';
 import type { PullRequestStatus } from '@mastra/client-js';
 import type { ReactNode } from 'react';
 import type { WorkspaceChangeRequest } from '../workspace-panel-context';
@@ -132,14 +133,16 @@ function BranchRowsSkeleton() {
   );
 }
 
-function BranchUnavailable({ loading }: { loading: boolean }) {
-  if (loading) {
-    return (
-      <div role="status" aria-label="Loading workspace details" className="flex flex-col">
-        <BranchRowsSkeleton />
-      </div>
-    );
-  }
+/** Stands in for the branch rows while the host reads the session's workspace. */
+export function WorkspaceBranchSkeleton() {
+  return (
+    <div role="status" aria-label="Loading workspace details" className="flex flex-col">
+      <BranchRowsSkeleton />
+    </div>
+  );
+}
+
+function BranchUnavailable() {
   return (
     <div className={cn(rowClass, 'h-7')}>
       <IconBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
@@ -166,16 +169,17 @@ export function WorkspaceSectionSkeleton() {
 }
 
 export function WorkspaceSection({
-  loading,
   workspace,
+  branchPlaceholder,
   changes,
   action,
   changeRequest,
   onOpen,
   autoFocus,
 }: {
-  loading: boolean;
   workspace?: WorkspaceBranch;
+  /** Shown in place of the branch rows without a `workspace`; defaults to saying the branch is unavailable. */
+  branchPlaceholder?: ReactNode;
   changes: WorkspaceChangesSummary;
   action?: ReactNode;
   changeRequest?: WorkspaceChangeRequest;
@@ -183,11 +187,11 @@ export function WorkspaceSection({
   autoFocus?: boolean;
 }) {
   return (
-    <section aria-label="Workspace" className={sectionClass}>
+    <section aria-label={studioT('Workspace')} className={sectionClass}>
       <div className="flex min-w-0 items-start gap-1.5">
         <div className="flex min-w-0 grow flex-col">
           {workspace?.repository ? <RepositoryName slug={workspace.repository} provider={workspace.provider} /> : null}
-          {workspace && !loading ? (
+          {workspace ? (
             <>
               <div className={cn(rowClass, 'h-7')}>
                 <IconBranch aria-hidden className="size-icon-xs shrink-0 text-muted-foreground" />
@@ -197,7 +201,7 @@ export function WorkspaceSection({
             </>
           ) : (
             <>
-              <BranchUnavailable loading={loading} />
+              {branchPlaceholder ?? <BranchUnavailable />}
               {changeRequest ? <div className="flex h-6 min-w-0 items-center pl-2">{changeRequest.badge}</div> : null}
             </>
           )}

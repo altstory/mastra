@@ -1,4 +1,4 @@
-import { useAvailableModelsQuery, useBoardAgents, useBoardModelPacks } from '@mastra/react/hooks/factory';
+import { t as studioT } from '@/lib/i18n';
 import {
   PhaseSettingsPanel,
   DEFAULT_SESSION,
@@ -16,10 +16,12 @@ import {
   CARD_FACTS,
 } from '..';
 
-import type { PanelModelPacks, StoredPhaseInfo, RuleField } from '..';
+import type { StoredPhaseInfo, RuleField } from '..';
 import type { BoardSettingsSkill } from './board-settings-host';
 import { useBoardSettingsHost } from './board-settings-host';
 import { ConditionCells } from './condition-cells';
+import { phaseOffersModels } from './phase-runners';
+import type { PhaseRunners } from './phase-runners';
 import { skillBadges } from './skill-badge-labels';
 
 type Runner = NonNullable<StoredPhaseInfo['runner']>;
@@ -35,7 +37,7 @@ export function PhasePanel({
   kindLocked,
   skills,
   skillsEditable,
-  factoryId,
+  runners,
   boardId,
   disabled,
   total,
@@ -55,7 +57,8 @@ export function PhasePanel({
   skills: BoardSettingsSkill[] | undefined;
   /** Whether the user may edit the factory's skills, which is separate from editing the board. */
   skillsEditable: boolean;
-  factoryId: string;
+  /** What the phase can run on: agents, model packs, and the models when the phase offers them. */
+  runners: PhaseRunners;
   boardId: string;
   disabled: boolean;
   /** Cards in the phase now; undefined while loading. */
@@ -70,17 +73,8 @@ export function PhasePanel({
   onClose: () => void;
 }) {
   const host = useBoardSettingsHost();
-  const agents = useBoardAgents(factoryId).data;
-  const modelPacksQuery = useBoardModelPacks(factoryId);
-  const modelPacks = panelModelPacks(modelPacksQuery);
-  // Only a code agent's working phase in a project sharing packs offers models, and a gateway's catalog has thousands.
-  const agentId = phase.runner?.agentId;
-  const offersModels =
-    phase.kind === 'working' &&
-    (agentId === undefined || agentId === agents?.[0]?.id) &&
-    modelPacks?.status === 'ready' &&
-    modelPacks.packs.length > 0;
-  const models = useAvailableModelsQuery({ factoryProjectId: factoryId, enabled: offersModels }).data;
+  const { agents, modelPacks } = runners;
+  const models = phaseOffersModels(phase, runners) ? runners.models : undefined;
   const sources = host.sourceSuggestions;
   const exitToolId = phase.exitTool?.id ?? '';
   const skillName = phase.runner?.skill;
@@ -126,7 +120,7 @@ export function PhasePanel({
       total={total}
       autoStartConditions={
         <ConditionCells
-          label="Only when"
+          label={studioT('Only when')}
           rule={phase.autoStartWhen}
           facts={CARD_FACTS}
           options={ruleOptions}
@@ -142,7 +136,7 @@ export function PhasePanel({
       autoStartProblem={unfinished.includes('autoStartWhen') ? undefined : cardRuleProblem(phase.autoStartWhen)}
       autoApproveConditions={
         <ConditionCells
-          label="Only when"
+          label={studioT('Only when')}
           rule={phase.exitTool?.autoApproveWhen}
           facts={CARD_FACTS}
           options={ruleOptions}
@@ -189,17 +183,4 @@ export function PhasePanel({
       onClose={onClose}
     />
   );
-}
-
-/**
- * What the panel knows of the packs a phase can name. A retry in flight shows as loading, not as the old
- * error. A host that lists no packs serves no phase models, so the panel has no model row.
- */
-function panelModelPacks(query: ReturnType<typeof useBoardModelPacks>): PanelModelPacks | undefined {
-  if (query.data && !query.isError) {
-    const { modelPacks, defaultModelPackId } = query.data;
-    return modelPacks && { status: 'ready', packs: modelPacks, defaultPackId: defaultModelPackId ?? undefined };
-  }
-  if (query.isError && !query.isFetching) return { status: 'error', onRetry: () => void query.refetch() };
-  return { status: 'loading' };
 }

@@ -10,7 +10,6 @@ import { useIsManagedAccount } from '@/domains/account/account-context';
 import { useBuilderFilteredModels, useBuilderFilteredProviders, useBuilderModelPolicy } from '@/domains/agent-builder';
 import { useAgentBuilderAllowedModels } from '@/domains/agent-builder/hooks/use-agent-builder-allowed-models';
 import { findProviderById } from '@/domains/llm';
-import { ModelSetupGuide } from '@/domains/llm/components/model-setup-guide';
 import { useAllModels } from '@/domains/llm/hooks/use-filtered-models';
 import { useFilteredProviders } from '@/domains/llm/hooks/use-filtered-providers';
 import { providerNotice, useOnMastraPlatform, withModelSetup } from '@/domains/llm/model-setup';
@@ -88,8 +87,6 @@ export const ComposerModelSwitcher = () => {
   };
 
   return (
-    <>
-      <ModelSetupGuide />
     <ModelSettingsPicker
       modelLocked={modelLocked}
       reasoningLocked={!managed && modelLocked}
@@ -133,7 +130,6 @@ export const ComposerModelSwitcher = () => {
           : undefined
       }
     />
-    </>
   );
 };
 

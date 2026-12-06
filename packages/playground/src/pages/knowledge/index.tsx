@@ -14,6 +14,7 @@ import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 import { is401UnauthorizedError, is403ForbiddenError, is404NotFoundError } from '@mastra/playground-ui/utils/errors';
 import { useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
+import { KnowledgeSetup } from './knowledge-setup';
 import { PageBreadcrumbs } from '@/components/ui/page-breadcrumbs';
 import {
   useKnowledgeActivity,
@@ -141,13 +142,7 @@ export default function KnowledgePage() {
   if (instances.error && !instances.data && is404NotFoundError(instances.error)) {
     return (
       <Shell>
-        <EmptyState
-          variant="fill"
-          titleSlot={studioT('Knowledge browsing is not enabled')}
-          descriptionSlot={studioT(
-            'This server does not register the Knowledge routes. Add KNOWLEDGE_ROUTES from @mastra/server/server-adapter to server.apiRoutes, then reload.',
-          )}
-        />
+        <KnowledgeSetup />
       </Shell>
     );
   }
@@ -164,14 +159,12 @@ export default function KnowledgePage() {
     );
   }
   if (instances.data && instances.data.length === 0) {
+    // With auth the list holds only the instances this caller can read, so empty may mean no access.
     return (
       <Shell>
-        <EmptyState
-          variant="fill"
-          titleSlot={studioT('No Knowledge instances')}
-          descriptionSlot={studioT(
-            'Register one on your Altflow instance with the knowledge option to browse it here.',
-          )}
+        <KnowledgeSetup
+          title={studioT('No Knowledge instances')}
+          description="None are registered on this server, or you don't have access to any."
         />
       </Shell>
     );

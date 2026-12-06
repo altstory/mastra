@@ -1,4 +1,4 @@
-import { useMetricsQueryFilters } from '@mastra/react/hooks/metrics';
+import { AggregateLimiterProvider, useMetricsQueryFilters } from '@mastra/react/hooks/metrics';
 /* eslint-disable react-refresh/only-export-components */
 import type { MetricsQueryFilters } from '@mastra/react/hooks/metrics';
 import { createContext, useContext, useMemo } from 'react';
@@ -6,7 +6,6 @@ import type { ReactNode } from 'react';
 import { buildMetricsDimensionalFilter } from '../metrics-filters';
 
 import type { MetricsDimensionalFilter } from '../metrics-filters';
-import { AggregateLimiterProvider } from './aggregate-limiter-provider';
 import type { PropertyFilterToken } from '@/ds/components/PropertyFilter/types';
 
 import { t as studioT } from '@/lib/i18n';

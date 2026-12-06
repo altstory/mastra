@@ -1,6 +1,6 @@
+import { t as studioT } from '@/lib/i18n';
 import { cardThreadSession, itemThreadSession } from '@internal/factory-contract';
-import type { SessionRowStatus, WorkItem, FactoryDecisionSummary } from '@mastra/client-js';
-import { useBoardCatalog } from '@mastra/react/hooks/factory';
+import type { SessionRowStatus, WorkItem, FactoryDecisionSummary, InstalledBoardInfo } from '@mastra/client-js';
 import type { ReactElement } from 'react';
 import { BoardCard, useBoardNavigation } from '../board';
 import type { DragPayload } from '../board/board-drag';
@@ -27,6 +27,7 @@ import { IconDotGrid1x3Vertical } from '@/ds/icons/central/IconDotGrid1x3Vertica
 
 export function WorkItemCard({
   item,
+  boards,
   deepLinkRef,
   highlighted,
   columnStage,
@@ -53,7 +54,8 @@ export function WorkItemCard({
   repository,
 }: {
   item: WorkItem;
-  // Hands the card's own control to the board, which scrolls to it and focuses it when the card is deeplinked.
+  /** The project's boards, from the catalog: the card's own and the ones it can move to. */
+  boards: readonly InstalledBoardInfo[];
   deepLinkRef: (element: HTMLElement | null) => void;
   highlighted: boolean;
   columnStage: BoardStageId;
@@ -93,9 +95,8 @@ export function WorkItemCard({
   repository?: string;
 }) {
   const { LinkComponent, cardHref, sessionHref, boardHref } = useBoardNavigation();
-  const catalog = useBoardCatalog(item.githubProjectId);
   const boardId = itemBoard(item);
-  const definition = catalog.data?.find(board => board.id === boardId);
+  const definition = boards.find(board => board.id === boardId);
   const {
     moves,
     proposedRunLabel,
@@ -136,6 +137,7 @@ export function WorkItemCard({
 
   const menu: WorkItemMenuProps = {
     item,
+    boards,
     columnStage,
     moves,
     proposal,
@@ -218,6 +220,7 @@ export function WorkItemCard({
         actions={actions}
         menu={<WorkItemMenuItems {...menu} />}
         rework={rework}
+        board={definition}
       />
     );
   }
@@ -247,6 +250,7 @@ export function WorkItemCard({
         actions={actions}
         hasSession={hasSession}
         rework={rework}
+        board={definition}
         controls={
           <DropdownMenu>
             <DropdownMenu.Trigger
@@ -256,7 +260,7 @@ export function WorkItemCard({
                   variant="ghost"
                   size="icon-sm"
                   disabled={lockedByYou}
-                  aria-label={`Actions for ${item.title}`}
+                  aria-label={studioT('Actions for {value0}', { value0: item.title })}
                   className={REVEAL_ON_CARD_HOVER}
                 >
                   <IconDotGrid1x3Vertical aria-hidden />

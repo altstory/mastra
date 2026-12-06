@@ -1,3 +1,4 @@
+import { t as studioT } from '@/lib/i18n';
 import type { GetScorerResponse } from '@mastra/client-js';
 import { useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
@@ -51,8 +52,8 @@ export function TracePanelNavigation({ onPrevious, onNext }: TracePanelNavigatio
     <DataPanel.NextPrevNav
       onPrevious={onPrevious}
       onNext={onNext}
-      previousLabel="Go to previous trace"
-      nextLabel="Go to next trace"
+      previousLabel={studioT('Go to previous trace')}
+      nextLabel={studioT('Go to next trace')}
     />
   );
 }
@@ -63,7 +64,7 @@ export function TracePanelTraceId() {
   return (
     <DataPanel.HeaderContent>
       <DataPanel.Heading>
-        <span className="sr-only">Trace</span>
+        <span className="sr-only">{studioT('Trace')}</span>
         <DataPanel.CopyId id={traceId} maxLength={6} ellipsis={false} icon={<TraceIcon />} />
       </DataPanel.Heading>
     </DataPanel.HeaderContent>
@@ -94,7 +95,12 @@ export function TracePanelCloseButton() {
   return (
     <>
       <div aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-border-strong" />
-      <DataPanel.CloseButton icon="x" onClick={onClose} label="Close trace" tooltip="Close trace" />
+      <DataPanel.CloseButton
+        icon="x"
+        onClick={onClose}
+        label={studioT('Close trace')}
+        tooltip={studioT('Close trace')}
+      />
     </>
   );
 }
@@ -105,14 +111,14 @@ export function TracePanelOpenPageButton() {
   const { onOpenTrace } = useTraceNavigation();
   if (!onOpenTrace || !traceId) return null;
   return (
-    <Button size="icon-sm" variant="ghost" tooltip="Open trace page" onClick={() => onOpenTrace(traceId)}>
+    <Button size="icon-sm" variant="ghost" tooltip={studioT('Open trace page')} onClick={() => onOpenTrace(traceId)}>
       <IconChainLink3 />
     </Button>
   );
 }
 
 export interface TracePanelDownloadButtonProps {
-  /** Loads and saves the trace; the host decides how (Studio: `useDownloadTraceJson`). The button waits for it to settle. */
+  /** Loads and saves the trace; the host decides how (Studio: its `useDownloadTraceJson`). The button waits for it to settle. */
   onDownload: (traceId: string) => Promise<unknown>;
 }
 
@@ -134,7 +140,7 @@ export function TracePanelDownloadButton({ onDownload }: TracePanelDownloadButto
     <Button
       size="icon-sm"
       variant="ghost"
-      tooltip="Download trace JSON"
+      tooltip={studioT('Download trace JSON')}
       onClick={() => void download()}
       loading={isDownloading}
     >
@@ -155,11 +161,11 @@ export function TracePanelDatasetButton({ onSaveAsDatasetItem }: TracePanelDatas
     <Button
       icon={<IconFloppyDisk1 />}
       size="sm"
-      tooltip="Add the full trace to a dataset"
+      tooltip={studioT('Add the full trace to a dataset')}
       onClick={() => onSaveAsDatasetItem({ traceId, rootSpanId: rootSpan?.spanId })}
       disabled={!rootSpan}
     >
-      Add to dataset
+      {studioT('Add to dataset')}
     </Button>
   );
 }
@@ -180,7 +186,7 @@ export function TracePanelScoreButton({ onClick }: TracePanelScoreButtonProps) {
       onClick={onClick ?? (() => setScoring(true))}
       disabled={!rootSpan}
     >
-      Score trace
+      {studioT('Score trace')}
     </Button>
   );
 }
@@ -203,7 +209,7 @@ export function TracePanelScoreDialog({ children }: TracePanelScoreDialogProps) 
     <Dialog open={isScoring} onOpenChange={setScoring}>
       <DialogContent size="lg">
         <DialogHeader>
-          <DialogTitle>Score trace</DialogTitle>
+          <DialogTitle>{studioT('Score trace')}</DialogTitle>
         </DialogHeader>
         {isScoring && children}
       </DialogContent>
@@ -254,7 +260,7 @@ export function TracePanelScorerPickerSkeleton() {
 export function TracePanelScorerPickerError() {
   return (
     <DialogBody>
-      <Notice variant="destructive">Failed to load scorers.</Notice>
+      <Notice variant="destructive">{studioT('Failed to load scorers.')}</Notice>
     </DialogBody>
   );
 }
@@ -289,7 +295,7 @@ export function TracePanelSummary({ entity, status, stats }: TracePanelSummaryPr
 export function TracePanelSummarySkeleton() {
   return (
     <DataPanel.Header>
-      <div role="status" aria-label="Loading trace summary" className="flex w-full items-center gap-2">
+      <div role="status" aria-label={studioT('Loading trace summary')} className="flex w-full items-center gap-2">
         <Skeleton className="h-3 w-32" />
         <Skeleton className="h-5 w-16 rounded-full" />
         <Skeleton className="ml-auto h-3 w-48" />

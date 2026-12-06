@@ -1,3 +1,4 @@
+import { t as studioT } from '@/lib/i18n';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -78,7 +79,7 @@ export function SpanDataPanelRoot({
     <SpanDataPanelContext.Provider value={{ traceId, spanId, span, view, setView }}>
       <TraceNavigationScope navigation={navigation}>
         <section
-          aria-label={span ? getSpanTitle(span) : 'Span'}
+          aria-label={span ? getSpanTitle(span) : studioT('Span')}
           data-slot="span-data-panel"
           className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', className)}
         >
@@ -120,14 +121,14 @@ export function SpanDataPanelRoot({
 
 /** The root's default `fallback`: the host has no record of the span. */
 export function SpanDataPanelNotFound() {
-  return <DataPanel.NoData>Span not found.</DataPanel.NoData>;
+  return <DataPanel.NoData>{studioT('Span not found.')}</DataPanel.NoData>;
 }
 
 /** Stands in for the tabs while the host loads the span record: pass it as the root's `fallback`. */
 export function SpanDataPanelSkeleton() {
   return (
     <div role="status" aria-label="Loading span details">
-      <DataPanel.LoadingData>Loading span details...</DataPanel.LoadingData>
+      <DataPanel.LoadingData>{studioT('Loading span details...')}</DataPanel.LoadingData>
     </div>
   );
 }
@@ -135,13 +136,20 @@ export function SpanDataPanelSkeleton() {
 export interface SpanDataPanelErrorProps {
   /** The error the host's span request failed with. */
   error: unknown;
+  /** Shown when the session expired (a 401), with the host's way to log in again, e.g. `SessionExpired`. */
+  sessionExpired?: ReactNode;
 }
 
 /** Stands in for the tabs when the span record failed to load: pass it as the root's `fallback`. */
-export function SpanDataPanelError({ error }: SpanDataPanelErrorProps) {
+export function SpanDataPanelError({ error, sessionExpired }: SpanDataPanelErrorProps) {
   return (
     <div className="flex min-h-32 items-center justify-center p-4">
-      <TracesErrorContent error={error} resource="span" errorTitle="Failed to load span" />
+      <TracesErrorContent
+        error={error}
+        resource="span"
+        errorTitle="Failed to load span"
+        sessionExpired={sessionExpired}
+      />
     </div>
   );
 }

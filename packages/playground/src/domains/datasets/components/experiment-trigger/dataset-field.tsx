@@ -11,6 +11,7 @@ import { Metadata } from '@mastra/playground-ui/components/Metadata';
 
 import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 import { useDatasetItems } from '@mastra/react/hooks/datasets';
+import type { ReactNode } from 'react';
 import { sameValue } from './experiment-trigger-options';
 import type { DatasetOption, FieldPopupContainer } from './experiment-trigger-options';
 
@@ -20,9 +21,11 @@ export interface DatasetFieldProps {
   version?: number;
   onDatasetChange: (datasetId: string) => void;
   container: FieldPopupContainer;
+  /** Shown under the field, e.g. `<DatasetPickerIncomplete>` when only some of the datasets loaded. */
+  notice?: ReactNode;
 }
 
-export function DatasetField({ datasets, datasetId, version, onDatasetChange, container }: DatasetFieldProps) {
+export function DatasetField({ datasets, datasetId, version, onDatasetChange, container, notice }: DatasetFieldProps) {
   useLocale();
   const { total: itemCount } = useDatasetItems({
     datasetId,
@@ -73,6 +76,7 @@ export function DatasetField({ datasets, datasetId, version, onDatasetChange, co
           </ComboboxList>
         </ComboboxContent>
       </ComboboxRoot>
+      {notice}
     </Field>
   );
 }

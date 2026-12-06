@@ -18,6 +18,7 @@ import {
   openAiProviders,
   severalKeysProviders,
 } from './fixtures/composer-model-switcher';
+import { ModelSetupGuide } from '@/domains/llm/components/model-setup-guide';
 import { closeModelSetupGuide } from '@/domains/llm/model-setup';
 import { server } from '@/test/msw-server';
 
@@ -75,6 +76,8 @@ const renderSwitcher = (agentModel?: { provider: string; model: string }) => {
               <SettingsProbe />
               <ComposerModelWarning />
             </ThreadPreferencesProvider>
+            {/* Studio's layout mounts the guide once for every picker. */}
+            <ModelSetupGuide />
           </TooltipProvider>
         </MemoryRouter>
       </QueryClientProvider>

@@ -1,6 +1,7 @@
+import { t as studioT } from '@/lib/i18n';
 import type { SavedViewPage } from '@mastra/core/storage';
 import { createPortal } from 'react-dom';
-import { useSavedViewsSource } from './saved-views-source';
+import { useSavedViewsSettings } from './saved-views-settings';
 import type { HostedSavedViewSettings } from './use-hosted-saved-views';
 import { useObservabilityHeaderSlot } from '@/domains/observability/components/observability-header-slot';
 import { SavedViewPicker } from '@/ds/components/SavedViews/saved-view-picker';
@@ -27,13 +28,13 @@ export type ObservabilitySavedViewsProps = {
 export function ObservabilitySavedViews({ page, views, className }: ObservabilitySavedViewsProps) {
   const headerSlot = useObservabilityHeaderSlot();
   // What the store lets the reader do, as the host's `SavedViewsProvider` says.
-  const { canEdit, canCreate = true } = useSavedViewsSource() ?? {};
+  const { canEdit, canCreate = true } = useSavedViewsSettings() ?? {};
 
   const picker = (
     <SavedViewPicker
       views={views}
       defaultLabel={DEFAULT_LABELS[page]}
-      aria-label="Saved views"
+      aria-label={studioT('Saved views')}
       newViewSettings={{ state: { schemaVersion: 1, page, filters: [] } }}
       describeView={view => (view.settings.record?.scope === 'org' ? 'Shared' : undefined)}
       canEdit={view => !canEdit || !view.settings.record || canEdit(view.settings.record)}

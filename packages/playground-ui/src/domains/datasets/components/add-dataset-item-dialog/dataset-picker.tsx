@@ -1,4 +1,5 @@
 import type { DatasetRecord } from '@mastra/client-js';
+import { useAddDatasetItemPending } from './add-dataset-item-pending';
 import { Field, FieldLabel } from '@/ds/components/Field';
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/ds/components/Select';
 import { Txt } from '@/ds/components/Txt';
@@ -9,42 +10,36 @@ import { t as studioT, useLocale } from '@/lib/i18n';
 const CREATE_DATASET_VALUE = '__create-dataset__';
 
 export interface DatasetPickerProps {
+  /** The datasets to pick from, as the host loaded them. */
   datasets: DatasetRecord[];
+  /** The picked dataset id; `''` when none is picked yet. */
   value: string;
   onValueChange: (datasetId: string) => void;
-  loading: boolean;
-  disabled: boolean;
   /** When set, "Create dataset" is offered first and calls this instead of selecting. */
   onCreateDataset?: () => void;
 }
 
-export function DatasetPicker({
-  datasets,
-  value,
-  onValueChange,
-  loading,
-  disabled,
-  onCreateDataset,
-}: DatasetPickerProps) {
+/** Picks the dataset the item goes to. The host keeps the pick, so it can pass that dataset as the target. */
+export function DatasetPicker({ datasets, value, onValueChange, onCreateDataset }: DatasetPickerProps) {
   useLocale();
-  // A just-created dataset is picked before the refetch lists it.
+  const isAdding = useAddDatasetItemPending();
+  // The host shows the skeleton until the picked dataset is listed (a just-created one lands after a refetch).
   const isListed = datasets.some(dataset => dataset.id === value);
 
   return (
     <Field>
       <FieldLabel required>{studioT('Dataset')}</FieldLabel>
       <Select
-        // Base UI resets an unmatched non-null value to null when items change, which would wipe a
-        // just-created dataset before the refetch lists it; null means "no selection" and is left alone.
+        // Base UI resets an unmatched non-null value to null when items change; null means "no selection".
         value={isListed ? value : null}
         onValueChange={next => {
           if (next === CREATE_DATASET_VALUE) onCreateDataset?.();
           else if (next) onValueChange(next);
         }}
-        disabled={disabled || loading}
+        disabled={isAdding}
       >
         <SelectTrigger aria-label={studioT('Dataset')} className="sm:max-w-sm">
-          <SelectValue placeholder={loading ? studioT('Loading datasets…') : studioT('Select a dataset')} />
+          <SelectValue placeholder={studioT('Select a dataset')} />
         </SelectTrigger>
         <SelectContent>
           {onCreateDataset && (

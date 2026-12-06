@@ -1,3 +1,4 @@
+import { t as studioT } from '@/lib/i18n';
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { Panel } from 'react-resizable-panels';
@@ -15,8 +16,10 @@ import { useTracePanel } from './trace-panel-context';
 import type { TracePanelSpan } from './trace-panel-context';
 import { TracePanelSpanRows } from './trace-panel-span-rows';
 import { Button } from '@/ds/components/Button';
+import { getStopReasonFacts, getStoppedOutcome } from '@/ds/components/DataList/TracesDataList/trace-outcome';
 import { DataPanel } from '@/ds/components/DataPanel';
 import { Notice } from '@/ds/components/Notice';
+import { Txt } from '@/ds/components/Txt';
 import { IconCodeTree } from '@/ds/icons/central/IconCodeTree';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
 import { IconGanttChart } from '@/ds/icons/central/IconGanttChart';
@@ -97,8 +100,8 @@ export function TracePanelSearch() {
       <IconMagnifyingGlass aria-hidden className="ml-1 size-icon-md shrink-0 text-muted-foreground" />
       <input
         type="search"
-        aria-label="Search spans"
-        placeholder="Search spans"
+        aria-label={studioT('Search spans')}
+        placeholder={studioT('Search spans')}
         value={query}
         onChange={event => setQuery(event.target.value)}
         className="h-full min-w-0 flex-1 bg-transparent px-1.5 text-label text-foreground outline-hidden placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
@@ -107,7 +110,7 @@ export function TracePanelSearch() {
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label="Clear search"
+          aria-label={studioT('Clear search')}
           className="rounded-md"
           onClick={() => setQuery('')}
         >
@@ -119,15 +122,27 @@ export function TracePanelSearch() {
 }
 
 const SPAN_VIEWS = [
-  { view: 'tree', label: 'Span tree', icon: <IconCodeTree /> },
-  { view: 'timeline', label: 'Timeline', icon: <IconGanttChart /> },
+  {
+    view: 'tree',
+    get label() {
+      return studioT('Span tree');
+    },
+    icon: <IconCodeTree />,
+  },
+  {
+    view: 'timeline',
+    get label() {
+      return studioT('Timeline');
+    },
+    icon: <IconGanttChart />,
+  },
 ] as const;
 
 /** Switches the spans between the tree and the timeline, as flat square icons. */
 export function TracePanelSpanViewSwitch() {
   const { spanView, setSpanView } = useTracePanel();
   return (
-    <div role="group" aria-label="Span view" className="flex shrink-0 items-center gap-0.5">
+    <div role="group" aria-label={studioT('Span view')} className="flex shrink-0 items-center gap-0.5">
       {SPAN_VIEWS.map(({ view, label, icon }) => (
         <Button
           key={view}
@@ -199,7 +214,7 @@ export function TracePanelSpans({
     [matches, payloadOnlyMatchIds, anchorSpanId],
   );
 
-  if (!spans?.length) return <DataPanel.NoData>No spans found for this trace.</DataPanel.NoData>;
+  if (!spans?.length) return <DataPanel.NoData>{studioT('No spans found for this trace.')}</DataPanel.NoData>;
 
   const rootTimings =
     streamingTimings && rootSpan && !anchorSpanId ? { ...streamingTimings, startedAt: rootSpan.startedAt } : undefined;
@@ -215,7 +230,7 @@ export function TracePanelSpans({
         leading={leading}
         renderRowTrailing={renderRowTrailing}
       />
-      {hierarchicalSpans.length === 0 && <DataPanel.NoData>No spans match your search.</DataPanel.NoData>}
+      {hierarchicalSpans.length === 0 && <DataPanel.NoData>{studioT('No spans match your search.')}</DataPanel.NoData>}
     </>
   );
 }
@@ -228,30 +243,60 @@ export function TracePanelSpansSkeleton() {
 export interface TracePanelSpansErrorProps {
   /** The error the host's request for the trace's spans failed with. */
   error: unknown;
+  /** Shown when the session expired (a 401), with the host's way to log in again, e.g. `SessionExpired`. */
+  sessionExpired?: ReactNode;
 }
 
 /** The span tree's place when the host's request for the trace's spans failed. */
-export function TracePanelSpansError({ error }: TracePanelSpansErrorProps) {
+export function TracePanelSpansError({ error, sessionExpired }: TracePanelSpansErrorProps) {
   return (
     <div className="flex min-h-32 items-center justify-center p-4">
-      <TracesErrorContent error={error} resource="trace" errorTitle="Failed to load trace" />
+      <TracesErrorContent
+        error={error}
+        resource="trace"
+        errorTitle="Failed to load trace"
+        sessionExpired={sessionExpired}
+      />
     </div>
   );
 }
 
-/** Why the trace failed, from its root span, with a way to open that span. Renders nothing for a trace that succeeded. */
+/**
+ * Why the trace failed or was stopped, from its root span, with a way to open that span. A stopped run
+ * (blocked by a guardrail, cut at a limit…) ends without an error, so its recorded outcome and stop reason
+ * say why. Renders nothing for a trace that ended normally.
+ */
 export function TracePanelRootError() {
   const { rootSpan, selectSpan } = useTracePanel();
-  const rootError = getSpanError(rootSpan?.error);
-  if (!rootSpan || !rootError) return null;
+  if (!rootSpan) return null;
+  const action = <Notice.Button onClick={() => selectSpan(rootSpan.spanId)}>{studioT('View details')}</Notice.Button>;
+
+  const rootError = getSpanError(rootSpan.error);
+  if (rootError) {
+    return (
+      <Notice variant="destructive" title={rootError.name ?? studioT('Error')} action={action} className="mb-4">
+        <Notice.Message className="line-clamp-3">{rootError.message}</Notice.Message>
+      </Notice>
+    );
+  }
+
+  const stopped = getStoppedOutcome(rootSpan.outcome);
+  if (!stopped) return null;
+  const facts = getStopReasonFacts(rootSpan.stopReasonContext);
   return (
-    <Notice
-      variant="destructive"
-      title={rootError.name ?? 'Error'}
-      action={<Notice.Button onClick={() => selectSpan(rootSpan.spanId)}>View details</Notice.Button>}
-      className="mb-4"
-    >
-      <Notice.Message className="line-clamp-3">{rootError.message}</Notice.Message>
+    <Notice variant="warning" title={`The run ${stopped}`} action={action} className="mb-4">
+      {rootSpan.stopReason && (
+        <Notice.Message className="flex flex-wrap gap-x-2">
+          <Txt as="span" variant="body-sm" font="mono">
+            {rootSpan.stopReason}
+          </Txt>
+          {facts.map(fact => (
+            <Txt key={fact} as="span" variant="body-sm" tone="muted">
+              {fact}
+            </Txt>
+          ))}
+        </Notice.Message>
+      )}
     </Notice>
   );
 }
@@ -261,7 +306,9 @@ export function TracePanelUnavailableFeaturesNotice() {
   return (
     <Notice variant="info" className="mb-6">
       <Notice.Message>
-        Evaluating traces and saving them as dataset items is available in Mastra Studio (local or deployed).
+        {studioT(
+          'Evaluating traces and saving them as dataset items is available in Mastra Studio (local or deployed).',
+        )}
       </Notice.Message>
     </Notice>
   );

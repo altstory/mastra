@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import type { ComponentType, SVGProps } from 'react';
 import { DataListCell, DataListTextCell } from '../data-list-cells';
+import { formatStopReasonContextValue, getTraceOutcomeBadge } from './trace-outcome';
 import { Badge } from '@/ds/components/Badge';
 import type { BadgeVariant } from '@/ds/components/Badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ds/components/Tooltip';
@@ -293,59 +294,6 @@ export function TracesDataListStatusCell({ status }: TracesDataListStatusCellPro
 // OutcomeCell
 // ---------------------------------------------------------------------------
 
-const OUTCOME_CONFIG: Record<string, { label: string; variant: BadgeVariant }> = {
-  success: {
-    get label() {
-      return studioT('OK');
-    },
-    variant: 'success',
-  },
-  error: {
-    get label() {
-      return studioT('ERR');
-    },
-    variant: 'destructive',
-  },
-  abort: {
-    get label() {
-      return studioT('Abort');
-    },
-    variant: 'warning',
-  },
-  interrupted: {
-    get label() {
-      return studioT('Interrupted');
-    },
-    variant: 'warning',
-  },
-  limit: {
-    get label() {
-      return studioT('Limit');
-    },
-    variant: 'orange',
-  },
-  blocked: {
-    get label() {
-      return studioT('Blocked');
-    },
-    variant: 'orange',
-  },
-  suspend: {
-    get label() {
-      return studioT('Suspend');
-    },
-    variant: 'info',
-  },
-  unknown: {
-    get label() {
-      return studioT('Unknown');
-    },
-    variant: 'neutral',
-  },
-};
-
-const formatContextValue = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value));
-
 export interface TracesDataListOutcomeCellProps {
   outcome?: string | null;
   /** Error-based status, shown when no outcome was recorded. */
@@ -375,7 +323,7 @@ export function TracesDataListOutcomeCell({ outcome, status }: TracesDataListOut
     );
   }
 
-  const config = OUTCOME_CONFIG[outcome.toLowerCase()] ?? { label: outcome, variant: 'neutral' };
+  const config = getTraceOutcomeBadge(outcome);
   return (
     <DataListCell>
       <Badge size="xs" variant={config.variant}>
@@ -421,7 +369,7 @@ export function TracesDataListStopReasonCell({ stopReason, stopReasonContext }: 
             {contextEntries.map(([key, value]) => (
               <Fragment key={key}>
                 <dt>{key}</dt>
-                <dd>{formatContextValue(value)}</dd>
+                <dd>{formatStopReasonContextValue(value)}</dd>
               </Fragment>
             ))}
           </dl>

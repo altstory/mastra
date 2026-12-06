@@ -2,18 +2,20 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MetricsProvider } from '../../hooks/use-metrics';
-import { useMetricsActivity } from '../../hooks/use-metrics-activity';
-import { useMetricsLatency } from '../../hooks/use-metrics-latency';
-import { useMetricsScores } from '../../hooks/use-metrics-scores';
-import { AgentRunsCard } from '../agent-runs-card';
-import { FailureRateCard } from '../failure-rate-card';
-import { LatencyCard } from '../latency-card';
-import { ScoresCard } from '../scores-card';
-import { TokenUsageCard } from '../token-usage-card';
-import { TraceVolumeCard } from '../trace-volume-card';
-import { UsageCard } from '../usage-card';
+import { useMetricsActivity, useMetricsLatency, useMetricsScores } from '@mastra/react/hooks/metrics';
+import { useMetricsFilters } from '../../hooks/use-metrics-filters';
+import { activityBuckets } from '../../lib/activity-buckets';
+import { latencyBuckets } from '../../lib/latency-buckets';
+import { metricsScores } from '../../lib/scores-buckets';
+import { AgentRuns } from './fixtures/hosts/agent-runs';
+import { FailureRate } from './fixtures/hosts/failure-rate';
+import { Latency } from './fixtures/hosts/latency';
+import { Scores } from './fixtures/hosts/scores';
+import { TokenUsage } from './fixtures/hosts/token-usage';
+import { TraceVolume } from './fixtures/hosts/trace-volume';
+import { Usage } from './fixtures/hosts/usage';
 import { emptyMetrics, failingMetrics, openViewMenu, pickView, renderInMetrics, seedMetrics } from './metrics-msw';
-import { locale } from '@/lib/i18n';
+import { locale, useLocale } from '@/lib/i18n';
 import { renderWithProviders } from '@/test/render';
 
 const onEntityClick = vi.fn();
@@ -22,14 +24,16 @@ const onThreadClick = vi.fn();
 afterEach(() => locale.adopt('en'));
 
 function BucketDates() {
-  const activity = useMetricsActivity();
-  const latency = useMetricsLatency('agents');
-  const scores = useMetricsScores();
+  useLocale();
+  const filters = useMetricsFilters();
+  const activity = useMetricsActivity(filters);
+  const latency = useMetricsLatency(filters, 'agents');
+  const scores = useMetricsScores(filters);
   return (
     <>
-      <output aria-label="Token dates">{activity.data?.[0]?.time}</output>
-      <output aria-label="Latency dates">{latency.data?.[0]?.time}</output>
-      <output aria-label="Score dates">{scores.data?.buckets[0]?.time}</output>
+      <output aria-label="Token dates">{activity.data && activityBuckets(activity.data)[0]?.time}</output>
+      <output aria-label="Latency dates">{latency.data && latencyBuckets(latency.data)[0]?.time}</output>
+      <output aria-label="Score dates">{scores.data && metricsScores(scores.data).buckets[0]?.time}</output>
     </>
   );
 }
@@ -39,16 +43,16 @@ describe('Metrics localization', () => {
     it('translates the empty chart message', async () => {
       locale.adopt('zh');
       emptyMetrics();
-      renderInMetrics(<TokenUsageCard />);
+      renderInMetrics(<TokenUsage />);
       expect(await screen.findByText('此时间范围内暂无数据')).toBeDefined();
     });
 
     it.each([
-      { card: <TokenUsageCard />, title: 'Token 用量', options: ['Token 用量', '模型成本'] },
-      { card: <LatencyCard />, title: '智能体延迟', options: ['智能体延迟', '工作流延迟', '工具延迟'] },
-      { card: <TraceVolumeCard />, title: '智能体运行', options: ['智能体运行', '工作流运行', '工具调用'] },
+      { card: <TokenUsage />, title: 'Token 用量', options: ['Token 用量', '模型成本'] },
+      { card: <Latency />, title: '智能体延迟', options: ['智能体延迟', '工作流延迟', '工具延迟'] },
+      { card: <TraceVolume />, title: '智能体运行', options: ['智能体运行', '工作流运行', '工具调用'] },
       {
-        card: <UsageCard />,
+        card: <Usage />,
         title: '按智能体统计用量',
         options: ['按智能体统计用量', '按模型统计用量', '按对话统计用量'],
       },
@@ -65,9 +69,9 @@ describe('Metrics localization', () => {
       seedMetrics();
       renderInMetrics(
         <>
-          <TokenUsageCard />
-          <LatencyCard />
-          <UsageCard />
+          <TokenUsage />
+          <Latency />
+          <Usage />
         </>,
       );
       await screen.findByText('1.30K');
@@ -105,13 +109,13 @@ function renderDashboard() {
   onThreadClick.mockReset();
   return renderWithProviders(
     <MetricsProvider preset="24h" filterTokens={[]} onPresetChange={() => {}} onFilterTokensChange={() => {}}>
-      <TokenUsageCard />
-      <AgentRunsCard />
-      <FailureRateCard />
-      <LatencyCard />
-      <TraceVolumeCard onEntityClick={onEntityClick} />
-      <UsageCard onThreadClick={onThreadClick} />
-      <ScoresCard />
+      <TokenUsage />
+      <AgentRuns />
+      <FailureRate />
+      <Latency />
+      <TraceVolume onEntityClick={onEntityClick} />
+      <Usage onThreadClick={onThreadClick} />
+      <Scores />
     </MetricsProvider>,
   );
 }

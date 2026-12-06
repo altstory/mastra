@@ -1,28 +1,36 @@
-import { useScorers } from '@/domains/scores/hooks';
+import type { GetScorersResponse } from '@mastra/client-js';
+import type { ReactNode, RefObject } from 'react';
 import { Combobox } from '@/ds/components/Combobox';
 import { Field, FieldDescription, FieldLabel } from '@/ds/components/Field';
 import { t as studioT, useLocale } from '@/lib/i18n';
 
-export interface ScorerSelectorProps {
-  selectedScorers: string[];
-  setSelectedScorers: (scorers: string[]) => void;
-  disabled?: boolean;
-  container?: React.RefObject<HTMLElement | null>;
-  label?: React.ReactNode;
+export interface ScorerFieldFrameProps {
+  label?: ReactNode;
   helperText?: string;
 }
 
+export interface ScorerSelectorProps extends ScorerFieldFrameProps {
+  /** The scorers the host loaded; only the registered ones are offered. */
+  scorers: GetScorersResponse;
+  selectedScorers: string[];
+  setSelectedScorers: (scorers: string[]) => void;
+  disabled?: boolean;
+  container?: RefObject<HTMLElement | null>;
+}
+
+export const DEFAULT_LABEL = 'Scorers (Optional)';
+
+/** Picks scorers among the ones the host loaded. */
 export function ScorerSelector({
+  scorers,
   selectedScorers,
   setSelectedScorers,
   disabled = false,
   container,
-  label = studioT('Scorers (Optional)'),
+  label = DEFAULT_LABEL,
   helperText,
 }: ScorerSelectorProps) {
-  useLocale();
-  const { data: scorers, isLoading } = useScorers();
-  const options = Object.entries(scorers ?? {})
+  const options = Object.entries(scorers)
     .filter(([, scorer]) => scorer.isRegistered)
     .map(([id, scorer]) => ({
       value: id,
@@ -41,7 +49,7 @@ export function ScorerSelector({
         placeholder={studioT('Select scorers')}
         searchPlaceholder={studioT('Search scorers')}
         emptyText={studioT('No scorers available')}
-        disabled={disabled || isLoading}
+        disabled={disabled}
         container={container}
       />
       {helperText && <FieldDescription>{helperText}</FieldDescription>}
