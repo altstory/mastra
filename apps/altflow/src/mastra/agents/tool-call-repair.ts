@@ -1,0 +1,105 @@
+import { jsonrepair } from 'jsonrepair';
+
+const callTokens = /<\|[^|]*\|>\s*/g;
+const isObject = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function parsesAsObject(text: string) {
+  try {
+    return isObject(JSON.parse(text));
+  } catch {
+    return false;
+  }
+}
+
+function firstObjectEnd(text: string) {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+    } else if (char === '"') inString = true;
+    else if (char === '{') depth++;
+    else if (char === '}' && --depth === 0) return index + 1;
+  }
+  return -1;
+}
+
+/** A model sometimes closes the object early and writes the remaining properties after it: `{...},"title":"x"}`. */
+function mergeStrayClose(text: string) {
+  if (!text.startsWith('{')) return undefined;
+  const end = firstObjectEnd(text);
+  const tail = end > 0 ? text.slice(end).trimStart() : '';
+  if (!tail.startsWith(',')) return undefined;
+  try {
+    const head: unknown = JSON.parse(text.slice(0, end));
+    if (!isObject(head)) return undefined;
+    const rest = `{${tail.slice(1).trimStart()}`;
+    const body: unknown = parsesAsObject(rest) ? JSON.parse(rest) : JSON.parse(jsonrepair(rest));
+    return isObject(body) ? JSON.stringify({ ...(body as object), ...(head as object) }) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const snippetRadius = 100;
+
+/** Keeps only JSON punctuation and whitespace so the log shows where the structure broke without any user text. */
+const structureOnly = (text: string) => text.replace(/[^{}[\]:,"\\\s]/gu, 'x');
+
+/** One diagnostic line for arguments that were cut off or could not be parsed; never throws and never logs user text. */
+function logToolInput(
+  outcome: 'unrepairable' | 'truncated',
+  toolName: string | undefined,
+  input: string,
+  text: string,
+) {
+  try {
+    if (!input.trim()) return;
+    let error = 'parsed but is not a JSON object';
+    try {
+      JSON.parse(text);
+    } catch (cause) {
+      // V8 messages quote the offending token and a slice of the input; mask both.
+      error = (cause instanceof Error ? cause.message : String(cause))
+        .replace(/token '(.+?)'/u, (_, token: string) => `token '${structureOnly(token)}'`)
+        .replace(/, (?:\.\.\.)?".*"(?:\.\.\.)? is not valid JSON$/su, ' is not valid JSON');
+    }
+    const position = /position (\d+)/.exec(error)?.[1];
+    const at = position === undefined ? undefined : Number(position);
+    const around =
+      at !== undefined && at <= text.length
+        ? { position: at, snippet: structureOnly(text.slice(Math.max(0, at - snippetRadius), at + snippetRadius)) }
+        : text.length <= snippetRadius * 2
+          ? { snippet: structureOnly(text) }
+          : { head: structureOnly(text.slice(0, snippetRadius)), tail: structureOnly(text.slice(-snippetRadius)) };
+    console.warn(
+      `[altflow tool-repair] ${JSON.stringify({ outcome, tool: toolName, inputLength: input.length, error, ...around })}`,
+    );
+  } catch {
+    // diagnostics must never affect the tool call
+  }
+}
+
+/** Returns a valid JSON object string for malformed tool-call arguments, or the original input when it cannot be repaired. */
+export function repairToolCallInput(input: string, toolName?: string) {
+  if (parsesAsObject(input) || parsesAsObject(input.replace(callTokens, '').trim())) return input;
+  const cleaned = input.replace(callTokens, '').trim();
+  const cutOff = !cleaned.endsWith('}');
+  const merged = mergeStrayClose(cleaned);
+  if (merged) return merged;
+  try {
+    const repaired = jsonrepair(cleaned);
+    if (parsesAsObject(repaired)) {
+      if (cutOff) logToolInput('truncated', toolName, input, cleaned);
+      return repaired;
+    }
+  } catch {
+    // fall through to the diagnostic below
+  }
+  logToolInput('unrepairable', toolName, input, cleaned);
+  return input;
+}

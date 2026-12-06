@@ -16,7 +16,8 @@ import {
 } from '@mastra/core/tools';
 import type { ToolAction } from '@mastra/core/tools';
 import type { StoryLedgerStore } from '../services/story-ledger';
-import { creatorQuestionTool } from './creator-question';
+import { createCreatorQuestionTool } from './creator-question';
+import { suggestRepliesTool } from './suggest-replies';
 import { creativeBriefTool } from './creative-brief';
 import { creativeWorkTool } from './creative-work';
 import type { ConversationFiles } from '../services/conversation-files';
@@ -48,7 +49,8 @@ export function createCreatorTools(options: {
   const tools = {
     countText: options.countText,
     web_fetch: webFetchTool,
-    ask_user: creatorQuestionTool,
+    ask_user: createCreatorQuestionTool(options.projectFiles),
+    suggest_replies: suggestRepliesTool,
     show_creative_brief: creativeBriefTool,
     show_creative_work: creativeWorkTool,
     submit_plan: submitPlanTool,

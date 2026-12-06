@@ -13,7 +13,8 @@ import { modelCredential } from './environment.mjs';
 // databases the running service reads. The page sources ship with the app, not with the data.
 const appRoot = fileURLToPath(new URL('..', import.meta.url));
 const root = resolve(process.env.ALTFLOW_RUNTIME_ROOT ?? process.env.MASTRA_PREVIEW_ROOT ?? appRoot);
-const sourceDir = resolve(appRoot, 'knowledge/library');
+const contentRoot = resolve(process.env.ALTFLOW_CONTENT_DIR ?? appRoot);
+const sourceDir = resolve(contentRoot, 'knowledge/library');
 const SCOPE = 'library:creator';
 const PAGES = JSON.parse(await readFile(resolve(sourceDir, 'manifest.json'), 'utf8'));
 const DIRECTORIES = JSON.parse(await readFile(resolve(sourceDir, 'directories.json'), 'utf8'));

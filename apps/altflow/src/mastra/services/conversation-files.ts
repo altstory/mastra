@@ -110,7 +110,15 @@ export class ConversationFiles implements WorkspaceFiles {
         file => posix.dirname(file.path) === posix.dirname(path) && projectDocumentTitle(file.name) === title,
       );
       const existing = matches.find(file => file.path === path) ?? (matches.length === 1 ? matches[0] : undefined);
-      if (existing) return this.write(owner, existing.path, data, { expectedMtime: new Date(existing.updatedAt) });
+      if (existing) {
+        // Previous text is advisory (lets tools report what changed); a failed read never blocks the save.
+        const previousText = await this.read(owner, existing.path).then(
+          bytes => bytes.toString('utf8'),
+          () => undefined,
+        );
+        const saved = await this.write(owner, existing.path, data, { expectedMtime: new Date(existing.updatedAt) });
+        return Object.assign(saved, { previousText });
+      }
       if (matches.length > 1) throw new FileStorageError('有多份同名文档，请指定要更新的完整文件名', 409);
       const next = nextProjectDocumentNumber(documents.map(file => file.name));
       const target = projectDocumentPath.parse(posix.join(posix.dirname(path), next + '-' + title));

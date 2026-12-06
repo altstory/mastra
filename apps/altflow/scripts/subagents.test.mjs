@@ -103,7 +103,9 @@ test('dynamic background child completes nine tools with teamwork off and notifi
   assert.ok(
     f.requests
       .filter(childRequest)
-      .every(body => !body.tools.some(tool => ['ask_user', 'submit_plan'].includes(tool.function.name))),
+      .every(
+        body => !body.tools.some(tool => ['ask_user', 'submit_plan', 'suggest_replies'].includes(tool.function.name)),
+      ),
   );
 });
 

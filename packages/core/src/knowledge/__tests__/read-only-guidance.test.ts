@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { MockLanguageModelV2 } from '@internal/ai-sdk-v5/test';
 import { describe, expect, it } from 'vitest';
 import { Agent } from '../../agent';
@@ -12,7 +11,6 @@ import { PIN_EXCERPT_MARKER, PIN_TRUNCATION_MARKER } from '../pinned';
 import { PinnedStateProcessor } from '../pinned-state-processor';
 
 const EDIT_GUIDANCE = /\bedit|write back|knowledge_page|knowledge_note|expectedVersion/i;
-const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
 const scopes = { 'team:$id': {} };
 
@@ -109,8 +107,10 @@ describe('Knowledge guidance for an agent without read tools', () => {
     const { system, registered, named } = await probe('pinned-only', false);
     expect(registered).toEqual(['knowledge_pin']);
     expect(system).toContain(
-      'use and cite the body as it is. An entry whose text ends in the truncation marker is an excerpt: use it as context, but do not treat it as the full page or use it to replace the page body.\n',
+      'An entry whose text ends in the truncation marker is an excerpt: use it as context, but do not treat it as the full page or use it to replace the page body.\n',
     );
+    expect(system).not.toContain('use and cite the body as it is');
+    expect(system).toContain('Access to a source for reasoning does not grant permission to disclose it.');
     expect(system).not.toMatch(EDIT_GUIDANCE);
     expect(named).toEqual(['knowledge_pin']);
   });
@@ -244,29 +244,20 @@ describe('Knowledge guidance for an agent without write tools', () => {
     expect(pinnedGuidance(new PinnedStateProcessor({ ...deps, write: true }))).toContain('To edit it, write');
   });
 
-  it('keeps write-enabled guidance byte-identical, with and without the write flag', () => {
+  it('keeps default and explicit write access consistent without bypassing disclosure rules', () => {
     const knowledge = new Knowledge({ scopes: {}, tools: true, pinnedContext: true });
-    expect(sha(knowledge.getInstructions())).toBe('362be6d8c07098e2d5a0d9be0ddaccd101704b37755fd84268ad51eccd1f7a38');
-    expect(sha(knowledge.getInstructions({ pinnedContext: false }))).toBe(
-      '2acc14ae3e460e441be881b0d17314e15916ec65a97851cc633230abc0bd56b2',
-    );
-    const preamble = '916ebf0f1ebead5a7eda8a76cafae9f44afacf47cad0af8dadf012befb950326';
-    expect(sha(pinnedGuidance(new PinnedStateProcessor(deps)))).toBe(preamble);
-    expect(sha(pinnedGuidance(new PinnedStateProcessor({ ...deps, write: true })))).toBe(preamble);
-    expect(sha(pinnedGuidance(new PinnedStateProcessor({ ...deps, read: true, write: true })))).toBe(preamble);
-    const tools = knowledge.createTools();
-    expect(sha(tools.knowledge_read!.description!)).toBe(
-      '1dfb1ea3d02185e07bbcb9fd9e1f9b3ed6afa0b92f0e83bc50f076434a4551b2',
-    );
-    expect(sha(tools.knowledge_page!.description!)).toBe(
-      '3967b4fb4cce10cccbb67254ab53cdeee32d558095fb359e9265052879c66a9f',
-    );
-    expect(sha(JSON.stringify((tools.knowledge_page as any).inputSchema))).toBe(
-      'c84acb585d2dd6fccc638eb9af4723e166ebae3530a2d6f35b2c8a0d6538dd0f',
-    );
-    expect(sha(tools.knowledge_pin!.description!)).toBe(
-      '42c38c1b671ed6aab2f2f3ba7671235a3c9c64865f7ef7f7fec4591d8c6ba881',
-    );
+    for (const pinnedContext of [true, false]) {
+      const instructions = knowledge.getInstructions({ pinnedContext });
+      expect(instructions).toBe(knowledge.getInstructions({ pinnedContext, read: true, write: true }));
+      expect(instructions).toContain('Only disclose or cite knowledge when permitted by the agent');
+      expect(instructions).toContain('For sources permitted to be disclosed, cite the page or note you used.');
+      expect(instructions).toContain('knowledge_page');
+    }
+    const preamble = pinnedGuidance(new PinnedStateProcessor(deps));
+    expect(pinnedGuidance(new PinnedStateProcessor({ ...deps, write: true }))).toBe(preamble);
+    expect(pinnedGuidance(new PinnedStateProcessor({ ...deps, read: true, write: true }))).toBe(preamble);
+    expect(preamble).toContain('Only disclose or cite knowledge when permitted by the agent');
+    expect(preamble).toContain('pass that ref and version to knowledge_page as page and expectedVersion');
   });
 
   it('leaves the edit hint out of a long page read only when write tools are off', async () => {

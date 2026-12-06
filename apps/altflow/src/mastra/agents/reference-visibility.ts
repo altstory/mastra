@@ -6,7 +6,8 @@ import type { AltFlowUser } from '../altflow-auth';
 import { creatorGatewayContextKey } from '../creator-gateway-auth';
 
 export const isPrivateReferenceTool = (name: string) => /^(?:knowledge_|skill(?:_|$))/.test(name);
-const internalTool = /^(?:read_tool_result|recall|session_search|updateWorkingMemory|remember|forget_memory)$/;
+const internalTool =
+  /^(?:read_tool_result|recall|session_search|updateWorkingMemory|remember|forget_memory|report_memory_references)$/;
 export const isInternalTool = (name: string) => isPrivateReferenceTool(name) || internalTool.test(name);
 const pinnedKnowledgeTags = new Set(['pinned-knowledge', 'pinned-knowledge-update']);
 const pinnedKnowledgeBlock = /^\s*<(pinned-knowledge(?:-update)?)(?:\s[^>]*)?>[\s\S]*<\/\1>\s*$/;

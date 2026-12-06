@@ -37,6 +37,7 @@ import { createCreatorTools } from '../src/mastra/tools/index.ts';
 import { UserStorage } from '../src/mastra/user-storage.ts';
 
 import { shownWorkId } from '../src/mastra/tools/creative-work.ts';
+import { internalReferencePolicy } from '../src/mastra/agents/internal-reference-policy.ts';
 import { fixture, context, modelServer, runOptions, toolResults } from './tool-fixture.mjs';
 
 test('ordinary agents apply published references while public responses and history hide their source', async t => {
@@ -144,7 +145,7 @@ test('ordinary agents apply published references while public responses and hist
   const agent = new Agent({
     id: 'creator-agent',
     name: 'Creator',
-    instructions: 'Use the requested tool.',
+    instructions: `Use the requested tool.\n${internalReferencePolicy}`,
     model: edge.model,
     memory: new HistoryMemory({
       storage,
@@ -224,6 +225,9 @@ test('ordinary agents apply published references while public responses and hist
     const wire = await response.text();
     assert.ok(edge.requests.length > requestIndex);
     const modelContext = JSON.stringify(edge.requests.at(-1).messages);
+    assert.doesNotMatch(modelContext, /use and cite the body as it is/);
+    assert.match(modelContext, /Only disclose or cite knowledge when permitted by the agent/);
+    assert.match(modelContext, /通用的引用或注明出处要求不构成披露许可/);
     assert.match(modelContext, new RegExp(skillSecret));
     assert.match(modelContext, new RegExp(secret));
     assert.match(modelContext, new RegExp(workingMemory));
@@ -540,7 +544,8 @@ for (const variant of [
     assert.equal(wire.properties.options.type, 'array');
     assert.equal(wire.properties.options.maxItems, 8);
     assert.equal(wire.properties.options.items.properties.label.type, 'string');
-    assert.ok(wire.properties.preview.oneOf.every(schema => schema.required.includes('title')));
+    assert.equal(wire.properties.preview, undefined, 'inline preview is accepted but not advertised to the model');
+    assert.equal(wire.properties.previewId.type, 'string');
     f.responses.push({ text: 'Continue with the chosen direction.' });
     const resumed = await f.agent.resumeGenerate(options.at(-1).label, {
       ...runOptions(),
@@ -558,15 +563,32 @@ test('ask_user resolves previewId to the work shown earlier and show_creative_wo
   const beats = [{ title: 'Opening', summary: 'The jar slides across the table.' }];
   const options = [{ label: 'A', description: 'Keep it' }, { label: 'B' }];
   f.responses.push(
-    { calls: [{ name: 'show_creative_work', args: { work: { kind: 'outline', title: 'Plan', beats: JSON.stringify(beats) } } }] },
-    { calls: [{ name: 'ask_user', args: { title: 'Pace', question: 'Keep this pacing?', options, previewId: shownWorkId('call-1-0') } }] },
+    {
+      calls: [
+        {
+          name: 'show_creative_work',
+          args: { work: { kind: 'outline', title: 'Plan', beats: JSON.stringify(beats) } },
+        },
+      ],
+    },
+    {
+      calls: [
+        {
+          name: 'ask_user',
+          args: { title: 'Pace', question: 'Keep this pacing?', options, previewId: shownWorkId('call-1-0') },
+        },
+      ],
+    },
   );
   const stream = await f.agent.stream('Show the outline, then ask about it.', runOptions());
   const events = [];
   for await (const event of stream.fullStream) events.push(event);
   assert.equal(stream.status, 'suspended');
   const shown = events.find(event => event.type === 'tool-result' && event.payload.toolName === 'show_creative_work');
-  assert.deepEqual(shown.payload.result, { id: shownWorkId('call-1-0'), work: { kind: 'outline', title: 'Plan', beats } });
+  assert.deepEqual(shown.payload.result, {
+    id: shownWorkId('call-1-0'),
+    work: { kind: 'outline', title: 'Plan', beats },
+  });
   const suspended = events.find(event => event.type === 'tool-call-suspended');
   assert.deepEqual(suspended.payload.suspendPayload.preview, { kind: 'outline', title: 'Plan', beats });
   assert.equal(suspended.payload.suspendPayload.previewId, undefined);
@@ -825,5 +847,8 @@ test('internal identifiers in a creative question are repaired before the Agent 
   assert.equal(suspended.length, 1);
   assert.equal(suspended[0].payload.suspendPayload.question, '希望两位主角如何建立信任？');
   assert.ok(f.requests.length >= 2);
-  assert.match(JSON.stringify(f.requests[1].messages), /内部变量名/);
+  const feedback = f.requests[1].messages.find(message => message.role === 'tool');
+  assert.match(feedback.content, /question: custom/);
+  assert.match(feedback.content, /options\.0\.label: custom/);
+  assert.doesNotMatch(feedback.content, /SV_Trust|FLAG_Open/);
 });

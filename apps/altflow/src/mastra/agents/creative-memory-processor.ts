@@ -15,6 +15,7 @@ import type { CreatorGatewayClaims } from '../creator-gateway-auth';
 import { CREATIVE_MEMORY_POLICY } from './creative-memory-policy';
 
 const tag = 'altflow-creative-memory';
+const referenceEvent = 'data-creator-memory-references';
 const toolNames = new Set(['remember', 'forget_memory']);
 
 export function creativeMemoryProcessor(options: {
@@ -47,6 +48,7 @@ export function creativeMemoryProcessor(options: {
   return {
     id: tag,
     async processInputStep(args) {
+      args.state.stepMemoryReferences = [];
       args.messageList.clearSystemMessages(tag);
       const tools = Object.fromEntries(Object.entries(args.tools ?? {}).filter(([name]) => !toolNames.has(name)));
       const activeTools = args.activeTools?.filter(name => !toolNames.has(name));
@@ -103,6 +105,9 @@ export function creativeMemoryProcessor(options: {
           }
           return invalid ? { kind: entry.kind, key: entry.key, revision: entry.revision, status: invalid } : entry;
         }),
+      );
+      args.state.stepMemoryReferences = entries.flatMap(entry =>
+        entry.status === 'confirmed' && 'content' in entry && entry.content ? [entry.content] : [],
       );
       args.messageList.addSystem(
         `${CREATIVE_MEMORY_POLICY}
@@ -166,7 +171,19 @@ ${JSON.stringify({ project: project ? { id: project.id, name: project.name } : n
             source: await source(input.evidence, context),
           }),
       });
-      return { tools, ...(activeTools ? { activeTools: [...activeTools, ...toolNames] } : {}) };
+      const memoryTools = [...toolNames].filter(name => name in tools);
+      return { tools, ...(activeTools ? { activeTools: [...activeTools, ...memoryTools] } : {}) };
+    },
+    async processOutputStep(args) {
+      const current = args.state.stepMemoryReferences as string[] | undefined;
+      if (!current || (!args.text?.trim() && !args.toolCalls?.length)) return args.messageList;
+      const previous = args.state.emittedMemoryReferences as string[] | undefined;
+      const references = [...new Set([...(previous ?? []), ...current])];
+      if (!previous || references.length !== previous.length) {
+        await args.writer?.custom({ type: referenceEvent, data: references });
+        args.state.emittedMemoryReferences = references;
+      }
+      return args.messageList;
     },
   } satisfies Processor;
 }

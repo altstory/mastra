@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { ProcessInputStepArgs, ProcessLLMRequestArgs } from '@mastra/core/processors';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
+import { suggestedRepliesSchema } from './suggest-replies';
 
 const tag = 'altflow-conversation-tools';
 const spillName = 'read_tool_result';
@@ -87,7 +88,18 @@ export function conversationToolPolicy() {
           );
         }),
       );
+      const suggested = args.messages.some(message =>
+        message.content.parts.some(
+          part =>
+            part.type === 'tool-invocation' &&
+            part.toolInvocation.state === 'result' &&
+            part.toolInvocation.toolName === 'suggest_replies' &&
+            calls.some(call => call.toolCallId === part.toolInvocation.toolCallId) &&
+            suggestedRepliesSchema.safeParse(part.toolInvocation.result).success,
+        ),
+      );
       const allowed = (name: string) => {
+        if (name === 'suggest_replies') return !suggested;
         if (name === 'countText' || name === 'count-text') return counted.test(request) && !noCount.test(request);
         if (officeTools.includes(name))
           return officeSkillRead || (officeRequested.test(request) && officeTarget.test(request));

@@ -2,7 +2,7 @@ import { createClient } from '@libsql/client';
 import type { Client } from '@libsql/client';
 import type { MemoryStorage } from '@mastra/core/storage';
 import { z } from 'zod';
-import { conversationModels } from '../model-policy';
+import { productModelId } from '../model-policy';
 
 const identifier = z.string().min(1).max(500);
 export const preferenceAddress = z
@@ -37,8 +37,7 @@ const modelSettings = z
 function currentThreadOptions(value: unknown) {
   const options = schemas.thread.parse(value);
   const selected = options.selection;
-  if (!selected || (selected.provider === 'altflow' && conversationModels.some(model => model === selected.model)))
-    return options;
+  if (!selected || (selected.provider === 'altflow' && productModelId.test(selected.model))) return options;
   const { selection: _selection, ...rest } = options;
   if (rest.modelSettings) {
     const { providerOptions: _providerOptions, ...settings } = rest.modelSettings;

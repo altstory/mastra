@@ -270,6 +270,36 @@
     "description": "收到了互相矛盾的意见、剧本返工多，或改了对白却没修好故事时，区分症状、原因和验收标准。"
   },
   {
+    "file": "screenwriting-scene-delivery",
+    "path": "craft/screenwriting/scene-delivery",
+    "name": "把观众等的戏演出来：反应外化、钩子兑现与低成本短剧写法",
+    "description": "每集开写前对齐观众期待，把惊吓、惊喜等内心写成动作和台词，让上一集的钩子在下一集兑现，并区分线性短剧与互动剧的写法"
+  },
+  {
+    "file": "screenwriting-conflict-scene-mechanics",
+    "path": "craft/screenwriting/conflict-scene-mechanics",
+    "name": "冲突戏的四步咬合：诉求、阻拦、破局与停点",
+    "description": "场次站桩干聊、阻拦只有一句不行、转折靠巧合，或两难选择一边明显更好时，把冲突落成可演的行动和筹码变化"
+  },
+  {
+    "file": "screenwriting-episode-open-close",
+    "path": "craft/screenwriting/episode-open-close",
+    "name": "集首、集尾与跨集交接：先兑现再留钩",
+    "description": "开场背前情、上一集钩子没人接、集尾不兑现看点、揭秘当成反转，或跨集道具与知情范围对不上时使用"
+  },
+  {
+    "file": "screenwriting-low-budget-staging",
+    "path": "craft/screenwriting/low-budget-staging",
+    "name": "低成本视听替代与声音叙事",
+    "description": "用户要低成本短剧、大场面拍不起或难生成、需要用声音与留白增加张力、时长超标要压缩时使用"
+  },
+  {
+    "file": "screenwriting-performance-design",
+    "path": "craft/screenwriting/performance-design",
+    "name": "表演设计：给演员可演的目标、行为与节拍",
+    "description": "剧本满是情绪词、一场戏只有一个调子、人物手上没有活、潜台词写成解释或谜语，或群戏反应同步时，把情绪写成目标、行为、距离与可见节拍"
+  },
+  {
     "file": "research-audience-needs",
     "path": "research/audience-needs",
     "name": "受众研究：从男频女频标签到观看需求",

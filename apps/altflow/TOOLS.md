@@ -62,9 +62,9 @@ show_creative_brief 展示 confirmed、assumptions、undecided 三类创作要�
 
 ## 创作过程中的成果与反馈
 
-show_creative_work 接收 `{ work }` 并返回 `{ id, work }`；directions 等数组字段被编码成 JSON 字符串时会先解码。ask_user 可用 `previewId` 引用这个 id（与内嵌 `preview` 二选一），服务端从当前对话中还原为完整预览，按 work.kind 展示 directions（2–4 个方案）、characters（1–6 个人物）、outline（1–12 个情节节点）、excerpt（最多 8000 字符的试写）或 document（1–8 个分节摘要，每节最多 3000 字符）。它只展示，不保存文件、不表示用户确认。
+show_creative_work 接收 `{ work }` 并返回 `{ id, work }`；directions 等数组字段被编码成 JSON 字符串时会先解码。ask_user 用 `previewId` 引用这个 id（总是先展示再提问，模型看到的 schema 不含内嵌 `preview`），服务端从当前对话中还原为完整预览，按 work.kind 展示 directions（2–4 个方案）、characters（1–6 个人物）、outline（1–12 个情节节点）、excerpt（最多 8000 字符的试写）或 document（1–8 个分节摘要，每节最多 3000 字符）。它只展示，不保存文件、不表示用户确认。
 
-ask_user 的可选 preview 接收同一结构，在问题上方展示所评阅成果；暂停载荷和成功回答都保留 preview、背景和全部原始选项，刷新后仍可回看当时版本。需要反馈时直接使用 ask_user.preview，不先重复调用展示工具。普通初始问题不必带预览。继续复用原生 suspend/resume，不新增审批机制。
+暂停载荷中的 preview 由服务端按 previewId 填入，在问题上方展示所评阅成果；暂停载荷和成功回答都保留 preview、背景和全部原始选项，刷新后仍可回看当时版本。为兼容已挂起或旧历史中回放的参数，执行仍接受内嵌 `preview`，但不再向模型声明。普通初始问题不必带预览。继续复用原生 suspend/resume，不新增审批机制。
 
 Agent 在新提案、关键取舍和大篇幅扩写前邀请反馈；没有待决定事项时展示后继续，用户明确授权全程自主完成时减少打断。每份新创作文档及重要修订都展示实际内容，相关成果可合并但不能遗漏。流程不固定，不能只问开头、随后连续生成多个文档而不展示实际内容。
 

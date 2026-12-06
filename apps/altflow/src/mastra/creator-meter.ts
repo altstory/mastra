@@ -2,15 +2,17 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Client } from '@libsql/client';
-import { conversationModels } from './model-policy';
+import { productModelId } from './model-policy';
 import { fetchWithProgressTimeout, type ModelProgressTimeouts } from './model-progress-timeout';
 
-export const creatorProductModels: ReadonlySet<string> = new Set(conversationModels);
 type Usage = { inputTokens: number; outputTokens: number; cacheReadTokens: number };
 
 export interface CreatorMeter {
   db: Client;
   operationId: string;
+  userId: string;
+  projectId: string;
+  conversationId: string;
   tokenBudget: number;
   background?: Set<Promise<unknown>>;
   onRootWake?: (runId: string) => Promise<void>;
@@ -95,7 +97,7 @@ async function renewCreatorAllowance(ceiling: number, signal?: AbortSignal) {
 export async function claimCreatorCall(modelId: string, summary: boolean, ceiling: number) {
   const context = creatorMeterContext.getStore();
   if (!context) return undefined;
-  if (!creatorProductModels.has(modelId)) throw new Error('Creator model is outside billing policy');
+  if (!productModelId.test(modelId)) throw new Error('Creator model is outside billing policy');
   const { db, operationId, tokenBudget } = context;
   await db.execute({
     sql: 'INSERT OR IGNORE INTO creator_gateway_allowances (operation_id,allowed) VALUES (?,?)',
@@ -145,26 +147,38 @@ export async function claimCreatorCall(modelId: string, summary: boolean, ceilin
   };
 }
 
-export async function creatorUsage(db: Client, operationId: string) {
+// A steered upstream stream is kept for at most 120 s, so a call still open after this is abandoned.
+const creatorCallSettleMs = 150_000;
+
+export async function creatorUsage(db: Client, operationId: string, now = Date.now()) {
   const { rows } = await db.execute({
     sql: 'SELECT id,model_id,purpose,started_ms,ended_ms,usage FROM creator_gateway_calls WHERE operation_id=? ORDER BY started_ms,id',
     args: [operationId],
   });
-  if (rows.some(row => !row.ended_ms || !row.usage)) return null;
-  return rows.map(row => {
-    const usage = JSON.parse(String(row.usage)) as Usage;
-    return {
-      logicalCallId: row.id,
-      attemptId: row.id,
-      modelName: row.model_id,
-      modelId: 'altflow/' + row.model_id,
-      agentName: row.purpose === 'compaction' ? 'creator-compaction' : 'creator-agent',
-      promptTokens: usage.inputTokens,
-      completionTokens: usage.outputTokens,
-      cacheReadTokens: usage.cacheReadTokens,
-      latencyMs: Number(row.ended_ms) - Number(row.started_ms),
-    };
-  });
+  // Calls that ended without usage (aborted, failed) or were cut off by a restart cannot be billed; leave them out.
+  if (rows.some(row => !row.ended_ms && Number(row.started_ms) > now - creatorCallSettleMs)) return null;
+  return rows
+    .filter(row => row.ended_ms && row.usage)
+    .map(row => {
+      const usage = JSON.parse(String(row.usage)) as Usage;
+      return {
+        logicalCallId: row.id,
+        attemptId: row.id,
+        modelName: row.model_id,
+        modelId: 'altflow/' + row.model_id,
+        agentName: row.purpose === 'compaction' ? 'creator-compaction' : 'creator-agent',
+        promptTokens: usage.inputTokens,
+        completionTokens: usage.outputTokens,
+        cacheReadTokens: usage.cacheReadTokens,
+        latencyMs: Number(row.ended_ms) - Number(row.started_ms),
+      };
+    });
+}
+
+// 被用户中断的调用拿不到上游用量，按文本长度估算：中日韩文字约 0.7 token/字，其余约 4 字符 1 token。
+export function estimateCreatorTokens(text: string) {
+  const wide = text.match(/[⺀-鿿가-힯豈-﫿＀-￯]/g)?.length ?? 0;
+  return Math.ceil(wide * 0.7 + (text.length - wide) / 4);
 }
 
 const settlingSteers = new WeakMap<NonNullable<ReturnType<typeof creatorMeterContext.getStore>>, Set<Promise<void>>>();
@@ -224,9 +238,21 @@ export async function fetchMeteredCreatorModel(
   };
   if (signal?.aborted) abort();
   else signal?.addEventListener('abort', abort, { once: true });
+  const inputEstimate = typeof init.body === 'string' ? estimateCreatorTokens(init.body) : 0;
+  let outputEstimate = 0;
   const meteredCall = {
     async finish(usage: Usage | null) {
       try {
+        // 中断的调用上游已经处理了输入并产出了部分内容，按估算计费；输入按缓存价计，取下限。
+        // 上游自身报错或超时不估算，那类调用不计费。
+        if (!usage && signal?.aborted) {
+          const inputTokens = Math.min(inputEstimate, ceiling);
+          usage = {
+            inputTokens,
+            outputTokens: Math.min(outputEstimate, ceiling - inputTokens),
+            cacheReadTokens: inputTokens,
+          };
+        }
         await call.finish(usage);
       } finally {
         signal?.removeEventListener('abort', abort);
@@ -237,8 +263,20 @@ export async function fetchMeteredCreatorModel(
     },
   };
   try {
-    const response = await fetchWithProgressTimeout(url, { ...init, signal: upstream.signal }, progressTimeouts, fetchImpl);
-    return await meterCreatorResponse(response, meteredCall, () => steered);
+    const response = await fetchWithProgressTimeout(
+      url,
+      { ...init, signal: upstream.signal },
+      progressTimeouts,
+      fetchImpl,
+    );
+    return await meterCreatorResponse(
+      response,
+      meteredCall,
+      () => steered,
+      text => {
+        outputEstimate += estimateCreatorTokens(text);
+      },
+    );
   } catch (error) {
     await meteredCall.finish(null);
     throw error;
@@ -249,6 +287,7 @@ export async function meterCreatorResponse(
   response: Response,
   call: NonNullable<Awaited<ReturnType<typeof claimCreatorCall>>>,
   keepReading = () => false,
+  onOutput?: (text: string) => void,
 ) {
   function decodeUsage(value: unknown): Usage | null {
     if (!value || typeof value !== 'object' || !('usage' in value) || !value.usage || typeof value.usage !== 'object')
@@ -301,7 +340,15 @@ export async function meterCreatorResponse(
       buffer = buffer.slice(end + 1);
       if (line.startsWith('data:') && !line.endsWith('[DONE]')) {
         try {
-          usage = decodeUsage(JSON.parse(line.slice(5))) ?? usage;
+          const event: unknown = JSON.parse(line.slice(5));
+          usage = decodeUsage(event) ?? usage;
+          if (onOutput) {
+            const delta = (event as { choices?: { delta?: Record<string, unknown> }[] }).choices?.[0]?.delta;
+            for (const key of ['content', 'reasoning_content'] as const) {
+              const text = delta?.[key];
+              if (typeof text === 'string' && text) onOutput(text);
+            }
+          }
         } catch {}
       }
     }

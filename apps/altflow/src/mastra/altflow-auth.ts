@@ -11,7 +11,7 @@ import {
   creatorResourceId,
   isCreatorGatewayBearer,
 } from './creator-gateway-auth';
-import { conversationModelRoutes } from './model-policy';
+import { productModelRoute } from './model-policy';
 
 const userSchema = z.object({
   id: z.string().min(1),
@@ -96,7 +96,7 @@ const conversationMemory = z
   })
   .strict();
 const reasoningOptions = z.strictObject({ altflow: z.strictObject({ reasoningLevel: z.string().min(1).max(64) }) });
-const conversationModel = z.enum(conversationModelRoutes);
+const conversationModel = z.string().regex(productModelRoute);
 const conversationStreamOptions = z
   .object({
     memory: conversationMemory.optional(),

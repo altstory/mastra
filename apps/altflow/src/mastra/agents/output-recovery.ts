@@ -33,10 +33,35 @@ export function continueOutputRecovery(context: IterationCompleteContext) {
   }
 }
 
+type LowerReasoning = (modelId: string, level: string | undefined, notches: number) => Promise<string | undefined>;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 export class OutputRecovery implements Processor {
   readonly id = tag;
+  #lowerReasoning?: LowerReasoning;
 
-  processInputStep(args: ProcessInputStepArgs) {
+  /** `lowerReasoning` lets repair attempts think less, since a truncated step often spent its whole output budget on hidden reasoning. */
+  constructor(options: { lowerReasoning?: LowerReasoning } = {}) {
+    this.#lowerReasoning = options.lowerReasoning;
+  }
+
+  async #lowered(args: ProcessInputStepArgs, attempt: number) {
+    try {
+      const model = args.model;
+      const modelId = typeof model === 'object' && model !== null && 'modelId' in model ? String(model.modelId) : undefined;
+      const altflow = isRecord(args.providerOptions?.altflow) ? args.providerOptions.altflow : {};
+      const current = typeof altflow.reasoningLevel === 'string' ? altflow.reasoningLevel : undefined;
+      const level = modelId ? await this.#lowerReasoning?.(modelId, current, attempt) : undefined;
+      if (!level) return undefined;
+      return { providerOptions: { ...args.providerOptions, altflow: { ...altflow, reasoningLevel: level } } };
+    } catch {
+      return undefined; // keep the same level rather than failing the repair
+    }
+  }
+
+  async processInputStep(args: ProcessInputStepArgs) {
     args.state.runId = args.runId;
     args.state.abortSignal = args.abortSignal;
     args.messageList.clearSystemMessages(tag);
@@ -60,6 +85,7 @@ If a document was too long: write a small section to a draft file under drafts/ 
 If a presentation or question was too long, make a concise preview or reference the saved file. If only reply text was truncated, finish it briefly from where it stopped.`,
       tag,
     );
+    return this.#lowerReasoning ? this.#lowered(args, recovery.attempt) : undefined;
   }
 
   async processOutputStep(args: ProcessOutputStepArgs) {

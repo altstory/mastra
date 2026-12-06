@@ -17,7 +17,7 @@ import type { MastraCompositeStore } from '@mastra/core/storage';
 import { TokenCounter } from '@mastra/memory/processors';
 import { z } from 'zod';
 import { CHECKPOINT_PREAMBLE, COMPACTION_INSTRUCTION } from './compaction-prompt.ts';
-import { contextPolicy } from './context-policy.ts';
+import { CONTEXT_POLICY, contextPolicy } from './context-policy.ts';
 import type { ModelHubGateway } from './modelhub-gateway.ts';
 
 type ProviderPrompt = Parameters<
@@ -254,7 +254,11 @@ export class ContextCompaction implements Processor {
     return {
       modelSettings: {
         ...args.modelSettings,
-        maxOutputTokens: Math.min(args.modelSettings?.maxOutputTokens ?? 8192, 8192),
+        // Same cap the budget reserves in contextPolicy(); the gateway still lowers it to the model's declared limit.
+        maxOutputTokens: Math.min(
+          args.modelSettings?.maxOutputTokens ?? CONTEXT_POLICY.maxOutputTokens,
+          CONTEXT_POLICY.maxOutputTokens,
+        ),
       },
     };
   }

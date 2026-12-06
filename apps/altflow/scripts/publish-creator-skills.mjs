@@ -9,14 +9,15 @@ import './environment.mjs';
 
 const appRoot = fileURLToPath(new URL('..', import.meta.url));
 const runtimeRoot = resolve(process.env.ALTFLOW_RUNTIME_ROOT ?? process.env.MASTRA_PREVIEW_ROOT ?? appRoot);
-const source = new SharedSkillSource(resolve(appRoot, 'skills'));
+const skillsDir = resolve(process.env.ALTFLOW_CONTENT_DIR ?? appRoot, 'skills');
+const source = new SharedSkillSource(skillsDir);
 const storage = new LibSQLStore({
   id: 'publish-creator-skills',
   url: `file:${resolve(runtimeRoot, 'src/mastra/public/preview.db')}`,
 });
 await storage.init();
 const [skills, blobs] = await Promise.all([storage.getStore('skills'), storage.getStore('blobs')]);
-for (const entry of await readdir(resolve(appRoot, 'skills'), { withFileTypes: true })) {
+for (const entry of await readdir(skillsDir, { withFileTypes: true })) {
   if (!entry.isDirectory() || !(await source.exists(`${entry.name}/SKILL.md`))) continue;
   const id = entry.name;
   const existing = await skills.getById(id);

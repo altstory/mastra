@@ -24,7 +24,9 @@ export interface ToolIdentity {
 export const ALTFLOW_ACCOUNT_RESOURCE_KEY = 'mastra__altflowAccountResourceId';
 
 /** Identity comes exclusively from server-authenticated execution context. */
-export function toolIdentity(context: ToolExecutionContext | undefined): ToolIdentity {
+export function toolIdentity<TSuspend, TResume>(
+  context: ToolExecutionContext<TSuspend, TResume> | undefined,
+): ToolIdentity {
   const resourceId =
     context?.requestContext?.getRaw(ALTFLOW_ACCOUNT_RESOURCE_KEY) ??
     context?.requestContext?.get(MASTRA_RESOURCE_ID_KEY);

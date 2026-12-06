@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { createClient } from '@libsql/client';
 import { Agent } from '@mastra/core/agent';
 import { MASTRA_RESOURCE_ID_KEY } from '@mastra/core/request-context';
-import { creatorQuestionTool } from '../src/mastra/tools/creator-question.ts';
+import { createCreatorQuestionTool } from '../src/mastra/tools/creator-question.ts';
 import { Mastra } from '@mastra/core/mastra';
 import { Hono } from 'hono';
 import { MastraServer } from '@mastra/hono';
@@ -24,6 +24,7 @@ import {
   creatorUsage,
   creatorAllowance,
   grantCreatorAllowance,
+  estimateCreatorTokens,
   fetchMeteredCreatorModel,
 } from '../src/mastra/creator-meter.ts';
 import { creatorGatewayRoutes } from '../src/mastra/routes/creator-gateway.ts';
@@ -72,7 +73,13 @@ test('signed creator admission, native thread delivery and billed model usage sh
     sort_order: 3,
     default_thinking_level: 'low',
     thinking_options: [
-      { level: 'low', target: 'internal-flash-route', supports_thinking_level: true, supports_thinking_budget: false },
+      {
+        level: 'low',
+        target: 'internal-flash-route',
+        supports_thinking_level: true,
+        supports_thinking_budget: false,
+        billing_tier: 'FAST',
+      },
     ],
   });
   hub.state.info.data.push({ model_name: 'internal-flash-route', model_info: { max_input_tokens: 983616 } });
@@ -87,6 +94,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
         target: 'internal-deepseek-route',
         supports_thinking_level: false,
         supports_thinking_budget: false,
+        billing_tier: 'FAST',
       },
     ],
   });
@@ -117,7 +125,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
     memory,
     tools: {
       ...tree.tools,
-      ask_user: creatorQuestionTool,
+      ask_user: createCreatorQuestionTool(files),
       deliver_interactive_script: createDeliverInteractiveScriptTool(files),
       save_project_document: createSaveProjectDocumentTool(files),
     },
@@ -209,7 +217,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
   assert.equal(defaultModelId, 'altflow/deepseek-v4.1-flash');
   assert.deepEqual(
     models.map(model => model.id),
-    ['altflow/qwen3.8-max', 'altflow/qwen3.8-flash', 'altflow/deepseek-v4.1-flash'],
+    ['altflow/deepseek-v4-pro', 'altflow/qwen3.8-max', 'altflow/qwen3.8-flash', 'altflow/deepseek-v4.1-flash'],
   );
   await assertStatus(await request('/creator-gateway/thread', { method: 'POST' }), 200);
   await assertStatus(await request('/creator-gateway/thread', { method: 'POST', conversation: other }), 200);
@@ -382,8 +390,16 @@ test('signed creator admission, native thread delivery and billed model usage sh
   );
   assert.equal(tool.suspendPayload.question, 'Secret choice for A');
   await until(
-    async () => (await (await request('/creator-gateway/operation', { operation: pause })).json()).state === 'suspended',
+    async () =>
+      (await (await request('/creator-gateway/operation', { operation: pause })).json()).state === 'suspended',
   );
+  const steerAtQuestion = await request('/creator-gateway/send', {
+    method: 'POST',
+    operation: pause,
+    body: { ...body, expectedRunId: runId, steerId: randomUUID(), message: { contents: 'Skip the question' } },
+  });
+  await assertStatus(steerAtQuestion, 409);
+  assert.deepEqual(await steerAtQuestion.json(), { error: 'Creator run awaiting user' });
   const renewal = { allowed: 2097152 };
   await assertStatus(
     await request('/creator-gateway/allowance', { method: 'POST', body: renewal, operation: pause, signed: false }),
@@ -557,6 +573,157 @@ test('signed creator admission, native thread delivery and billed model usage sh
   assert.ok(
     attachedParts.some(part => part.type === 'image_url' && part.image_url.url === 'data:image/png;base64,' + png),
   );
+
+  // ask_user answers may carry uploaded files; every case here shares the idle thread above.
+  store.quota = 64 * 1024 * 1024;
+  const upload2 = async (name, bytes) => {
+    const response = await request('/creator-gateway/file?id=' + randomUUID() + '&name=' + name, {
+      method: 'POST',
+      body: bytes,
+    });
+    await assertStatus(response, 200);
+    return (await response.json()).id;
+  };
+  const askQuestion = async (label, selectionMode) => {
+    const toolCallId = 'ask-' + randomUUID();
+    hub.state.nextToolCall = request_ => {
+      const last = request_.messages.at(-1);
+      return last?.role === 'user' && typeof last.content === 'string' && last.content.includes(label)
+        ? {
+            id: toolCallId,
+            name: 'ask_user',
+            args: {
+              question: 'Question ' + label,
+              options: [{ label: 'First' }, { label: 'Second' }],
+              ...(selectionMode && { selectionMode }),
+            },
+          }
+        : undefined;
+    };
+    const operation = randomUUID();
+    const started = await request('/creator-gateway/send', {
+      method: 'POST',
+      operation,
+      body: { ...body, message: { contents: label } },
+    });
+    await assertStatus(started, 200);
+    const { runId } = await started.json();
+    const pending = await until(
+      async () =>
+        (await agent.listSuspendedRuns({ threadId, resourceId })).runs.find(run => run.runId === runId)?.toolCalls[0],
+    );
+    await until(
+      async () => (await (await request('/creator-gateway/operation', { operation })).json()).state === 'suspended',
+    );
+    return {
+      operation,
+      toolCallId,
+      answer: resumeData =>
+        request('/creator-gateway/approval', {
+          method: 'POST',
+          operation,
+          body: { threadId, resourceId, approved: true, toolCallId: pending.toolCallId, resumeData, locale: 'zh' },
+        }),
+      completed: () =>
+        until(async () => {
+          const data = await (await request('/creator-gateway/operation', { operation })).json();
+          return data.state === 'completed' ? data : undefined;
+        }),
+    };
+  };
+  const answerDoc = await upload2('only-in-answer.txt', 'Answer-only notes');
+  const answerImage = await upload2('answer.png', Buffer.from(png, 'base64'));
+  const bigImages = [
+    await upload2('big-one.png', Buffer.alloc(6 * 1024 * 1024, 1)),
+    await upload2('big-two.png', Buffer.alloc(6 * 1024 * 1024, 2)),
+  ];
+
+  const plain = await askQuestion('Plain string answer');
+  await assertStatus(await plain.answer('   '), 422);
+  await assertStatus(await plain.answer(['First']), 422);
+  await assertStatus(await plain.answer('Plain choice'), 200);
+  await plain.completed();
+  assert.match(JSON.stringify(hub.state.requests.at(-1).body.messages), /User answered: Plain choice/);
+
+  const multi = await askQuestion('Multi select answer', 'multi_select');
+  await assertStatus(await multi.answer(['First', 'Second']), 200);
+  await multi.completed();
+  assert.match(JSON.stringify(hub.state.requests.at(-1).body.messages), /User answered: First, Second/);
+
+  const withFiles = await askQuestion('Answer with files');
+  for (const bad of [
+    { answer: 'x', attachments: [answerDoc], extra: true },
+    { answer: 'x', attachments: [] },
+    { answer: 'x', attachments: [answerDoc, answerDoc] },
+    { answer: 'x', attachments: ['not-a-hash'] },
+    { answer: 'x', attachments: Array.from({ length: 9 }, (_, index) => String(index).repeat(64)) },
+    { attachments: [answerDoc] },
+    { answer: 'x'.repeat(4001), attachments: [answerDoc] },
+    { answer: 7, attachments: [answerDoc] },
+  ])
+    await assertStatus(await withFiles.answer(bad), 422);
+  await assertStatus(await withFiles.answer({ answer: 'x', attachments: ['f'.repeat(64)] }), 404);
+  await assertStatus(await withFiles.answer({ answer: 'x', attachments: [answerDoc, 'f'.repeat(64)] }), 404);
+  await assertStatus(await withFiles.answer({ answer: '', attachments: bigImages }), 400);
+  // Rejected answers must leave the question open.
+  assert.equal(
+    (await (await request('/creator-gateway/operation', { operation: withFiles.operation })).json()).state,
+    'suspended',
+  );
+  await assertStatus(await withFiles.answer({ answer: '  请参考附件  ', attachments: [answerDoc, answerImage] }), 200);
+  await withFiles.completed();
+  const answered = hub.state.requests.at(-1).body.messages;
+  const toolMessage = answered.find(
+    message => message.role === 'tool' && message.tool_call_id === withFiles.toolCallId,
+  );
+  assert.match(String(toolMessage.content), /请参考附件/);
+  assert.match(String(toolMessage.content), /<attachment>\\n\/uploads\/[^/]+\/only-in-answer\.txt\\n<\/attachment>/);
+  assert.match(String(toolMessage.content), /answer\.png/);
+  assert.doesNotMatch(String(toolMessage.content), new RegExp(png.slice(0, 40)));
+  // Images arrive as native image content, not as base64 text.
+  assert.ok(
+    answered.some(
+      message =>
+        message.role === 'user' &&
+        Array.isArray(message.content) &&
+        message.content.some(
+          part => part.type === 'image_url' && part.image_url.url === 'data:image/png;base64,' + png,
+        ),
+    ),
+  );
+  const answerHistory = (
+    await (await request('/memory/threads/' + threadId + '/messages?agentId=creator-agent')).json()
+  ).messages;
+  const answerMessage = answerHistory.find(message =>
+    message.content.parts?.some(
+      part =>
+        part.type === 'tool-invocation' &&
+        part.toolInvocation.state === 'result' &&
+        part.toolInvocation.result?.attachments,
+    ),
+  );
+  const storedResult = answerMessage.content.parts.find(part => part.type === 'tool-invocation').toolInvocation.result;
+  assert.equal(storedResult.answer, '请参考附件');
+  assert.deepEqual(
+    storedResult.attachments.map(file => [file.id, file.name]),
+    [
+      [answerDoc, 'only-in-answer.txt'],
+      [answerImage, 'answer.png'],
+    ],
+  );
+  assert.doesNotMatch(JSON.stringify(storedResult), new RegExp(png.slice(0, 40)));
+  // Forking the conversation copies uploads that only the ask_user answer references.
+  const answerBranch = 'fc_' + randomUUID();
+  await assertStatus(
+    await request('/creator-gateway/branch', {
+      method: 'POST',
+      body: { destination: answerBranch, throughMessageId: answerMessage.id },
+    }),
+    200,
+  );
+  const branchFiles = await (await request('/creator-gateway/files', { conversation: answerBranch })).json();
+  assert.ok(branchFiles.some(file => file.name === 'only-in-answer.txt'));
+  assert.ok(branchFiles.some(file => file.name === 'answer.png'));
 
   hub.state.nextToolCall = undefined;
   const steeringOperation = randomUUID();
@@ -940,8 +1107,54 @@ test('creator budget reuses verified surplus and reserves the full amount for in
     const second = await claimCreatorCall('qwen3.8-max', true, 150000);
     await second.finish(null);
     await assert.rejects(claimCreatorCall('qwen3.8-max', false, 110000), /requires an additional reservation/);
-    assert.equal(await creatorUsage(db, 'turn'), null);
+    // The failed second call is left out of the bill; only the verified first call is reported.
+    assert.deepEqual(
+      (await creatorUsage(db, 'turn')).map(usage => usage.promptTokens),
+      [9000],
+    );
   });
+});
+
+test('a stopped run settles with the usage it already incurred', async t => {
+  const db = createClient({ url: ':memory:' });
+  t.after(() => db.close());
+  await db.batch([
+    'CREATE TABLE creator_gateway_receipts (id TEXT PRIMARY KEY, state TEXT NOT NULL)',
+    "INSERT INTO creator_gateway_receipts VALUES ('stopped','accepted'),('failed','accepted')",
+  ]);
+  await createCreatorMeter(db);
+  const usage = { inputTokens: 100, outputTokens: 20, cacheReadTokens: 0 };
+  await creatorMeterContext.run({ db, operationId: 'stopped', tokenBudget: 262144 }, async () => {
+    await (await claimCreatorCall('qwen3.8-max', false, 8000)).finish(usage);
+    await (await claimCreatorCall('qwen3.8-max', false, 8000)).finish(null);
+  });
+  const settled = await creatorUsage(db, 'stopped');
+  assert.deepEqual(
+    settled.map(call => call.promptTokens),
+    [100],
+  );
+
+  await creatorMeterContext.run({ db, operationId: 'failed', tokenBudget: 262144 }, async () => {
+    await (await claimCreatorCall('qwen3.8-max', false, 8000)).finish(null);
+  });
+  assert.deepEqual(await creatorUsage(db, 'failed'), []);
+});
+
+test('a model call still open settles later, but an abandoned one is dropped', async t => {
+  const db = createClient({ url: ':memory:' });
+  t.after(() => db.close());
+  await db.batch([
+    'CREATE TABLE creator_gateway_receipts (id TEXT PRIMARY KEY, state TEXT NOT NULL)',
+    "INSERT INTO creator_gateway_receipts VALUES ('open','interrupted')",
+  ]);
+  await createCreatorMeter(db);
+  const startedMs = Date.now();
+  await db.execute({
+    sql: "INSERT INTO creator_gateway_calls (id,operation_id,model_id,purpose,ceiling,started_ms) VALUES ('c1','open','qwen3.8-max','creator',8000,?)",
+    args: [startedMs],
+  });
+  assert.equal(await creatorUsage(db, 'open', startedMs + 149_000), null);
+  assert.deepEqual(await creatorUsage(db, 'open', startedMs + 151_000), []);
 });
 
 test('long free chat renews its reservation and continues past forty model calls', async t => {
@@ -1047,4 +1260,65 @@ test('reservation refusal and cancellation do not dispatch an unreserved model r
     await result;
     assert.deepEqual(await creatorUsage(db, operationId), []);
   }
+});
+
+test('a call stopped by the user mid-stream is billed by estimate, an upstream failure is not', async t => {
+  const db = createClient({ url: ':memory:' });
+  t.after(() => db.close());
+  await db.batch([
+    'CREATE TABLE creator_gateway_receipts (id TEXT PRIMARY KEY, state TEXT NOT NULL)',
+    "INSERT INTO creator_gateway_receipts VALUES ('stop','accepted'),('upstream','accepted')",
+  ]);
+  await createCreatorMeter(db);
+  const body = JSON.stringify({ messages: [{ role: 'user', content: '写'.repeat(1000) }] });
+  const events = [
+    { choices: [{ delta: { content: '你好'.repeat(50) } }] },
+    { choices: [{ delta: { reasoning_content: 'abcd'.repeat(10) } }] },
+  ];
+  const hanging = () =>
+    Promise.resolve(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            for (const event of events)
+              controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+          },
+        }),
+        { headers: { 'content-type': 'text/event-stream' } },
+      ),
+    );
+  const controller = new AbortController();
+  await creatorMeterContext.run({ db, operationId: 'stop', tokenBudget: 262144 }, async () => {
+    const response = await fetchMeteredCreatorModel(
+      'http://upstream.test',
+      { method: 'POST', body, signal: controller.signal },
+      'qwen3.8-max',
+      false,
+      8000,
+      undefined,
+      hanging,
+    );
+    const reader = response.body.getReader();
+    await reader.read();
+    await reader.read();
+    controller.abort();
+    await reader.cancel();
+  });
+  const [stopped] = await creatorUsage(db, 'stop');
+  assert.equal(stopped.promptTokens, estimateCreatorTokens(body));
+  assert.equal(stopped.cacheReadTokens, stopped.promptTokens);
+  assert.equal(stopped.completionTokens, 80);
+
+  await creatorMeterContext.run({ db, operationId: 'upstream', tokenBudget: 262144 }, () =>
+    fetchMeteredCreatorModel(
+      'http://upstream.test',
+      { method: 'POST', body },
+      'qwen3.8-max',
+      false,
+      8000,
+      undefined,
+      () => Promise.resolve(new Response('unavailable', { status: 500 })),
+    ),
+  );
+  assert.deepEqual(await creatorUsage(db, 'upstream'), []);
 });

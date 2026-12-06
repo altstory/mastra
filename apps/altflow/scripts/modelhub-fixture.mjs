@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 export const catalogFixture = () => ({
   config_version: 1,
+  billing_tiers: { 'internal-deepseek-route': 'S', 'internal-qwen-route': 'A' },
   free_chat_models: [
     {
       id: 'deepseek-v4-pro',
@@ -13,6 +14,7 @@ export const catalogFixture = () => ({
           target: 'internal-deepseek-route',
           supports_thinking_level: false,
           supports_thinking_budget: false,
+          billing_tier: 'S',
         },
       ],
     },
@@ -28,6 +30,7 @@ export const catalogFixture = () => ({
           supports_thinking_level: true,
           supports_thinking_budget: true,
           agent_budget_tokens: 8000,
+          billing_tier: 'A',
         },
       ],
     },

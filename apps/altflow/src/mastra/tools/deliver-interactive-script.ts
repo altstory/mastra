@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { creatorFileId } from '../creator-file-id';
 import type { ConversationFiles } from '../services/conversation-files';
 import { projectDocumentPath } from '../services/project-documents';
+import { formatLineChanges, summarizeLineChanges } from '../services/text-change-summary';
 import { buildBranchGraph, branchGraphOutputSchema, branchGraphNodeLimit } from './branch-graph';
 import { analyzeScriptGraph } from './script-graph';
 import { validateScriptFormat } from './validate-script-format';
@@ -58,7 +59,7 @@ export function createDeliverInteractiveScriptTool(files: Pick<ConversationFiles
   return createTool({
     id: 'deliver_interactive_script',
     description:
-      '交付新写或改写的互动剧本。填入使用标准集号、场景、互动选项、跳转、结局和本集结束的正文；支持树状、合流、网状、枢纽和有出口的循环。工具先校验，再保存文件并把同一稿的分支图展示给用户。校验未通过时按行号修正并重试。长文先分段写入 drafts/ 草稿，再用 sourcePath 引用完整草稿；script 与 sourcePath 只能填一个。',
+      '交付新写或整体重写的互动剧本；只改几句、补一段时用 edit_file 对已有文件做片段替换，不要用本工具重发整份。填入使用标准集号、场景、互动选项、跳转、结局和本集结束的正文；支持树状、合流、网状、枢纽和有出口的循环。工具先校验，再保存文件并把同一稿的分支图展示给用户。校验未通过时按行号修正并重试。长文先分段写入 drafts/ 草稿，再用 sourcePath 引用完整草稿；script 与 sourcePath 只能填一个。',
     inputSchema: z
       .object({
         path: projectDocumentPath.describe('新剧本填不带编号的标题，修改剧本填已有文件路径'),
@@ -83,6 +84,7 @@ export function createDeliverInteractiveScriptTool(files: Pick<ConversationFiles
         delivered: z.literal(true),
         file: z.object({ id: z.string(), name: z.string(), path: z.string() }),
         graph: branchGraphOutputSchema,
+        changes: z.string().optional(),
       }),
     ]),
     execute: async ({ path, script: inlineScript, sourcePath }, context) => {
@@ -112,15 +114,22 @@ export function createDeliverInteractiveScriptTool(files: Pick<ConversationFiles
         };
       const graph = buildBranchGraph(script);
       const stored = await files.saveProjectDocument(userId, path, Buffer.from(script + '\n'));
+      const previous =
+        'previousText' in stored && typeof stored.previousText === 'string' ? stored.previousText : undefined;
+      const changes =
+        previous === undefined ? undefined : formatLineChanges(summarizeLineChanges(previous, script + '\n'));
       return {
         delivered: true as const,
         file: { id: creatorFileId(stored.path, stored.updatedAt), name: stored.name, path: stored.path },
         graph,
+        ...(changes ? { changes } : {}),
       };
     },
     toModelOutput: output => ({
       type: 'text',
-      value: output.delivered ? `剧本已保存：${output.file.path}。分支图已展示给用户。` : JSON.stringify(output.issues),
+      value: output.delivered
+        ? `剧本已保存：${output.file.path}。分支图已展示给用户。${output.changes ? '\n' + output.changes : ''}`
+        : JSON.stringify(output.issues),
     }),
   });
 }

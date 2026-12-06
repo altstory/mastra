@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Agent } from '@mastra/core/agent';
 import { createTool } from '@mastra/core/tools';
+import { Mastra } from '@mastra/core/mastra';
 import { Memory } from '@mastra/memory';
 import { LibSQLStore } from '@mastra/libsql';
 import { Workspace } from '@mastra/core/workspace';
 import { z } from 'zod';
+import { suggestRepliesTool, finishSuggestedReplies } from '../src/mastra/tools/suggest-replies.ts';
 import { conversationToolPolicy } from '../src/mastra/tools/conversation-policy.ts';
 import { turnFileChangesProcessor } from '../src/mastra/services/turn-file-changes.ts';
 import { UserFilesystem } from '../src/mastra/user-filesystem.ts';
@@ -127,4 +129,146 @@ test('agent mutations store first and last snapshots on the authenticated conver
   });
   assert.deepEqual(await reopened.turnChanges('bob', thread), []);
   assert.deepEqual(await reopened.turnChanges('alice', 'other-thread'), []);
+});
+
+for (const mode of ['generate', 'stream']) {
+  test(`${mode}: optional replies finish without another model request and persist in history`, async t => {
+    const edge = await modelServer(t);
+    edge.responses.push(
+      { calls: [{ name: 'show_creative_work', args: {} }] },
+      { calls: [{ name: 'suggest_replies', args: { replies: ['展开人物关系', '换一个结局'] } }] },
+    );
+    const storage = new LibSQLStore({ id: `suggest-${mode}`, url: ':memory:' });
+    const memory = new Memory({ storage, options: { generateTitle: false, lastMessages: 20, semanticRecall: false } });
+    const agent = new Agent({
+      id: 'suggestions',
+      name: 'Suggestions',
+      model: edge.model,
+      instructions: 'Complete the work and offer optional next steps.',
+      memory,
+      tools: {
+        suggest_replies: suggestRepliesTool,
+        show_creative_work: simpleTool('show_creative_work', async () => ({ work: 'A finished outline' })),
+      },
+      defaultOptions: { maxSteps: 5, onIterationComplete: finishSuggestedReplies },
+    });
+    const options = { memory: { thread: `suggest-${mode}`, resource: 'reader' } };
+    if (mode === 'stream') {
+      const output = await agent.stream('写一个梗概', options);
+      await output.consumeStream();
+    } else await agent.generate('写一个梗概', options);
+    assert.equal(edge.requests.length, 2, 'successful suggestions must not trigger an extra model iteration');
+    const recalled = await memory.recall({ threadId: `suggest-${mode}`, resourceId: 'reader' });
+    assert.match(JSON.stringify(recalled.messages), /展开人物关系/);
+    assert.match(JSON.stringify(recalled.messages), /suggest_replies/);
+  });
+}
+
+for (const scenario of ['mixed-tools', 'invalid-replies', 'no-delivery', 'failed-delivery', 'unfinished-tasks']) {
+  test(`suggestions do not cut off required work: ${scenario}`, async t => {
+    const edge = await modelServer(t);
+    const calls = [
+      { name: 'suggest_replies', args: { replies: scenario === 'invalid-replies' ? ['same', 'same'] : ['继续细化'] } },
+    ];
+    if (scenario === 'mixed-tools') calls.push({ name: 'lookup', args: {} });
+    if (scenario !== 'no-delivery') edge.responses.push({ calls: [{ name: 'show_creative_work', args: {} }] });
+    if (scenario === 'unfinished-tasks') edge.responses.push({ calls: [{ name: 'task_check', args: {} }] });
+    edge.responses.push({ calls }, { text: 'Remaining work delivered.' });
+    const agent = new Agent({
+      id: scenario,
+      name: scenario,
+      model: edge.model,
+      instructions: 'Complete all required work.',
+      tools: {
+        suggest_replies: suggestRepliesTool,
+        lookup: simpleTool('lookup'),
+        show_creative_work: simpleTool('show_creative_work', async () =>
+          scenario === 'failed-delivery' ? { isError: true, content: 'Could not deliver' } : { work: 'Outline' },
+        ),
+        task_check: simpleTool('task_check', async () => ({ tasks: [{ status: 'in_progress' }] })),
+      },
+      inputProcessors: [conversationToolPolicy()],
+      defaultOptions: { maxSteps: 5, onIterationComplete: finishSuggestedReplies },
+    });
+    const result = await agent.generate('完成创作');
+    assert.equal(result.text, 'Remaining work delivered.');
+    if (scenario !== 'invalid-replies') assert.equal(names(edge.requests.at(-1)).includes('suggest_replies'), false);
+  });
+}
+
+test('a user message arriving at the suggestion boundary is still answered', async t => {
+  const edge = await modelServer(t);
+  const storage = new LibSQLStore({ id: 'suggest-signal', url: ':memory:' });
+  const memory = new Memory({ storage, options: { generateTitle: false, lastMessages: 20, semanticRecall: false } });
+  let agent;
+  edge.responses.push(
+    { calls: [{ name: 'show_creative_work', args: {} }] },
+    { calls: [{ name: 'suggest_replies', args: { replies: ['展开人物关系'] } }] },
+    { text: '已把主角改成侦探。' },
+  );
+  const suggestionWithUserInput = createTool({
+    id: 'suggest_replies',
+    description: suggestRepliesTool.description,
+    inputSchema: suggestRepliesTool.inputSchema,
+    outputSchema: suggestRepliesTool.outputSchema,
+    execute: async input => {
+      await agent.sendMessage('把主角改成侦探。', { threadId: 'signal-thread', resourceId: 'reader' }).accepted;
+      return input;
+    },
+  });
+  agent = new Agent({
+    id: 'signal-suggestions',
+    name: 'Suggestions',
+    model: edge.model,
+    instructions: 'Complete user requests.',
+    memory,
+    tools: {
+      suggest_replies: suggestionWithUserInput,
+      show_creative_work: simpleTool('show_creative_work', async () => ({ work: 'Outline' })),
+    },
+    defaultOptions: { maxSteps: 5, onIterationComplete: finishSuggestedReplies },
+  });
+  const result = await agent.generate('完成梗概', { memory: { thread: 'signal-thread', resource: 'reader' } });
+  assert.equal(result.text, '已把主角改成侦探。');
+  assert.match(JSON.stringify(edge.requests.at(-1).messages), /把主角改成侦探/);
+});
+
+test('after answering ask_user, suggestions finish the resumed run and keep the answer in history', async t => {
+  const { creatorQuestionTool } = await import('../src/mastra/tools/creator-question.ts');
+  const edge = await modelServer(t);
+  const storage = new LibSQLStore({ id: 'suggest-resume', url: ':memory:' });
+  const memory = new Memory({ storage, options: { generateTitle: false, lastMessages: 20, semanticRecall: false } });
+  const agent = new Agent({
+    id: 'resume-suggestions',
+    name: 'Suggestions',
+    model: edge.model,
+    instructions: 'Complete the work after the necessary answer.',
+    memory,
+    tools: {
+      ask_user: creatorQuestionTool,
+      suggest_replies: suggestRepliesTool,
+      show_creative_work: simpleTool('show_creative_work', async () => ({ work: 'Finished outline' })),
+    },
+    defaultOptions: { maxSteps: 5, onIterationComplete: finishSuggestedReplies },
+  });
+  new Mastra({ agents: { agent }, storage, logger: false });
+  const options = { memory: { thread: 'resume-thread', resource: 'reader' } };
+  edge.responses.push({ calls: [{ name: 'ask_user', args: { question: '请提供原作授权范围。' } }] });
+  const stream = await agent.stream('改编已有故事', options);
+  let suspended;
+  for await (const event of stream.fullStream) if (event.type === 'tool-call-suspended') suspended = event;
+  assert.equal(stream.status, 'suspended');
+  edge.responses.push(
+    { calls: [{ name: 'show_creative_work', args: {} }] },
+    { calls: [{ name: 'suggest_replies', args: { replies: ['展开第二幕'] } }] },
+  );
+  await agent.resumeGenerate('可以改编完整故事。', {
+    ...options,
+    runId: stream.runId,
+    toolCallId: suspended.payload.toolCallId,
+  });
+  assert.equal(edge.requests.length, 3);
+  const recalled = await memory.recall({ threadId: 'resume-thread', resourceId: 'reader' });
+  assert.match(JSON.stringify(recalled.messages), /可以改编完整故事/);
+  assert.match(JSON.stringify(recalled.messages), /展开第二幕/);
 });

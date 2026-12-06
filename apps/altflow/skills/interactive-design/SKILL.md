@@ -47,7 +47,7 @@ description: 设计互动故事、短剧、漫剧与影游中的玩家行动：�
 
 设计阶段可用 Mermaid 记录节点、动作、状态与连线，说明主路径、分支、合流条件及终点。状态驱动或循环设计另外说明触发与退出规则，不能用无状态树图假装完整模拟。已有受支持格式的剧本用 show_branch_graph 展示真实分支。
 
-先用 ask_user.preview 的 directions、excerpt 或 document 展示可评价的动作场景或机制对比；仅在存在影响后续的未定取舍时提问。已授权的细化直接推进，用 show_creative_work 展示成果。动作原型可用分镜或说明文档交付，不用抽象术语代替示例。
+先用 show_creative_work 的 directions、excerpt 或 document 展示可评价的动作场景或机制对比；玩家视角、核心玩法和分支后果是展开整季前要核对的决定；按系统的「协作与授权规则」判断是否通过 ask_user.previewId 提问，不能因选定改编方向就默认机制也已确认。动作原型可用分镜或说明文档交付，不用抽象术语代替示例。
 
 ## 工具能力边界
 
@@ -71,4 +71,4 @@ script 预览能展示受支持的无状态选择样段，action 是场景描述
 
 人物用 characters，relationships 的 from/to 引用人物 name，label 写关系，tension 写具体矛盾。大纲用 outline，emotion 标情绪，details 放可展开的细节。需要体验选项后果时用 script 展示无状态短样段：start 对应场景 id，blocks 区分 action 与 dialogue，每个场景以 choices 或 ending 收束；目标必须存在，所有场景可达且每个可达场景都有通往结局的出口（允许有出口的循环）。完整、有状态的互动剧本照常校验交付，不声称短样段能运行全部状态规则。
 
-用户修改意见产生新稿时，用 revision 提供真实 before、after 和 reason，原稿来自实际已有版本。所有结构均可放入 ask_user.preview 等待反馈，或 show_creative_work 单独展示。页面点人物、展开大纲、试玩选择不提交创作意见；只有明确反馈才代表用户的创作决定。
+用户修改意见产生新稿时，用 revision 提供真实 before、after 和 reason，原稿来自实际已有版本。用 show_creative_work 展示真实成果；提问、授权范围和后续建议统一遵循系统的「协作与授权规则」。页面点人物、展开大纲、试玩选择不提交创作意见。

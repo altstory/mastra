@@ -30,3 +30,11 @@ export function withInputNormalizer<Schema extends { '~standard': { validate: (i
     },
   } as Schema;
 }
+
+/** Validates with `schema` but advertises the JSON schema of `advertised`, so accepted-but-deprecated fields stay out of the model's tool schema. */
+export function withAdvertisedSchema<Schema extends { '~standard': object }>(
+  schema: Schema,
+  advertised: { '~standard': { jsonSchema: unknown } },
+) {
+  return { '~standard': { ...schema['~standard'], jsonSchema: advertised['~standard'].jsonSchema } } as Schema;
+}

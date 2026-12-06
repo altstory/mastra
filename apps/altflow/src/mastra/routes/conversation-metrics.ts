@@ -4,10 +4,12 @@ import { registerApiRoute } from '@mastra/core/server';
 import type { MastraCompositeStore } from '@mastra/core/storage';
 import { AuthUpstreamError } from '../altflow-auth';
 import type { createAltFlowAuth } from '../altflow-auth';
-import { conversationModelRoutes } from '../model-policy';
+import { productModelId, productModelRoute } from '../model-policy';
 
 function publicModelRoute(route: string | undefined) {
-  return conversationModelRoutes.find(model => route === model || route === model.split('/')[1]);
+  if (!route) return undefined;
+  if (productModelRoute.test(route)) return route;
+  return productModelId.test(route) ? `altflow/${route}` : undefined;
 }
 
 export function conversationMetricsRoute(

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { creativeWorkSchema, normalizeCreativeWork, shownWorkId } from '../src/mastra/tools/creative-work.ts';
+import { creativeWorkSchema, creativeWorkTool, normalizeCreativeWork, shownWorkId } from '../src/mastra/tools/creative-work.ts';
+import { creatorQuestionTool } from '../src/mastra/tools/creator-question.ts';
 
 const script = {
   kind: 'script',
@@ -142,4 +143,71 @@ test('shown work ids are short, stable and valid previewId values', () => {
   const id = shownWorkId('call_7cf2c3757b7a4d07b9a47cfa');
   assert.match(id, /^work-[a-z0-9]{8}$/);
   assert.equal(id, shownWorkId('call_7cf2c3757b7a4d07b9a47cfa'));
+});
+
+const messages = work => {
+  const result = creativeWorkSchema.safeParse(work);
+  assert.equal(result.success, false);
+  return result.error.issues.map(issue => ({ path: issue.path.join('.'), message: issue.message }));
+};
+
+test('rejections name the offending character, scene or target so the model can fix everything in one call', () => {
+  const character = name => ({ name, role: 'hunter', desire: 'escape', obstacle: 'fear', change: 'trust' });
+  const people = {
+    kind: 'characters',
+    title: 'Hunters',
+    characters: [character('Ann'), character('Ann'), character('Bo')],
+    relationships: [
+      { from: 'Ann', to: 'Player', label: 'trust', tension: 'a clue' },
+      { from: 'Nobody', to: 'Bo', label: 'trust', tension: 'a clue' },
+      { from: 'Bo', to: 'Bo', label: 'self', tension: 'doubt' },
+    ],
+  };
+  const found = messages(people);
+  assert.deepEqual(found.map(item => item.path), ['characters', 'relationships.0.to', 'relationships.1.from', 'relationships.2']);
+  assert.match(found[0].message, /「Ann」/);
+  assert.match(found[1].message, /人物表里没有「Player」，to 必须用 characters 里的精确 name/);
+  assert.match(found[2].message, /没有「Nobody」，from 必须/);
+  assert.match(found[3].message, /同一个人物「Bo」/);
+
+  const broken = structuredClone(script);
+  broken.start = 'nowhere';
+  broken.scenes[0].choices[0].to = 'ghost';
+  broken.scenes[1].ending = undefined;
+  broken.scenes.push({ id: 'island', title: 'Island', blocks: [{ type: 'action', text: 'Alone.' }], ending: 'Lost' });
+  broken.scenes.push({ id: 'both', title: 'Both', blocks: [{ type: 'action', text: 'Hm.' }], ending: 'X', choices: [{ label: 'Go', to: 'safe' }] });
+  const text = messages(broken).map(item => item.message).join('|');
+  assert.match(text, /start 指向的场景「nowhere」不存在/);
+  assert.match(text, /场景「start」的选项「Hide it」指向不存在的场景「ghost」/);
+  assert.match(text, /场景「safe」既没有 choices 也没有 ending.*并入上一场景/);
+  assert.match(text, /场景「both」同时有 choices 和 ending/);
+  assert.match(text, /走不到任何结局：「safe」/);
+  assert.match(text, /无法到达：.*「island」/);
+  assert.doesNotMatch(text, /Use either|must be unique|does not exist/);
+
+  const twins = structuredClone(script);
+  twins.scenes[2].id = 'safe';
+  assert.match(messages(twins).map(item => item.message).join('|'), /场景 id 不能重复，重复的有：「safe」/);
+});
+
+test('ask_user advertises only previewId to the model but still accepts and validates a replayed inline preview', async () => {
+  const schema = creatorQuestionTool.inputSchema['~standard'];
+  const advertised = schema.jsonSchema.input({ target: 'draft-07' });
+  assert.equal('preview' in advertised.properties, false);
+  assert.ok(advertised.properties.previewId);
+  assert.ok(JSON.stringify(advertised).length < 2500, 'the 7-kind work union must not be embedded');
+  assert.ok('preview' in creatorQuestionTool.suspendSchema['~standard'].jsonSchema.input({ target: 'draft-07' }).properties);
+  assert.doesNotMatch(creatorQuestionTool.description, /内嵌 preview|在 preview/);
+  assert.match(creatorQuestionTool.description, /「」/);
+
+  const replayed = { question: 'Keep this?', options: [{ label: 'A' }, { label: 'B' }], preview: { kind: 'excerpt', title: 'Draft', text: 'A jar.' } };
+  const ok = await schema.validate(replayed);
+  assert.equal(ok.issues, undefined);
+  assert.deepEqual(ok.value.preview, replayed.preview);
+  const bad = await schema.validate({ ...replayed, preview: { kind: 'excerpt', title: 'Draft' } });
+  assert.ok(bad.issues?.length, 'an invalid inline preview is still rejected');
+});
+
+test('show_creative_work tells the model every scene needs choices or an ending', () => {
+  assert.match(creativeWorkTool.description, /过渡场景并入上一场景或只给一个选项/);
 });

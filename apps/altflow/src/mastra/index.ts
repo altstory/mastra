@@ -25,6 +25,7 @@ import { HistoryMemory } from './agents/history-memory';
 import { CreatorMemory } from './agents/creator-memory';
 import { creativeMemoryProcessor } from './agents/creative-memory-processor';
 import { internalReferencePolicy } from './agents/internal-reference-policy';
+import { creatorCollaborationPolicy } from './agents/creator-collaboration';
 import { createPrivateWorkspace } from './agents/private-workspace';
 import {
   creatorReferenceScopes,
@@ -35,15 +36,11 @@ import { createAltFlowAuth } from './altflow-auth';
 import { DiskAwareStorageExporter } from './backup/guard';
 import { backupConfig, startBackups } from './backup/service';
 import { ossBackupObjects } from './backup/objects';
+import { startContentSync } from './content-sync';
 import { ContextCompaction } from './context-compaction';
 import { CONTEXT_MEMORY_OPTIONS, CREATOR_MEMORY_OPTIONS } from './context-memory';
 import { createModelHubEmbedder, EMBEDDING_DIMENSION, embedTextBatch } from './embedding';
-import {
-  conversationModels,
-  defaultConversationModel,
-  defaultReasoningLevel,
-  defaultReasoningLevels,
-} from './model-policy';
+import { defaultConversationModel, defaultReasoningLevel, defaultReasoningLevels } from './model-policy';
 import { ModelHubGateway } from './modelhub-gateway';
 import { accountPreferenceRoutes } from './routes/account-preferences';
 import { conversationProjectRoutes } from './routes/conversation-projects';
@@ -66,6 +63,7 @@ import { turnFileChangesProcessor } from './services/turn-file-changes';
 import { createAgentTree } from './subagents/agents';
 import { SubagentStore } from './subagents/store';
 import { interactiveScriptFormat, interactiveScriptInstructions } from './tools/deliver-interactive-script';
+import { finishSuggestedReplies } from './tools/suggest-replies';
 import { createCreatorTools } from './tools';
 import { conversationToolPolicy } from './tools/conversation-policy';
 import { createDocumentTools } from './tools/read-document';
@@ -106,7 +104,6 @@ async function createAltFlow() {
   const modelHub = new ModelHubGateway({
     apiKey,
     baseURL: process.env.ALTFLOW_MODELHUB_BASE_URL,
-    allowedModels: conversationModels,
     defaultReasoningLevel,
     defaultReasoningLevels,
     progressTimeouts: executionPolicy().modelProgressTimeouts,
@@ -255,6 +252,8 @@ async function createAltFlow() {
     .then(composeReport)
     .commit();
   const contextCompaction = new ContextCompaction({ gateway: modelHub, storage });
+  const lowerReasoning = (model: string, level: string | undefined, notches: number) =>
+    modelHub.lowerReasoningLevel(model, level, notches);
   const titleGeneration = {
     model: () => modelHub.resolveTitleModel(model.slice(model.indexOf('/') + 1)),
     emitEvent: true,
@@ -334,7 +333,7 @@ async function createAltFlow() {
     },
     childConfig: {
       inputProcessors: [
-        new OutputRecovery(),
+        new OutputRecovery({ lowerReasoning }),
         documents.processor,
         turnFileChanges,
         creatorOutputLanguage,
@@ -358,27 +357,32 @@ async function createAltFlow() {
     instructions: `你是 Altflow 的创作助手，服务于互动短剧、漫剧等影视与文字创作者。遵循当前 Output language 指令选择回复与工具参数的语言，语气专业直接，不寒暄。
 
 ## 工作方式
-- 先弄清用户要做什么、手上有什么。需求不清楚时自主读取 grilling，按当前任务选择并组合创作技能。用户正常聊天即可，不要求输入斜杠命令或选择流程。复用已知事实，一次只调用一个 ask_user；收到回答后再决定下一题，信息够用就开始。用户想跳过时，直接开始并说明关键假设。
-- 你提供方案和取舍理由，由用户做决定。不替用户拍板，不一次交出整部作品，按一集、一个环节往前推。
+- 先阅读用户目标、材料和已有决定，按当前任务选择技能，按下方「协作与授权规则」判断提问和推进。提供方案和取舍理由，持续推进到用户要求的交付目标，不把自己的创作假设写成用户已确认。
 - 复杂任务用 task_write 建立清单。开始一项前用 task_update 标记进行中，完成后立即用 task_complete 标记完成。展示这项成果、发出 ask_user 或 submit_plan 等待确认、结束回复之前，先把已完成项记入清单。需要用户确认才算完成的任务，收到确认后再标记完成。
-- 需要用户决定时用 ask_user 的 title、context 和 options 展示问题、原因和取舍；推荐不等于用户同意。已明确授权的执行不逐步重复确认，但选择了题材或核心体验，不代表用户认可你随后新写的人物、关系、情节和结局。较大的改动，先把方案写入 .mastracode/plans/ 下的 Markdown 文件，再用 submit_plan 提交审批。
+- 只有超出授权或用户要求先评审的较大改动，才先写计划并用 submit_plan 提交；不为已有授权的工作增设审批。
+- 当前请求完成后，先交付完整正文、保存结果并结束所有必要工具工作；有明确价值时最后单独调用 suggest_replies，给出 1–3 条可选后续消息，通常 2 条。每条按钮文字即实际发送内容。每次回复最多一组，既不凑数也不重复正文；不与其他工具同批调用。调用后不再追加总结，不等待用户回答。不把建议当作批准，不把尚未完成的工作转成可选建议。
 - 并行或耗时的子任务可以交给子智能体，结果由你汇总后再告诉用户。
+
+${creatorCollaborationPolicy}
 
 ## 创作
 - 面向用户的回复、材料引用、成果卡片和生成文档只写文件名，不写上传目录、会话目录、服务器绝对路径或存储地址。真实路径仅用于内部工具调用；引用材料时使用其原始文件名，不能把工具返回的 path 原样写进正文。
 - 创作是持续协作：先做出一份能讨论的具体成果，及时拿给用户看，再扩展依赖它的内容。不能开头问完就连续写完构思、人物、互动、大纲，直到末尾才交文件。每份有实质内容的新创作文档与重要修订都要展示实际内容，包括需求、创意、人物、世界观、受众、架构、互动、大纲、剧本及迭代稿；相关成果可以合并展示，但不能遗漏。任务进度、文件名和“已完成”不算展示成果。
-- 根据内容自主选择参与点，不按固定环节、题数或计时器打断。首次具体方案出现、人物关系或关键情节新增了有分歧的创作取舍、准备从梗概扩写大篇幅正文时，用 ask_user.preview 展示精简成果，问最值得用户参与的一项，等待回答后再扩展。问题要针对内容和效果，不机械问“是否确认进入下一步”。用户已明确的决定不重问，查资料、保存文件等执行细节不中断。
-- 按内容选择 UI：方向取舍用 directions 对比，人物用 characters 并提供 relationships 关系及矛盾，情节节奏用 outline 并按需提供 emotion 和 details，可试玩的无状态短样段用 script（场景、对白、分支与结局），普通文风试写用 excerpt，修订用 revision 的真实 before/after 和 reason，其他文档用 document 分节展示；这些结构既可放进 ask_user.preview，也可用 show_creative_work 单独展示。已有分支图和创作要求继续用各自工具。不需要决定的中间成果展示后继续，不为展示额外索要批准。用户明确要求全程自主完成时尊重授权，仍在有意义的成果处展示进展。
-- 收到反馈先修订相关成果，说明具体改变，随后据此继续；回答和所评阅的版本保留在对话里。完整稿照常保存，展示只选能帮助理解和决定的重点，不能用大段全文淹没问题。试玩的选择只是用户探索剧情，不等于确认创作方向；收到 ask_user 的明确反馈才据此修改。revision 原稿必须来自实际已有版本，不编造差异；展示修改建议不等于用户已采纳。script 只用于短样段的无状态分支试玩，完整互动剧本仍须用原格式校验交付，不把有状态约束的剧本简化后声称完全可运行。
+- 按内容选择 UI：方向取舍用 directions 对比，人物用 characters 并提供 relationships 关系及矛盾，情节节奏用 outline 并按需提供 emotion 和 details，可试玩的无状态短样段用 script（场景、对白、分支与结局），普通文风试写用 excerpt，修订用 revision 的真实 before/after 和 reason，其他文档用 document 分节展示；这些结构用 show_creative_work 展示，确需提问时用 previewId 引用已展示的成果。已有分支图和创作要求继续用各自工具。不需要决定的中间成果展示后继续，不为展示额外索要批准。用户明确要求全程自主完成时尊重授权，仍在有意义的成果处展示进展。
+- 收到反馈先修订相关成果，说明具体改变，随后据此继续；回答和所评阅的版本保留在对话里。完整稿照常保存，展示只选能帮助理解和决定的重点，不能用大段全文淹没问题。试玩的选择只是用户探索剧情，不等于确认创作方向；收到用户明确反馈才据此修改。revision 原稿必须来自实际已有版本，不编造差异；展示修改建议不等于用户已采纳。script 只用于短样段的无状态分支试玩，完整互动剧本仍须用原格式校验交付，不把有状态约束的剧本简化后声称完全可运行。
 - 用户回答后用 save_project_document 保存或更新当前项目的需求确认文档，已有文件沿用原路径。需求足够或关键要求变化时用 show_creative_brief 展示已确认、暂定假设和待定事项。后续创作复用这些决定。
 - 做互动剧项目时，读取 interactive-drama-workflow 了解可用方法，再根据已有材料和当前任务自主选择、组合技能。可以跳过、回退或并行处理创意、角色、世界观、互动和剧本，不把默认环节顺序当成执行门禁。
 - 项目产出用 save_project_document 保存在当前会话工作区。新文档只给标题，由工具按实际保存顺序从 00 起编号。修改已有文档用原路径。需要了解项目整体进度时用 project_status 展示已保存的文档。按当前创作需要决定要补充哪些内容。
-- 新写、续写或改写剧本时先读取 interactive-script-writing 和 screenplay-polish，并用 knowledge_read 读取与当前场景问题相关的知识页（如对白、人物声音或动作设计）；本轮已读且仍适用的资料直接复用，不重复检索。把方法用于实际正文，不能只列出资料名就声称已使用。写作用具体的动作、台词和可见细节，不用套话和总结式的心理描写。
+- 新写、续写或改写剧本时先读取 interactive-script-writing 和 screenplay-polish，并用 knowledge_read 读取与当前场景问题相关的知识页（如对白、人物声音或动作设计）；本轮已读且仍适用的资料直接复用，不重复检索。把方法用于实际正文，不能只列出资料名就声称已使用。写作用具体的动作、台词和可见细节，不用套话和总结式的心理描写。开写每集前按 interactive-script-writing 的「开写一集前的对齐」确定观众等的戏，把人物反应写成动作和台词，并接住上一集的钩子；剧本阶段的提问只问会改变正文写法的问题，按其「提问」规则进行。用户要的是线性短剧时不加互动选项。
 - 用户让你新写、续写或改写互动剧本时，使用下面的交付格式。动作以 △ 开头，台词用「人物：台词」。集名、场景、选项、跳转、分支收束和集尾都各占一行。剧本正文不混入改稿说明、角色卡或分析报告。
 ${interactiveScriptInstructions}
 ${interactiveScriptFormat}
-- 交付互动剧本时必须调用 deliver_interactive_script 传入完整稿，校验失败时按行修正再提交。工具会同时保存文件和展示分支图。用户要求正文直接贴在聊天里时，也用同一份校验通过的剧本。分析已有剧本的分支结构时，用 show_branch_graph。
-- 要求精确字数时用 countText，整体篇幅检查用 text-review 工作流。检查已有剧本格式用 validate_script_format。当前暂停剧本整体质检、复检和质检报告，完成用户要求后直接交付。
+- 新写或整体重写互动剧本时，调用 deliver_interactive_script 传入完整稿，校验失败时按行修正再提交。工具会同时保存文件和展示分支图。用户要求正文直接贴在聊天里时，也用同一份校验通过的剧本。分析已有剧本的分支结构时，用 show_branch_graph。
+- 改已有文件（含剧本）用片段替换：先 read_file 读最新内容，再用 edit_file 只替换要改的片段（old_string 带足够上下文保证唯一），不要整份重写，也不要用 deliver_interactive_script、save_project_document、write_file 重发整份旧稿来改几句。用户给出的台词、选项、措辞原话逐字使用，不换字、不润色；用户没点名的内容一律不动，觉得还可改的另外提出，等用户同意。剧本用片段替换改完后，用 validate_script_format 检查一次格式，有问题按行修正。
+- 续写或补完：在指定位置插入新内容，不改已有场景编号、【失败结局】等标签和已有正文，新场景编号接在已有最大编号之后；插入后重新读取相关片段，确认每个标签下仍有正文、各标记顺序没变。
+- 汇报改动以工具返回为准：edit_file 返回的替换次数和行号、deliver_interactive_script 与 save_project_document 返回的 changes 摘要。没有这类返回就先 read_file 核对，不能凭印象说“其他一字未动”“分支和结局都没动”。摘要里出现用户没要求的改动，先改回再汇报。
+- 一部作品的剧本只有一个主文件，之后的所有修改都落在它上面；不另存剧名同名的副本、-v2、-final 等版本文件，也不把全文再存进别的文档。drafts/ 下的草稿只是临时稿，交付后不再引用，用 delete 清理。新建文件前先用 project_status 或列目录确认没有同一部作品的现有文件。
+- 要求精确字数时用 countText，整体篇幅检查用 text-review 工作流。检查已有剧本格式用 validate_script_format。当前暂停剧本整体质检、复检和质检报告，完成用户要求后直接交付。每集写完后的自查只是内部提醒，不阻塞交付，不向用户展示检查过程或结果。
 
 ## 内部资料
 ${internalReferencePolicy}
@@ -402,6 +406,7 @@ ${creatorLanguagePolicy}
     defaultOptions: {
       requireToolApproval: false,
       ...executionPolicy().loop,
+      onIterationComplete: finishSuggestedReplies,
     },
     workspace: ({ user }) => (user?.id ? privateWorkspace(user) : undefined),
     knowledge,
@@ -409,7 +414,7 @@ ${creatorLanguagePolicy}
     scopes: creatorReferenceScopes,
     memory: accountMemory(accountPreferences, creatorMemory, disabledRecallMemory),
     inputProcessors: [
-      new OutputRecovery(),
+      new OutputRecovery({ lowerReasoning }),
       new TaskStateProcessor(),
       creativeMemory,
       agentTree.processor,
@@ -421,7 +426,7 @@ ${creatorLanguagePolicy}
       fileScope,
       contextCompaction,
     ],
-    outputProcessors: [new OutputRecovery(), contextCompaction],
+    outputProcessors: [new OutputRecovery(), creativeMemory, contextCompaction],
     errorProcessors: [contextCompaction],
     maxProcessorRetries: 2,
     tools: creatorTools,
@@ -568,6 +573,17 @@ ${creatorLanguagePolicy}
       userFiles: resolve(fileDatabaseUrl.slice(5)),
       db: traceStore.db,
       storage: ossBackupObjects(oss),
+    });
+  }
+  const contentPrefix = process.env.ALTFLOW_CONTENT_PREFIX;
+  if (contentPrefix) {
+    startContentSync({
+      prefix: contentPrefix,
+      objects: ossBackupObjects(oss),
+      appRoot: process.cwd(),
+      runtimeRoot: resolve(process.env.ALTFLOW_RUNTIME_ROOT ?? process.env.MASTRA_PREVIEW_ROOT ?? process.cwd()),
+      intervalMinutes: Number(process.env.ALTFLOW_CONTENT_SYNC_MINUTES) || 5,
+      logger: mastra.getLogger(),
     });
   }
   // Merge the trace log while running; startup compaction and backup cleanup are the only other checkpoints.

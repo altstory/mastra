@@ -296,3 +296,43 @@
 
 - [Mobius Digital：More Playtest Review](https://www.mobiusdigitalgames.com/news/more-playtest-review)：2017 开发日志；支持用好奇心与试玩观察诊断探索。文中开发计划不等于最终上市功能。
 - [GDC：Storytelling with Verbs](https://gdcvault.com/play/1026610/Game-Narrative-Summit-Storytelling-with)：2020 演讲摘要；只核对摘要，未逐帧观看视频。支持从玩家动词设计叙事，不证明任何特定玩法已被 Altflow 支持。
+
+## 把观众等的戏演出来
+
+知识页：`library:creator#craft/screenwriting/scene-delivery`
+
+本页为面向 Altflow 创作任务的原创整理，依据编辑对 Agent 试写稿的反馈（反应未外化、上集钩子未兑现、低成本短剧写得含蓄），示例原创，无外部来源。
+
+## 冲突戏的四步咬合
+
+知识页：`library:creator#craft/screenwriting/conflict-scene-mechanics`
+
+核对日期：2026-12-04。参考 drama-skills（MIT，许可证存于 attribution/drama-skills/LICENSE）的以下文件，用自己的话改写并换用原创示例，不复制原文：
+
+- [short-drama-write 的 script-craft.md](https://github.com/zenstory-ai/drama-skills/blob/028d8698c5ce18d66dba4d6e975fa82fb294869e/skills/short-drama-write/references/script-craft.md)：场次取舍、冲突戏的诉求与阻拦、巧合与误会、两难抉择、多人场次与主角缺席。
+- [short-drama-write 的 dialogue-craft.md](https://github.com/zenstory-ai/drama-skills/blob/028d8698c5ce18d66dba4d6e975fa82fb294869e/skills/short-drama-write/references/dialogue-craft.md)：出招与换招的思路。
+
+## 集首、集尾与跨集交接
+
+知识页：`library:creator#craft/screenwriting/episode-open-close`
+
+核对日期：2026-12-04。参考 drama-skills（MIT）的以下文件，用自己的话改写并换用原创示例：
+
+- [short-drama-develop 的 episode-architecture.md](https://github.com/zenstory-ai/drama-skills/blob/028d8698c5ce18d66dba4d6e975fa82fb294869e/skills/short-drama-develop/references/episode-architecture.md)：首集切入点、开场钩子形态、四种戏剧动作、揭秘与反转、先兑现再留钩。
+- [short-drama-write 的 script-craft.md](https://github.com/zenstory-ai/drama-skills/blob/028d8698c5ce18d66dba4d6e975fa82fb294869e/skills/short-drama-write/references/script-craft.md)：开场接住上集、集尾交接清单。
+
+## 低成本视听替代与声音叙事
+
+知识页：`library:creator#craft/screenwriting/low-budget-staging`
+
+核对日期：2026-12-04。参考 drama-skills（MIT）的以下文件，用自己的话改写并换用原创示例：
+
+- [short-drama-write 的 script-craft.md](https://github.com/zenstory-ai/drama-skills/blob/028d8698c5ce18d66dba4d6e975fa82fb294869e/skills/short-drama-write/references/script-craft.md)：低成本视听替代与备选拍法、声音叙事、能演的不说、压时长。
+
+drama-skills 的完整来源版本为提交 028d8698c5ce。该仓库的 MIT 许可证覆盖其原创部分；本库只借鉴方法要点，不转载其示例、参考文档正文、脚本或工作流。
+
+## 表演设计
+
+知识页：`library:creator#craft/screenwriting/performance-design`
+
+核对日期：2026-12-04。思路参考 SkillHub 社区的 screenwriting-pro（`@user_a2c2a6d8/screenwriting-pro`，v1.0.0，frontmatter 声明 MIT，未附独立 LICENSE 文件）的“表演设计”部分。该技能的部分参考文档自称吸收了第三方书籍和工作流的内容，作者署名不明，来源链不完整。因此本页只借鉴“目标与行为代替情绪词、每场 2–4 个可见节拍、手上的活与停手、距离与地位、潜台词泄漏标记”这些通用的表演写法思路，全部用自己的话重写，示例原创，不复制其文字、表格或清单，也不转载其依赖第三方书籍的参考文档。

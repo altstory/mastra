@@ -3,8 +3,9 @@ import { MastraModelGateway } from '@mastra/core/llm';
 import type { ProviderConfig } from '@mastra/core/llm';
 import { resolveCurrentSpan, SpanType } from '@mastra/core/observability';
 import { z } from 'zod';
-import { referenceOutputGuard } from './agents/reference-output';
+import { referenceOutputGuard, type GuardEvent } from './agents/reference-output';
 import { creatorMeterContext, fetchMeteredCreatorModel } from './creator-meter';
+import { repairToolCallInput } from './agents/tool-call-repair';
 import { chatOutputLimit, contextPolicy } from './context-policy.ts';
 import { modelHubBaseURL } from './modelhub-url';
 import { fetchWithProgressTimeout, type ModelProgressTimeouts } from './model-progress-timeout';
@@ -53,35 +54,54 @@ function nativeToolImages(prompt: ChatPrompt): ChatPrompt {
   });
 }
 
+const CATALOG_TTL_MS = 30_000;
+const CATALOG_STALE_MAX_MS = 5 * 60_000;
+const CATALOG_TIMEOUT_MS = 5_000;
+const thinkingLevelSchema = z.enum(['off', 'auto', 'low', 'medium', 'high', 'max']);
+const billingTierSchema = z.enum(['S', 'A', 'B', 'FAST', 'CLAUDE']);
 const optionSchema = z
   .object({
-    level: z.string().min(1),
+    level: thinkingLevelSchema,
     target: z.string().min(1),
     supports_thinking_level: z.boolean(),
     supports_thinking_budget: z.boolean(),
     agent_budget_tokens: z.number().int().positive().optional(),
+    billing_tier: billingTierSchema,
   })
   .refine(option => !option.supports_thinking_budget || option.agent_budget_tokens !== undefined);
+const catalogModelSchema = z
+  .object({
+    id: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/),
+    display_name: z.string().min(1),
+    sort_order: z.number().catch(0),
+    default_thinking_level: thinkingLevelSchema,
+    thinking_options: z.array(optionSchema).min(1),
+  })
+  .refine(
+    model =>
+      new Set(model.thinking_options.map(option => option.level)).size === model.thinking_options.length &&
+      model.thinking_options.some(option => option.level === model.default_thinking_level),
+  );
 const catalogSchema = z
   .object({
     config_version: z.number().int().positive(),
+    billing_tiers: z.record(z.string().min(1), billingTierSchema),
+    // One malformed model (for example an id this deployment cannot route) is left out instead of
+    // rejecting the whole catalog; the catalog still fails closed when no valid model remains.
     free_chat_models: z
-      .array(
-        z
-          .object({
-            id: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/),
-            display_name: z.string().min(1),
-            sort_order: z.number(),
-            default_thinking_level: z.string().min(1),
-            thinking_options: z.array(optionSchema).min(1),
-          })
-          .refine(
-            model =>
-              new Set(model.thinking_options.map(option => option.level)).size === model.thinking_options.length &&
-              model.thinking_options.some(option => option.level === model.default_thinking_level),
-          ),
+      .array(z.unknown())
+      .transform(models =>
+        models.flatMap(model => {
+          const parsed = catalogModelSchema.safeParse(model);
+          if (parsed.success) return [parsed.data];
+          const id = (model as { id?: unknown } | null)?.id;
+          console.warn(
+            `[altflow modelhub] skipped invalid catalog model ${JSON.stringify(typeof id === 'string' ? id.slice(0, 80) : null)}`,
+          );
+          return [];
+        }),
       )
-      .min(1),
+      .pipe(z.array(catalogModelSchema).min(1)),
   })
   .refine(catalog => new Set(catalog.free_chat_models.map(model => model.id)).size === catalog.free_chat_models.length);
 type Catalog = z.infer<typeof catalogSchema>;
@@ -113,6 +133,7 @@ export class ModelHubGateway extends MastraModelGateway {
   #progressTimeouts?: ModelProgressTimeouts;
   #snapshot?: Catalog;
   #expires = 0;
+  #fetchedAt = 0;
   #pending?: Promise<Catalog>;
   #info: Record<string, number> = {};
   #outputs: Record<string, number> = {};
@@ -140,13 +161,14 @@ export class ModelHubGateway extends MastraModelGateway {
     return id.startsWith('altflow/');
   }
   async catalog(): Promise<Catalog> {
-    if (this.#snapshot && Date.now() < this.#expires) return this.#snapshot;
+    const now = Date.now();
+    if (this.#snapshot && now < this.#expires && now - this.#fetchedAt < CATALOG_STALE_MAX_MS) return this.#snapshot;
     if (this.#pending) return this.#pending;
     this.#pending = (async () => {
       try {
         const response = await fetch(`${this.#baseURL}/model-catalog`, {
           headers: { Authorization: `Bearer ${this.#apiKey}` },
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(CATALOG_TIMEOUT_MS),
           redirect: 'error',
         });
         if (!response.ok) throw new Error('ModelHub catalog is unavailable');
@@ -165,11 +187,13 @@ export class ModelHubGateway extends MastraModelGateway {
                 : model.default_thinking_level,
             })),
         });
+        this.#fetchedAt = Date.now();
       } catch {
-        // Keep the last validated catalog; never substitute the public registry.
-        if (!this.#snapshot) throw new Error('ModelHub catalog is unavailable or invalid');
+        // Keep the last validated catalog for a short outage; never substitute the public registry.
+        if (!this.#snapshot || Date.now() - this.#fetchedAt >= CATALOG_STALE_MAX_MS)
+          throw new Error('ModelHub catalog is unavailable or invalid');
       }
-      this.#expires = Date.now() + 60000;
+      this.#expires = Date.now() + CATALOG_TTL_MS;
       return this.#snapshot;
     })();
     try {
@@ -216,6 +240,21 @@ export class ModelHubGateway extends MastraModelGateway {
     } finally {
       this.#infoPending = undefined;
     }
+  }
+  /**
+   * The catalog level `notches` steps below `level` (the model's default when unset), or undefined when the model
+   * has no lower level or the level is not on the off < low < medium < high < max scale.
+   */
+  async lowerReasoningLevel(modelId: string, level: string | undefined, notches = 1): Promise<string | undefined> {
+    const scale = ['off', 'low', 'medium', 'high', 'max'];
+    const product = (await this.catalog()).free_chat_models.find(model => model.id === modelId);
+    const current = scale.indexOf(level ?? product?.default_thinking_level ?? '');
+    if (!product || current < 0) return undefined;
+    const lower = product.thinking_options
+      .map(option => option.level)
+      .filter(candidate => scale.indexOf(candidate) >= 0 && scale.indexOf(candidate) < current)
+      .sort((a, b) => scale.indexOf(b) - scale.indexOf(a));
+    return lower[Math.min(Math.max(notches, 1), lower.length) - 1];
   }
   async modelOutputLimit(target: string): Promise<number | undefined> {
     await this.modelInfo();
@@ -328,6 +367,26 @@ export class ModelHubGateway extends MastraModelGateway {
           modelhub_thinking_level: option.level,
         };
         const meter = creatorMeterContext.getStore();
+        if (meter) {
+          const traceId = resolveCurrentSpan()?.traceId;
+          body.user = meter.userId;
+          body.metadata = {
+            ...body.metadata,
+            project_id: meter.projectId,
+            session_id: meter.projectId,
+            conversation_id: meter.conversationId,
+            trace_user_id: meter.userId,
+            job_id: meter.operationId,
+            ...(traceId ? { trace_id: traceId } : {}),
+          };
+          body.metadata.spend_logs_metadata = {
+            requested_model: product.id,
+            project_id: meter.projectId,
+            conversation_id: meter.conversationId,
+            job_id: meter.operationId,
+            ...(traceId ? { trace_id: traceId } : {}),
+          };
+        }
         if (body.creatorMeterRequired && !meter) throw new Error('Creator model request has no metering context');
         delete body.creatorMeterRequired;
         const serialized = JSON.stringify(body);
@@ -395,6 +454,12 @@ export class ModelHubGateway extends MastraModelGateway {
         );
       };
     };
+    const guardLogger = () => {
+      const operationId = creatorMeterContext.getStore()?.operationId;
+      const traceId = resolveCurrentSpan()?.traceId;
+      return (event: GuardEvent) =>
+        console.warn('[altflow reference-guard] ' + JSON.stringify({ operationId, traceId, modelId, ...event }));
+    };
     return {
       specificationVersion: model.specificationVersion,
       provider: model.provider,
@@ -416,8 +481,19 @@ export class ModelHubGateway extends MastraModelGateway {
         const settled =
           purpose === 'chat' && result.finishReason.unified === 'length'
             ? { ...result, content: result.content.filter(part => part.type !== 'tool-call') }
-            : result;
-        return (purpose === 'chat' && referenceOutputGuard(options.prompt)?.generate(settled)) || settled;
+            : purpose === 'chat'
+              ? {
+                  ...result,
+                  content: result.content.map(part =>
+                    part.type === 'tool-call'
+                      ? { ...part, input: repairToolCallInput(part.input, part.toolName) }
+                      : part,
+                  ),
+                }
+              : result;
+        return (
+          (purpose === 'chat' && referenceOutputGuard(options.prompt, guardLogger())?.generate(settled)) || settled
+        );
       },
       doStream: async (options: Parameters<ChatModel['doStream']>[0]) => {
         const logFinish = finishLogger();
@@ -447,7 +523,12 @@ export class ModelHubGateway extends MastraModelGateway {
                   );
                   inputs.clear();
                   if (part.finishReason.unified !== 'length') {
-                    for (const call of pending) controller.enqueue(call);
+                    for (const call of pending)
+                      controller.enqueue(
+                        call.type === 'tool-call'
+                          ? { ...call, input: repairToolCallInput(call.input, call.toolName) }
+                          : call,
+                      );
                   }
                   pending.length = 0;
                 }
@@ -456,7 +537,7 @@ export class ModelHubGateway extends MastraModelGateway {
             }),
           ),
         };
-        return (purpose === 'chat' && referenceOutputGuard(options.prompt)?.stream(settled)) || settled;
+        return (purpose === 'chat' && referenceOutputGuard(options.prompt, guardLogger())?.stream(settled)) || settled;
       },
     };
   }

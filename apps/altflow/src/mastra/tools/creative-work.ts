@@ -95,7 +95,7 @@ export const creativeWorkSchema = z
           .max(20),
       })
       .describe(
-        '可试玩的无状态短样段：从 start 出发，每个场景以 choices 或 ending 收束；不能用它冒充支持状态变量的完整剧本运行器',
+        '可试玩的无状态短样段：从 start 出发，每个场景必须以 choices 或 ending 收束，没有分支的过渡场景并入上一场景或只给一个选项；不能用它冒充支持状态变量的完整剧本运行器',
       ),
     z.object({
       ...common,
@@ -108,28 +108,49 @@ export const creativeWorkSchema = z
   ])
   .superRefine((work, ctx) => {
     const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
+    const quote = (names: Iterable<string>) => [...names].map(name => `「${name}」`).join('、');
+    const duplicates = (values: string[]) => new Set(values.filter((value, i) => values.indexOf(value) !== i));
     if (work.kind === 'characters') {
       const names = new Set(work.characters.map(person => person.name));
-      if (names.size !== work.characters.length) issue(['characters'], 'Character names must be unique');
+      const repeated = duplicates(work.characters.map(person => person.name));
+      if (repeated.size) issue(['characters'], `人物 name 不能重复，重复的有：${quote(repeated)}`);
       work.relationships?.forEach((relation, i) => {
-        if (!names.has(relation.from) || !names.has(relation.to) || relation.from === relation.to)
-          issue(['relationships', i], 'Relationships must connect two existing, different characters');
+        const missing = (['from', 'to'] as const).filter(end => !names.has(relation[end]));
+        for (const end of missing)
+          issue(
+            ['relationships', i, end],
+            `人物表里没有「${relation[end]}」，${end} 必须用 characters 里的精确 name（现有：${quote(names)}）`,
+          );
+        if (!missing.length && relation.from === relation.to)
+          issue(['relationships', i], `关系两端不能是同一个人物「${relation.from}」，from 和 to 必须是两个不同的人物`);
       });
     }
     if (work.kind === 'revision' && !work.before.trim() && !work.after.trim())
-      issue(['after'], 'Provide content to compare');
+      issue(['after'], 'before 和 after 不能同时为空，请提供要对比的内容');
     if (work.kind !== 'script') return;
     const scenes = new Map(work.scenes.map(scene => [scene.id, scene]));
-    if (scenes.size !== work.scenes.length) issue(['scenes'], 'Scene IDs must be unique');
-    if (!scenes.has(work.start)) issue(['start'], 'Start must reference an existing scene');
+    const repeatedScenes = duplicates(work.scenes.map(scene => scene.id));
+    if (repeatedScenes.size) issue(['scenes'], `场景 id 不能重复，重复的有：${quote(repeatedScenes)}`);
+    if (!scenes.has(work.start))
+      issue(['start'], `start 指向的场景「${work.start}」不存在，必须是 scenes 里某个场景的 id`);
     work.scenes.forEach((scene, i) => {
-      if (Boolean(scene.choices?.length) === Boolean(scene.ending))
-        issue(['scenes', i], 'Use either choices or an ending');
+      const hasChoices = Boolean(scene.choices?.length);
+      if (hasChoices && scene.ending) issue(['scenes', i], `场景「${scene.id}」同时有 choices 和 ending，只能保留一个`);
+      else if (!hasChoices && !scene.ending)
+        issue(
+          ['scenes', i],
+          `场景「${scene.id}」既没有 choices 也没有 ending，每个场景必须二选一（只是过渡的场景，并入上一场景，或给它一个单选项 choices）`,
+        );
       scene.choices?.forEach((choice, j) => {
-        if (!scenes.has(choice.to)) issue(['scenes', i, 'choices', j, 'to'], 'Choice target does not exist');
+        if (!scenes.has(choice.to))
+          issue(
+            ['scenes', i, 'choices', j, 'to'],
+            `场景「${scene.id}」的选项「${choice.label}」指向不存在的场景「${choice.to}」，to 必须是 scenes 里已有的 id`,
+          );
       });
-      if (new Set(scene.choices?.map(choice => choice.label)).size !== (scene.choices?.length ?? 0))
-        issue(['scenes', i, 'choices'], 'Choice labels must be distinct');
+      const repeatedLabels = duplicates(scene.choices?.map(choice => choice.label) ?? []);
+      if (repeatedLabels.size)
+        issue(['scenes', i, 'choices'], `场景「${scene.id}」的选项文字不能重复，重复的有：${quote(repeatedLabels)}`);
     });
     const visited = new Set<string>();
     const visit = (id: string): void => {
@@ -148,9 +169,13 @@ export const creativeWorkSchema = z
         }
       }
     }
-    if (canEnd.size !== scenes.size) issue(['scenes'], 'Every scene must have a route to an ending');
+    const stuck = [...scenes.keys()].filter(id => !canEnd.has(id));
+    if (stuck.length)
+      issue(['scenes'], `这些场景走不到任何结局：${quote(stuck)}，请让它们的选项最终通向带 ending 的场景`);
     visit(work.start);
-    if (visited.size !== scenes.size) issue(['scenes'], 'All scenes must be reachable from start');
+    const orphaned = [...scenes.keys()].filter(id => !visited.has(id));
+    if (orphaned.length)
+      issue(['scenes'], `这些场景从 start 出发无法到达：${quote(orphaned)}，请让某个选项指向它们，或删除它们`);
   });
 
 const displaySchema = z.object({ work: creativeWorkSchema });
@@ -187,13 +212,19 @@ const displayInputSchema = withInputNormalizer(toStandardSchema(displaySchema), 
 );
 
 export function shownWorkId(toolCallId: string) {
-  return 'work-' + toolCallId.replace(/[^a-z0-9]/gi, '').slice(-8).toLowerCase();
+  return (
+    'work-' +
+    toolCallId
+      .replace(/[^a-z0-9]/gi, '')
+      .slice(-8)
+      .toLowerCase()
+  );
 }
 
 export const creativeWorkTool = createTool({
   id: 'show_creative_work',
   description:
-    '把刚生成的实际创作成果及时展示在对话里，返回可被 ask_user.previewId 引用的 id。按内容选择 directions 方案对比（2–4 个）、characters 人物（1–6 个）及 relationships 关系图（最多 12 条）、outline 可展开的情节时间轴（1–12 个 beats，每个 summary 最多 500 字，details 最多 3000 字，emotion 与 details 可选）、script 可试玩的无状态分支样段（2–20 个场景，每个场景 1–20 个 blocks、最多 4 个 choices）、revision 修改前后对照（真实 before/after 与 reason）、excerpt 普通试写片段（最多 8000 字；剧本里的场景、每个 △ 动作、每位人物的每次发言、每个选项及跳转都各占一行）、document 其他文档的分节摘要（1–8 节，每节最多 3000 字，如世界观、受众、创作原则或修订）；每份新创作文档与重要修订都应有实际内容展示，不能只展示其中一份。内容超出上述数量或字数时，挑最值得讨论的部分，或拆成多次调用，不要硬塞进一次。directions、characters、beats、sections、scenes 等必须是 JSON 数组，不要编码成字符串。只放当前可讨论的精简成果，不放执行日志或内部资料。无需用户决定时展示后可继续；需要反馈时调用 ask_user 并用 previewId 引用这里返回的 id，不重复展示两遍，也不要把同一份内容再写进 ask_user。展示不等于用户确认，也不替代文件保存。',
+    '把刚生成的实际创作成果及时展示在对话里，返回可被 ask_user.previewId 引用的 id。按内容选择 directions 方案对比（2–4 个）、characters 人物（1–6 个）及 relationships 关系图（最多 12 条）、outline 可展开的情节时间轴（1–12 个 beats，每个 summary 最多 500 字，details 最多 3000 字，emotion 与 details 可选）、script 可试玩的无状态分支样段（2–20 个场景，每个场景 1–20 个 blocks、最多 4 个 choices；每个场景必须以 choices 或 ending 结尾，没有分支的过渡场景并入上一场景或只给一个选项）、revision 修改前后对照（真实 before/after 与 reason）、excerpt 普通试写片段（最多 8000 字；剧本里的场景、每个 △ 动作、每位人物的每次发言、每个选项及跳转都各占一行）、document 其他文档的分节摘要（1–8 节，每节最多 3000 字，如世界观、受众、创作原则或修订）；每份新创作文档与重要修订都应有实际内容展示，不能只展示其中一份。内容超出上述数量或字数时，挑最值得讨论的部分，或拆成多次调用，不要硬塞进一次。directions、characters、beats、sections、scenes 等必须是 JSON 数组，不要编码成字符串。只放当前可讨论的精简成果，不放执行日志或内部资料。是否需要用户决定遵循系统的「协作与授权规则」；需要提问时调用 ask_user 并用 previewId 引用这里返回的 id，不重复展示两遍，也不要把同一份内容再写进 ask_user。展示不等于用户确认，也不替代文件保存。',
   inputSchema: displayInputSchema,
   outputSchema: shownWorkSchema,
   execute: async (input, context) => ({

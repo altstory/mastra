@@ -80,7 +80,9 @@ async function setup(t, trace = false, persistedOptOut = false, gatewayOptions =
   });
   const agent = async (tools = {}, modelId = 'deepseek-v4-pro', memoryOptions = {}, agentOptions = {}) => {
     const compaction = new ContextCompaction({ gateway, storage });
-    const recovery = new OutputRecovery();
+    const recovery = new OutputRecovery({
+      lowerReasoning: (model, level, notches) => gateway.lowerReasoningLevel(model, level, notches),
+    });
     const instance = new Agent({
       id: 'test',
       name: 'test',
@@ -342,12 +344,74 @@ for (const mode of ['generate', 'stream'])
         if (longHistory) assert.match(JSON.stringify(main.messages), /<compacted-summary>/);
       });
 
+function addFlashModel(hub, levels) {
+  hub.state.catalog.free_chat_models.push({
+    id: 'deepseek-v4.1-flash',
+    display_name: 'Flash',
+    sort_order: 3,
+    default_thinking_level: levels.at(-1),
+    thinking_options: levels.map(level => ({
+      level,
+      target: `flash-${level}`,
+      supports_thinking_level: level !== 'off',
+      supports_thinking_budget: false,
+      billing_tier: 'FAST',
+    })),
+  });
+}
+
+for (const mode of ['generate', 'stream'])
+  test(`${mode}: a repair after a cut-off step thinks one notch less, and again less on the second repair`, async t => {
+    const { agent, hub } = await setup(t);
+    addFlashModel(hub, ['off', 'low', 'high', 'max']);
+    hub.state.onRequest = () => {
+      hub.state.finishReason = hub.state.requests.length <= 2 ? 'length' : 'stop';
+    };
+    const instance = await agent({}, 'deepseek-v4.1-flash');
+    const output = await instance[mode]('Write something long.', {
+      ...options,
+      maxSteps: 6,
+      providerOptions: { altflow: { reasoningLevel: 'max' } },
+    });
+    if (mode === 'stream') await output.consumeStream();
+    assert.deepEqual(
+      hub.state.requests.map(request => request.body.model),
+      ['flash-max', 'flash-high', 'flash-low'],
+    );
+  });
+
+test('a repair keeps the same reasoning level when the model has nothing lower', async t => {
+  const { agent, hub } = await setup(t);
+  addFlashModel(hub, ['off']);
+  hub.state.onRequest = () => {
+    hub.state.finishReason = hub.state.requests.length === 1 ? 'length' : 'stop';
+  };
+  const output = await (await agent({}, 'deepseek-v4.1-flash')).generate('Write something long.', options);
+  assert.equal(output.finishReason, 'stop');
+  assert.deepEqual(
+    hub.state.requests.map(request => request.body.model),
+    ['flash-off', 'flash-off'],
+  );
+});
+
+test('lowerReasoningLevel steps down the off < low < medium < high < max scale and never invents a level', async t => {
+  const { gateway, hub } = await setup(t);
+  addFlashModel(hub, ['off', 'low', 'high', 'max']);
+  assert.equal(await gateway.lowerReasoningLevel('deepseek-v4.1-flash', 'max'), 'high');
+  assert.equal(await gateway.lowerReasoningLevel('deepseek-v4.1-flash', 'high', 2), 'off');
+  assert.equal(await gateway.lowerReasoningLevel('deepseek-v4.1-flash', 'high', 5), 'off');
+  assert.equal(await gateway.lowerReasoningLevel('deepseek-v4.1-flash', undefined), 'high');
+  assert.equal(await gateway.lowerReasoningLevel('deepseek-v4.1-flash', 'off'), undefined);
+  assert.equal(await gateway.lowerReasoningLevel('deepseek-v4.1-flash', 'auto'), undefined);
+  assert.equal(await gateway.lowerReasoningLevel('unknown-model', 'high'), undefined);
+});
+
 test('DSH pressure policy reserves output, headroom and recent verbatim history', () => {
   assert.deepEqual(contextPolicy(1000000), {
     window: 262144,
-    output: 8192,
-    threshold: 188416,
-    retain: 40632,
+    output: 32768,
+    threshold: 163840,
+    retain: 36700,
   });
 });
 

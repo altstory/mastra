@@ -136,7 +136,7 @@ test('retired model preferences fall back to the Qwen default without old reason
   const id = JSON.stringify(['creator-agent', 'chat-alice']);
   const response = await f.request('alice', 'thread', id, {
     patch: {
-      selection: { provider: 'altflow', model: 'deepseek-v4-pro' },
+      selection: { provider: 'openai', model: 'gpt-4o' },
       modelSettings: { teamwork: true, providerOptions: { altflow: { reasoningLevel: 'off' } } },
     },
   });

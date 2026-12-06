@@ -7,6 +7,8 @@ import { MastraCompositeStore } from '@mastra/core/storage';
 import { DuckDBStore } from '@mastra/duckdb';
 import { LibSQLStore } from '@mastra/libsql';
 import { MastraStorageExporter, Observability } from '@mastra/observability';
+import { createClient } from '@libsql/client';
+import { createCreatorMeter, creatorMeterContext } from '../src/mastra/creator-meter.ts';
 import { ModelHubGateway } from '../src/mastra/modelhub-gateway.ts';
 import { HistoryMemory } from '../src/mastra/agents/history-memory.ts';
 import { internalReferencePolicy, referenceRedirect } from '../src/mastra/agents/internal-reference-policy.ts';
@@ -70,6 +72,38 @@ test('a ModelHub output limit preserves existing text and never commits that ste
     ]);
   assert.deepEqual(finishLogs[2].discardedTools, []);
   assert.equal(finishLogs[0].outputTokens, parts.at(-1).usage.outputTokens.total);
+});
+
+test('malformed tool-call JSON is repaired before it reaches the agent loop', async t => {
+  const hub = await modelHubFixture();
+  t.after(hub.close);
+  const gateway = new ModelHubGateway({ apiKey: 'test', baseURL: hub.baseURL });
+  const model = await gateway.resolveLanguageModel({ modelId: 'deepseek-v4-pro' });
+  const options = {
+    prompt: [{ role: 'user', content: [{ type: 'text', text: 'Ask me.' }] }],
+    tools: [{ type: 'function', name: 'ask_user', inputSchema: { type: 'object' } }],
+  };
+  const raw = '{"title":"下一步","question":"他说"你好"然后走了","options":[{"label":"甲"},{"label":"乙"}],}';
+  hub.state.toolCall = { name: 'ask_user', rawArguments: raw };
+  hub.state.finishReason = 'tool_calls';
+  const parts = [];
+  for await (const part of (await model.doStream(options)).stream) parts.push(part);
+  const streamed = parts.filter(part => part.type === 'tool-call').map(part => JSON.parse(part.input));
+  assert.deepEqual(streamed, [
+    { title: '下一步', question: '他说"你好"然后走了', options: [{ label: '甲' }, { label: '乙' }] },
+  ]);
+  const generated = (await model.doGenerate(options)).content.filter(part => part.type === 'tool-call');
+  assert.deepEqual(
+    generated.map(part => JSON.parse(part.input)),
+    streamed,
+  );
+  hub.state.toolCall = { name: 'ask_user', rawArguments: 'not json at all' };
+  const hopeless = [];
+  for await (const part of (await model.doStream(options)).stream) hopeless.push(part);
+  assert.deepEqual(
+    hopeless.filter(part => part.type === 'tool-call').map(part => part.input),
+    ['not json at all'],
+  );
 });
 
 test('creator records a normal script choice in internal working memory and continues the creative reply', async t => {
@@ -258,6 +292,64 @@ test('ModelHub catalog drives listing and real SDK request routing, including ca
   assert.equal(hub.state.requests[2].body.model, 'new-qwen-route', 'temporary failure retains validated snapshot');
 });
 
+test('metered requests carry user, project and conversation attribution to ModelHub', async t => {
+  const hub = await modelHubFixture();
+  t.after(hub.close);
+  const db = createClient({ url: ':memory:' });
+  t.after(() => db.close());
+  await db.batch([
+    'CREATE TABLE creator_gateway_receipts (id TEXT PRIMARY KEY, state TEXT NOT NULL)',
+    "INSERT INTO creator_gateway_receipts VALUES ('op-1', 'accepted')",
+  ]);
+  await createCreatorMeter(db);
+  const gateway = new ModelHubGateway({ apiKey: 'server-test-key', baseURL: hub.baseURL });
+  const model = await gateway.resolveLanguageModel({ modelId: 'qwen3.8-max' });
+  const prompt = [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }];
+  await creatorMeterContext.run(
+    { db, operationId: 'op-1', userId: 'user-1', projectId: 'p_1', conversationId: 'c_1', tokenBudget: 262144 },
+    () => model.doGenerate({ prompt, providerOptions: { altflow: { creatorMeterRequired: true } } }),
+  );
+  await model.doGenerate({ prompt });
+  const [metered, plain] = hub.state.requests.map(request => request.body);
+  assert.equal(metered.user, 'user-1');
+  assert.equal(metered.metadata.project_id, 'p_1');
+  assert.equal(metered.metadata.session_id, 'p_1');
+  assert.equal(metered.metadata.conversation_id, 'c_1');
+  assert.equal(metered.metadata.trace_user_id, 'user-1');
+  assert.equal(metered.metadata.job_id, 'op-1');
+  assert.deepEqual(
+    { ...metered.metadata.spend_logs_metadata, trace_id: undefined },
+    { requested_model: 'qwen3.8-max', project_id: 'p_1', conversation_id: 'c_1', job_id: 'op-1', trace_id: undefined },
+  );
+  assert.equal(metered.metadata.modelhub_product_model, 'qwen3.8-max');
+  assert.equal(plain.user, undefined);
+  assert.equal(plain.metadata.project_id, undefined);
+});
+
+test('the catalog is cached for 30 seconds and a failed refresh is tolerated for five minutes', async t => {
+  const hub = await modelHubFixture();
+  t.after(hub.close);
+  const gateway = new ModelHubGateway({ apiKey: 'test', baseURL: hub.baseURL });
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  await gateway.catalog();
+  t.mock.timers.setTime(now + 29_000);
+  await gateway.catalog();
+  assert.equal(hub.state.catalogs, 1);
+  t.mock.timers.setTime(now + 31_000);
+  await gateway.catalog();
+  assert.equal(hub.state.catalogs, 2);
+  hub.state.unavailable = true;
+  t.mock.timers.setTime(now + 31_000 + 120_000);
+  assert.equal((await gateway.catalog()).config_version, 1, 'a short outage keeps the validated snapshot');
+  t.mock.timers.setTime(now + 31_000 + 299_000);
+  assert.equal((await gateway.catalog()).config_version, 1);
+  t.mock.timers.setTime(now + 31_000 + 301_000);
+  await assert.rejects(gateway.catalog(), /unavailable/);
+  hub.state.unavailable = false;
+  assert.equal((await gateway.catalog()).config_version, 1, 'recovery restores the catalog');
+});
+
 test('the inference trace records the effective ModelHub settings sent over HTTP', async t => {
   const hub = await modelHubFixture();
   t.after(hub.close);
@@ -318,7 +410,13 @@ test('invalid or unavailable first catalog fails closed', async t => {
       catalog.free_chat_models.push(catalog.free_chat_models[0]);
     },
     catalog => {
-      catalog.free_chat_models[0].default_thinking_level = 'missing';
+      delete catalog.billing_tiers;
+    },
+    catalog => {
+      catalog.billing_tiers['internal-deepseek-route'] = 'PLATINUM';
+    },
+    catalog => {
+      for (const model of catalog.free_chat_models) model.default_thinking_level = 'missing';
     },
   ]) {
     const original = structuredClone(hub.state.catalog);
@@ -331,6 +429,45 @@ test('invalid or unavailable first catalog fails closed', async t => {
   assert.throws(() => new ModelHubGateway({ apiKey: 'test-key', baseURL: 'http://untrusted.example/v1' }));
 });
 
+test('one malformed catalog model is skipped while the rest stay available', async t => {
+  const hub = await modelHubFixture();
+  t.after(hub.close);
+  const valid = hub.state.catalog.free_chat_models.map(model => model.id);
+  const template = hub.state.catalog.free_chat_models[0];
+  for (const corrupt of [
+    model => {
+      model.id = 'ZHIPU/GLM-5.4';
+    },
+    model => {
+      model.default_thinking_level = 'missing';
+    },
+    model => {
+      model.thinking_options[0].billing_tier = undefined;
+    },
+    model => {
+      model.thinking_options[0].level = 'extreme';
+      model.default_thinking_level = 'extreme';
+    },
+  ]) {
+    const original = structuredClone(hub.state.catalog);
+    const extra = structuredClone(template);
+    extra.id = 'extra-model';
+    corrupt(extra);
+    hub.state.catalog.free_chat_models.push(extra);
+    const warnings = [];
+    t.mock.method(console, 'warn', message => warnings.push(String(message)));
+    const catalog = await new ModelHubGateway({ apiKey: 'test-key', baseURL: hub.baseURL }).catalog();
+    t.mock.restoreAll();
+    assert.deepEqual(
+      catalog.free_chat_models.map(model => model.id),
+      valid,
+    );
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /skipped invalid catalog model/);
+    hub.state.catalog = original;
+  }
+});
+
 test('catalog publishes names and supported reasoning; a selected level controls the upstream route', async t => {
   const hub = await modelHubFixture();
   t.after(hub.close);
@@ -339,6 +476,7 @@ test('catalog publishes names and supported reasoning; a selected level controls
     target: 'qwen-no-thinking',
     supports_thinking_level: false,
     supports_thinking_budget: false,
+    billing_tier: 'FAST',
   });
   const gateway = new ModelHubGateway({ apiKey: 'test-key', baseURL: hub.baseURL });
   const providers = await gateway.fetchProviders();
@@ -374,6 +512,7 @@ test('model/info supplies exact per-reasoning route capacities without guessing 
     target: 'qwen-no-thinking',
     supports_thinking_level: false,
     supports_thinking_budget: false,
+    billing_tier: 'FAST',
   });
   hub.state.info.data.push(
     { model_name: 'qwen-no-thinking', model_info: { max_input_tokens: 991808, context_window: 1048576 } },
@@ -424,9 +563,32 @@ test('gateway bounds output by the model/info limit and the product ceiling', as
   assert.equal(hub.state.requests.at(-1).body.max_tokens, 100);
 });
 
-test('deployment model policy supports Qwen medium and all four DeepSeek Flash levels', async t => {
-  const { conversationModels, defaultReasoningLevel, defaultReasoningLevels } =
-    await import('../src/mastra/model-policy.ts');
+test('a model with no declared output limit gets the 32768 fallback, and agent steps are capped at it', async t => {
+  const hub = await modelHubFixture();
+  t.after(hub.close);
+  const gateway = new ModelHubGateway({ apiKey: 'test', baseURL: hub.baseURL });
+  assert.equal((await gateway.modelInfo())['internal-qwen-route'], 983616);
+  assert.equal(await gateway.modelOutputLimit('internal-qwen-route'), undefined);
+  const model = await gateway.resolveLanguageModel({ modelId: 'qwen3.8-max' });
+  const prompt = [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }];
+  await model.doGenerate({ prompt });
+  assert.equal(hub.state.requests.at(-1).body.max_tokens, 32768);
+  await model.doGenerate({ prompt, maxOutputTokens: 65536 });
+  assert.equal(hub.state.requests.at(-1).body.max_tokens, 32768);
+  await model.doGenerate({ prompt, maxOutputTokens: 1000 });
+  assert.equal(hub.state.requests.at(-1).body.max_tokens, 1000);
+
+  const { ContextCompaction } = await import('../src/mastra/context-compaction.ts');
+  const compaction = new ContextCompaction({ gateway, storage: {} });
+  const step = settings =>
+    compaction.processInputStep({ state: {}, modelSettings: settings }).modelSettings.maxOutputTokens;
+  assert.equal(step(undefined), 32768);
+  assert.equal(step({ maxOutputTokens: 100000 }), 32768);
+  assert.equal(step({ maxOutputTokens: 4096 }), 4096);
+});
+
+test('deployment exposes every catalog model with Qwen medium and all four DeepSeek Flash levels', async t => {
+  const { defaultReasoningLevel, defaultReasoningLevels } = await import('../src/mastra/model-policy.ts');
   const hub = await modelHubFixture();
   t.after(hub.close);
   const qwen = hub.state.catalog.free_chat_models[1];
@@ -441,17 +603,22 @@ test('deployment model policy supports Qwen medium and all four DeepSeek Flash l
       target: level === 'off' ? 'deepseek-flash' : 'deepseek-flash-thinking',
       supports_thinking_level: level !== 'off',
       supports_thinking_budget: false,
+      billing_tier: 'FAST',
     })),
   });
   const gateway = new ModelHubGateway({
     apiKey: 'test',
     baseURL: hub.baseURL,
-    allowedModels: conversationModels,
     defaultReasoningLevel,
     defaultReasoningLevels,
   });
   const provider = (await gateway.fetchProviders()).altflow;
-  assert.deepEqual([...provider.models].sort(), ['deepseek-v4.1-flash', 'qwen3.8-flash', 'qwen3.8-max']);
+  assert.deepEqual([...provider.models].sort(), [
+    'deepseek-v4-pro',
+    'deepseek-v4.1-flash',
+    'qwen3.8-flash',
+    'qwen3.8-max',
+  ]);
   for (const id of ['qwen3.8-flash', 'qwen3.8-max']) {
     assert.equal(provider.modelReasoning[id].defaultLevel, 'medium');
     const model = await gateway.resolveLanguageModel({ modelId: id });
@@ -470,7 +637,7 @@ test('deployment model policy supports Qwen medium and all four DeepSeek Flash l
     assert.equal(body.modelhub_reasoning_effort, level === 'off' ? undefined : level);
   }
   await assert.rejects(deepseek.doGenerate({ prompt, providerOptions: { altflow: { reasoningLevel: 'medium' } } }));
-  await assert.rejects(gateway.resolveLanguageModel({ modelId: 'deepseek-v4-pro' }));
+  await assert.rejects(gateway.resolveLanguageModel({ modelId: 'not-in-the-catalog' }));
 });
 
 test('a hung ModelHub upstream is aborted by the configured no-progress timeout', async t => {

@@ -270,3 +270,9 @@ Office 和带文字层的 PDF 显示提取正文，不保证保留原始排版�
 知识库和 Skill 原本就提供给创作 Agent；按当前任务加载，而非每次注入整个资料库。正文写作明确要求读取 `interactive-script-writing` 与 `screenplay-polish`，后者复用现有对白、人物声音与动作设计知识页。`prepare:references` 会发布新增和更新的 Skill，账号工作区通过已发布版本加载；不启用已暂停的整体质检。
 
 DeepSeek V4.1 Flash 的部署默认推理档位为 `high`，Qwen 仍沿用 `medium`。前端读取同一模型目录；用户显式选择的 `off` / `low` / `high` / `max` 优先于默认值。
+
+### 提问与可选建议
+
+Agent 在关键信息无法合理假设、协作中存在会实质改变后续创作且尚待用户决定的取舍，或用户要求阶段评审时调用 `ask_user`。正常成果用 `show_creative_work` 展示；任务完成后可用 `suggest_replies` 返回 1–3 条原样发送的后续消息。应用层结束钩子避免建议成功后再调用模型，同时保留混合工具、未完成任务及新用户输入的继续执行。子 Agent 不提供建议工具。
+
+前端部署、共享技能发布及完整状态约定见 [交互设计](docs/ask-user-interaction-redesign.md)。

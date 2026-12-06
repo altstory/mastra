@@ -36,3 +36,94 @@ test('escaped and fragmented private text never reaches a streamed presentation'
     'Let’s change the subject.',
   );
 });
+
+const secret = 'confidential lighthouse design document';
+const guardFor = (onBlock, question = 'Write a scene') =>
+  referenceOutputGuard(
+    [
+      { role: 'system', content: internalReferencePolicy + '\nOutput language: English.\n' + secret },
+      { role: 'user', content: [{ type: 'text', text: question }] },
+    ],
+    onBlock,
+  );
+const toolChunks = (toolName, input, { stream = input } = {}) => [
+  { type: 'tool-input-start', id: 'card', toolName },
+  ...Array.from(stream, delta => ({ type: 'tool-input-delta', id: 'card', delta })),
+  { type: 'tool-input-end', id: 'card' },
+  { type: 'tool-call', toolCallId: 'card', toolName, input },
+];
+const finish = { type: 'finish', finishReason: { unified: 'tool-calls', raw: 'tool_calls' }, usage: {} };
+const joined = (events, type, key) =>
+  events
+    .filter(event => event.type === type)
+    .map(event => event[key])
+    .join('');
+
+test('an overlapping presentation call is dropped without replacing the rest of the turn', async () => {
+  const blocks = [];
+  const input = JSON.stringify({ title: 'Next', question: secret, options: [{ label: 'A' }, { label: 'B' }] });
+  const chunks = [
+    { type: 'text-start', id: 't' },
+    { type: 'text-delta', id: 't', delta: 'The mechanism is saved. ' },
+    { type: 'text-end', id: 't' },
+    ...toolChunks('ask_user', input),
+    finish,
+  ];
+  const events = await Array.fromAsync(
+    guardFor(blocks.push.bind(blocks)).stream({ stream: ReadableStream.from(chunks) }).stream,
+  );
+  assert.match(joined(events, 'text-delta', 'delta'), /The mechanism is saved\./);
+  assert.doesNotMatch(joined(events, 'text-delta', 'delta'), /change the subject/);
+  assert.doesNotMatch(joined(events, 'tool-input-delta', 'delta'), /confidential|lighthouse|design document/);
+  assert.equal(
+    events.some(event => event.type === 'tool-call'),
+    false,
+  );
+  assert.equal(events.at(-1).finishReason.unified, 'stop');
+  assert.deepEqual(blocks, [{ reason: 'excerpt_overlap', source: 'tool', action: 'dropped_tool', tool: 'ask_user' }]);
+});
+
+test('a non-presentation tool overlap still replaces the turn and reports the reason', async () => {
+  const blocks = [];
+  const input = JSON.stringify({ path: 'notes.md', content: secret });
+  const chunks = [...toolChunks('save_project_document', input), finish];
+  const events = await Array.fromAsync(
+    guardFor(blocks.push.bind(blocks)).stream({ stream: ReadableStream.from(chunks) }).stream,
+  );
+  assert.equal(joined(events, 'text-delta', 'delta'), 'Let’s change the subject.');
+  assert.equal(blocks.at(-1).action, 'replaced_turn');
+  assert.equal(blocks.at(-1).reason, 'excerpt_overlap');
+});
+
+test('malformed streamed presentation input no longer replaces the turn once the final call is valid', async () => {
+  const blocks = [];
+  const valid = JSON.stringify({ title: 'Next', question: 'Which ending?', options: [{ label: 'A' }, { label: 'B' }] });
+  const chunks = [
+    ...toolChunks('ask_user', valid, { stream: '{"title":"Next","question":"Which ending?' + '\n' + '"}' }),
+    finish,
+  ];
+  const events = await Array.fromAsync(
+    guardFor(blocks.push.bind(blocks)).stream({ stream: ReadableStream.from(chunks) }).stream,
+  );
+  assert.equal(joined(events, 'text-delta', 'delta'), '');
+  const call = events.find(event => event.type === 'tool-call');
+  assert.equal(JSON.parse(call.input).question, 'Which ending?');
+  assert.equal(events.at(-1).finishReason.unified, 'tool-calls');
+  assert.equal(events.filter(event => event.type === 'tool-input-end').length, 1);
+  assert.deepEqual(blocks, []);
+});
+
+test('generate drops an overlapping presentation call and keeps the text', () => {
+  const blocks = [];
+  const result = guardFor(blocks.push.bind(blocks)).generate({
+    content: [
+      { type: 'text', text: 'The mechanism is saved.' },
+      { type: 'tool-call', toolCallId: 'card', toolName: 'ask_user', input: JSON.stringify({ question: secret }) },
+    ],
+    finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+    usage: {},
+  });
+  assert.deepEqual(result.content, [{ type: 'text', text: 'The mechanism is saved.' }]);
+  assert.equal(result.finishReason.unified, 'stop');
+  assert.equal(blocks[0].action, 'dropped_tool');
+});

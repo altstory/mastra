@@ -126,6 +126,13 @@ for (const mode of ['stream', 'generate']) {
         storage,
         options: { ...CREATOR_MEMORY_OPTIONS, semanticRecall: false, generateTitle: false },
       });
+      const creativeMemory = creativeMemoryProcessor({
+        store,
+        memory: messages,
+        projects,
+        preferences,
+        files: files.store,
+      });
       const agent = new Agent({
         id: 'creator-agent',
         name: 'Creator',
@@ -136,9 +143,8 @@ for (const mode of ['stream', 'generate']) {
           memory,
           new DisabledRecallMemory({ storage, options: { generateTitle: false } }),
         ),
-        inputProcessors: [
-          creativeMemoryProcessor({ store, memory: messages, projects, preferences, files: files.store }),
-        ],
+        inputProcessors: [creativeMemory],
+        outputProcessors: [creativeMemory],
       });
       new Mastra({ agents: { creator: agent }, storage });
       return agent;
@@ -192,6 +198,44 @@ for (const mode of ['stream', 'generate']) {
     const stranger = JSON.stringify(await run('bob', '你好。', [], 'bob'));
     assert.ok(!stranger.includes('反馈先指出问题再给建议'));
     assert.ok(!stranger.includes('山猫轩十二集互动漫剧'));
+
+    const eventType = 'data-creator-memory-references';
+    const savedReferences = async threadId => {
+      const result = await messages.listMessages({ threadId, resourceId: 'altflow:alice' });
+      return result.messages.flatMap(message => message.content.parts.filter(part => part.type === eventType));
+    };
+    const bobMessages = await messages.listMessages({ threadId: 'bob', resourceId: 'altflow:bob' });
+    const bobReply = bobMessages.messages.findLast(message => message.role === 'assistant');
+    assert.deepEqual(bobReply?.content.parts.find(part => part.type === eventType)?.data, []);
+    assert.deepEqual(
+      (await savedReferences('d')).at(-1)?.data,
+      ['反馈先指出问题再给建议'],
+      'only the current account and current project can contribute memories',
+    );
+    const before = (await savedReferences('d')).length;
+    const start = edge.requests.length;
+    edge.responses.push({ text: '先说问题，再给你建议。' });
+    const annotated = await agent[mode]('评价一下这个想法。', {
+      memory: { thread: 'd', resource: 'altflow:alice' },
+      requestContext: context('alice'),
+      maxSteps: 3,
+    });
+    if (mode === 'stream') {
+      const events = [];
+      for await (const event of annotated.fullStream) {
+        if (event.type === eventType) events.push(event.data);
+      }
+      assert.deepEqual(events, [['反馈先指出问题再给建议']]);
+    }
+    assert.equal(await annotated.text, '先说问题，再给你建议。');
+    assert.deepEqual(
+      (await savedReferences('d')).slice(before).map(part => part.data),
+      [['反馈先指出问题再给建议']],
+    );
+
+    const calls = edge.requests.slice(start);
+    assert.equal(calls.length, 1, 'memory display does not require another model call');
+    assert.ok(!calls[0].tools?.some(tool => tool.function.name === 'report_memory_references'));
 
     await run('c', '我还没决定。', [
       remember({
@@ -315,6 +359,35 @@ for (const mode of ['stream', 'generate']) {
     assert.equal((await store.read('alice')).find(entry => entry.key === 'user-name')?.content, '青榆');
     assert.match(await webRun('alice', 'free:two', '你记得我的姓名吗？'), /青榆/);
     assert.doesNotMatch(await webRun('bob', 'free:other', '你记得我的姓名吗？'), /青榆/);
+    const declaredStyle = '我以后写剧本都想要简洁有力。';
+    await webRun('alice', 'free:one', declaredStyle, [
+      remember({ kind: 'author_preference', key: 'writing-style', content: '简洁有力', evidence: declaredStyle }),
+    ]);
+    for (const thread of ['free:one', 'free:two']) {
+      const request = await webRun('alice', thread, '帮我写第二集。');
+      assert.match(request, /青榆/);
+      assert.match(request, /简洁有力/);
+      const history = await messages.listMessages({ threadId: thread, resourceId: 'altflow-creator:alice' });
+      const reply = history.messages.findLast(message => message.role === 'assistant');
+      assert.deepEqual(reply?.content.parts.findLast(part => part.type === eventType)?.data, ['青榆', '简洁有力']);
+    }
+    const address = '用户要求以后用「云舟老师」称呼自己，适用于所有对话中的称呼与问候。';
+    await store.write('alice', undefined, 0, {
+      kind: 'author_preference',
+      key: 'preferred-address',
+      status: 'confirmed',
+      content: address,
+      source: { threadId: 'settings', messageId: 'settings-ui', quote: address },
+    });
+    edge.responses.push({ text: '云舟老师。有什么想做的，直接说。' });
+    await webRun('alice', 'free:new', '你该叫我啥啊？');
+    const fresh = await messages.listMessages({ threadId: 'free:new', resourceId: 'altflow-creator:alice' });
+    const answer = fresh.messages.findLast(message => message.role === 'assistant');
+    assert.deepEqual(answer?.content.parts.findLast(part => part.type === eventType)?.data, [
+      address,
+      '青榆',
+      '简洁有力',
+    ]);
     await webRun('alice', 'free:one', '这个项目暂定叫松岚。', [
       remember({ kind: 'project_agreement', key: 'work-name', content: '松岚', evidence: '这个项目暂定叫松岚。' }),
     ]);

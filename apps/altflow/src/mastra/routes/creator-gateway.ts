@@ -11,12 +11,16 @@ import { registerApiRoute } from '@mastra/core/server';
 import { ALTFLOW_ACCOUNT_RESOURCE_KEY } from '@mastra/altflow-tools';
 import { z } from 'zod';
 import type { createAltFlowAuth } from '../altflow-auth';
-import { creatorGatewayContextKey, creatorResourceId, creatorThreadId } from '../creator-gateway-auth';
+import {
+  creatorGatewayContextKey,
+  creatorResourceId,
+  creatorThreadId,
+  type CreatorGatewayClaims,
+} from '../creator-gateway-auth';
 import type { ModelHubGateway } from '../modelhub-gateway';
 import {
   createCreatorMeter,
   creatorMeterContext,
-  creatorProductModels,
   creatorUsage,
   creatorAllowance,
   grantCreatorAllowance,
@@ -53,6 +57,13 @@ function creatorFileEntry(file: UserFile) {
   };
 }
 const nativeImageTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const imageByteLimit = 10 * 1024 * 1024;
+const askAnswerWithAttachments = z
+  .strictObject({
+    answer: z.string().max(4000),
+    attachments: z.array(attachmentId).min(1).max(8),
+  })
+  .refine(value => new Set(value.attachments).size === value.attachments.length);
 const messageSchema = z
   .strictObject({
     resourceId: z.string(),
@@ -109,6 +120,25 @@ export async function creatorGatewayRoutes({
   )`);
 
   await createCreatorMeter(db);
+
+  /** Resolves uploaded-file ids for one conversation; shared by user messages and ask_user answers. */
+  const resolveAttachments = (owner: string, thread: string, ids: string[]) =>
+    files.run({ owner, root: thread }, async () => {
+      const entries = new Map(
+        (await files.list(owner))
+          .filter(file => file.path.startsWith('/uploads/'))
+          .map(file => [fileId(file.path, String(file.updatedAt)), file]),
+      );
+      const attached: UserFile[] = [];
+      for (const id of ids) {
+        const file = entries.get(id);
+        if (!file) return { ok: false, status: 404, error: 'Attachment unavailable' } as const;
+        attached.push(file);
+      }
+      const imageBytes = attached.reduce((sum, file) => sum + (nativeImageTypes.has(file.mimeType) ? file.size : 0), 0);
+      if (imageBytes > imageByteLimit) return { ok: false, status: 400, error: 'Images exceed size limit' } as const;
+      return { ok: true, files: attached } as const;
+    });
   await db.execute(`CREATE TABLE IF NOT EXISTS creator_gateway_approvals (
     operation_id TEXT NOT NULL, tool_call_id TEXT NOT NULL, answer_hash TEXT NOT NULL,
     receipt TEXT, PRIMARY KEY(operation_id, tool_call_id)
@@ -183,13 +213,20 @@ export async function creatorGatewayRoutes({
   };
 
   const meters = new Map<string, CreatorMeter>();
-  const operationMeter = (operationId: string, tokenBudget: number) => {
+  const operationMeter = (
+    operationId: string,
+    tokenBudget: number,
+    claims: Pick<CreatorGatewayClaims, 'userId' | 'projectId' | 'conversationId'>,
+  ) => {
     let meter = meters.get(operationId);
     if (!meter) {
       meter = {
         db,
         operationId,
         tokenBudget,
+        userId: claims.userId,
+        projectId: claims.projectId,
+        conversationId: claims.conversationId,
         background: new Set(),
         controller: new AbortController(),
         onRootWake: async runId => {
@@ -224,7 +261,10 @@ export async function creatorGatewayRoutes({
         if (outputWatchers.get(id) !== watcher) return;
         if (reason === 'suspended') {
           const row = (
-            await db.execute({ sql: 'SELECT thread,resource,run_id FROM creator_gateway_receipts WHERE id=?', args: [id] })
+            await db.execute({
+              sql: 'SELECT thread,resource,run_id FROM creator_gateway_receipts WHERE id=?',
+              args: [id],
+            })
           ).rows[0];
           if (row && (await awaitingUser(String(row.thread), String(row.resource), row.run_id)))
             await db.execute({
@@ -290,7 +330,7 @@ export async function creatorGatewayRoutes({
   return [
     route('catalog', 'GET', async () => {
       const snapshot = await catalog.catalog();
-      const models = snapshot.free_chat_models.filter(model => creatorProductModels.has(model.id));
+      const models = snapshot.free_chat_models;
       const defaultModelId =
         models.find(model => 'altflow/' + model.id === defaultConversationModel)?.id ?? models[0]?.id;
       if (!defaultModelId) return Response.json({ error: 'Creator model catalog unavailable' }, { status: 503 });
@@ -369,6 +409,16 @@ export async function creatorGatewayRoutes({
         for (const message of messages) {
           ids.push(message.id);
           for (const part of message.content.parts) {
+            // Uploads attached to ask_user answers live in the tool result, not in a user message.
+            if (part.type === 'tool-invocation' && part.toolInvocation.toolName === 'ask_user') {
+              const answered = part.toolInvocation.state === 'result' ? part.toolInvocation.result : undefined;
+              if (!answered || typeof answered !== 'object' || !('attachments' in answered)) continue;
+              for (const item of Array.isArray(answered.attachments) ? answered.attachments : []) {
+                if (typeof item?.path === 'string' && /^\/uploads\/[^/\r\n]+\/[^\r\n]+$/.test(item.path))
+                  attachmentPaths.add(item.path);
+              }
+              continue;
+            }
             if (part.type !== 'text' || (message.role !== 'user' && message.role !== 'signal')) continue;
             for (const marker of part.text.matchAll(
               /<attachment>\s*(\/uploads\/[^/\r\n]+\/[^\r\n]+)\r?\n<\/attachment>/g,
@@ -551,7 +601,11 @@ export async function creatorGatewayRoutes({
         const { runs } = await agent.listSuspendedRuns({ threadId: thread, resourceId: resource });
         if (running !== row.run_id) {
           const run = runs.find(item => item.runId === row.run_id);
-          state = !run ? 'interrupted' : run.toolCalls.some(call => ['ask_user', 'submit_plan'].includes(call.toolName ?? '')) ? 'suspended' : state;
+          state = !run
+            ? 'interrupted'
+            : run.toolCalls.some(call => ['ask_user', 'submit_plan'].includes(call.toolName ?? ''))
+              ? 'suspended'
+              : state;
           if (state !== 'accepted') await setState(claims.operationId, state);
         }
       }
@@ -617,14 +671,31 @@ export async function creatorGatewayRoutes({
           .safeParse(tool.suspendPayload);
         if (!prompt.success || !approved) return new Response(null, { status: 400 });
         const options = prompt.data.options?.map(item => item.label) ?? [];
+        if (answer && typeof answer === 'object' && !Array.isArray(answer)) {
+          const reply = askAnswerWithAttachments.safeParse(answer);
+          if (!reply.success) return new Response(null, { status: 422 });
+          const resolved = await resolveAttachments(claims.userId, thread, reply.data.attachments);
+          if (!resolved.ok) return Response.json({ error: resolved.error }, { status: resolved.status });
+          answer = {
+            answer: reply.data.answer.trim(),
+            attachments: resolved.files.map(file => ({
+              id: fileId(file.path, String(file.updatedAt)),
+              name: file.name,
+              path: file.path,
+              mediaType: file.mimeType,
+            })),
+          };
+        }
         const valid =
-          typeof answer === 'string'
-            ? answer.trim().length > 0 && answer.length <= 4000
-            : prompt.data.selectionMode === 'multi_select' &&
-              Array.isArray(answer) &&
-              answer.length > 0 &&
-              new Set(answer).size === answer.length &&
-              answer.every(item => options.includes(item));
+          answer && typeof answer === 'object' && !Array.isArray(answer)
+            ? true
+            : typeof answer === 'string'
+              ? answer.trim().length > 0 && answer.length <= 4000
+              : prompt.data.selectionMode === 'multi_select' &&
+                Array.isArray(answer) &&
+                answer.length > 0 &&
+                new Set(answer).size === answer.length &&
+                answer.every(item => options.includes(item));
         if (typeof answer === 'string') answer = answer.trim();
         if (!valid) return new Response(null, { status: 422 });
       } else {
@@ -652,7 +723,7 @@ export async function creatorGatewayRoutes({
       const requestContext = scopedContext(claims, resource);
       if (parsed.data.locale) requestContext.set(creatorLocaleKey, parsed.data.locale);
       const output = await creatorMeterContext
-        .run(operationMeter(operationId, tokenBudget), () =>
+        .run(operationMeter(operationId, tokenBudget, claims), () =>
           agent.resumeStream(answer, {
             runId,
             toolCallId,
@@ -753,8 +824,9 @@ export async function creatorGatewayRoutes({
           return Response.json({ error: 'No matching creator run' }, { status: 409 });
         const prior = await lookupSteer(steerId);
         if (prior) return steerResponse(prior);
-        if (!['accepted', 'suspended'].includes(String(existing.state)))
-          return Response.json({ error: 'Creator run ended' }, { status: 409 });
+        if (existing.state === 'suspended')
+          return Response.json({ error: 'Creator run awaiting user' }, { status: 409 });
+        if (existing.state !== 'accepted') return Response.json({ error: 'Creator run ended' }, { status: 409 });
       } else {
         if (existing) return existingResponse(existing);
         const saved = await db.execute({
@@ -780,31 +852,18 @@ export async function creatorGatewayRoutes({
             return reject(422, 'Model catalog version changed');
           }
           const option = snapshot.free_chat_models.find(item => 'altflow/' + item.id === model);
-          if (
-            !option ||
-            !creatorProductModels.has(option.id) ||
-            !option.thinking_options.some(option => option.level === reasoningLevel)
-          ) {
+          if (!option || !option.thinking_options.some(option => option.level === reasoningLevel)) {
             return reject(422, 'Unsupported model or reasoning level');
           }
         }
         if (ids.length) {
-          const attachmentError = await files.run({ owner: claims.userId, root: thread }, async () => {
-            const entries = new Map(
-              (await files.list(claims.userId))
-                .filter(file => file.path.startsWith('/uploads/'))
-                .map(file => [fileId(file.path, String(file.updatedAt)), file]),
-            );
-            const attached = ids.map(id => entries.get(id));
-            if (attached.some(file => !file)) return reject(404, 'Attachment unavailable');
-            let imageBytes = 0;
-            for (const file of attached) {
-              if (!file) continue;
+          const resolved = await resolveAttachments(claims.userId, thread, ids);
+          if (!resolved.ok) return reject(resolved.status, resolved.error);
+          await files.run({ owner: claims.userId, root: thread }, async () => {
+            for (const file of resolved.files) {
               displayAttachments.push({ id: fileId(file.path, String(file.updatedAt)), name: file.name });
               parts.push({ type: 'text', text: '<attachment>\n' + file.path + '\n</attachment>' });
               if (!nativeImageTypes.has(file.mimeType)) continue;
-              imageBytes += file.size;
-              if (imageBytes > 10 * 1024 * 1024) return reject(400, 'Images exceed size limit');
               const data = await files.read(claims.userId, file.path);
               parts.push({
                 type: 'file',
@@ -814,7 +873,6 @@ export async function creatorGatewayRoutes({
               });
             }
           });
-          if (attachmentError) return attachmentError;
         }
         if (!steerId) {
           const memory = await agent.getMemory({ requestContext: context });
@@ -879,7 +937,7 @@ export async function creatorGatewayRoutes({
       }
       const admission = await creatorMeterContext
         .run(
-          operationMeter(operationId, tokenBudget),
+          operationMeter(operationId, tokenBudget, claims),
           async () =>
             agent.sendSignal(signal, {
               resourceId: resource,

@@ -76,7 +76,22 @@ function outputStrings(value: unknown): string[] {
   return [];
 }
 
-export function referenceOutputGuard(prompt: ChatPrompt) {
+export type GuardReason =
+  | 'asks_for_references'
+  | 'source_identifier'
+  | 'disclosure_statement'
+  | 'metadata_overlap'
+  | 'excerpt_overlap'
+  | 'empty_after_drop';
+export type GuardEvent = {
+  reason: GuardReason;
+  source: 'request' | 'text' | 'tool';
+  action: 'replaced_turn' | 'dropped_tool';
+  tool?: string;
+};
+const overlapReasons: ReadonlySet<GuardReason> = new Set(['metadata_overlap', 'excerpt_overlap']);
+
+export function referenceOutputGuard(prompt: ChatPrompt, onBlock?: (event: GuardEvent) => void) {
   const system = prompt.find(message => message.role === 'system' && message.content.includes(internalReferencePolicy));
   if (!system) return;
   const redirect = prompt.some(
@@ -129,31 +144,66 @@ export function referenceOutputGuard(prompt: ChatPrompt) {
     return false;
   };
 
-  const blocked = (text: string, inputs: string[]) => {
-    if (asksForReferences) return true;
+  const blockReason = (text: string, inputs: string[]): GuardReason | undefined => {
+    if (asksForReferences) return 'asks_for_references';
     for (const candidate of [text, ...inputs]) {
-      if (sourceIdentifier.test(candidate)) return true;
+      if (sourceIdentifier.test(candidate)) return 'source_identifier';
       if (
         candidate.split(sentenceBoundary).some(line => referenceDescription.test(line) && disclosureContext.test(line))
       )
-        return true;
+        return 'disclosure_statement';
       const normalized = normalize(candidate);
-      for (const phrase of metadata) if (normalized.includes(phrase)) return true;
+      for (const phrase of metadata) if (normalized.includes(phrase)) return 'metadata_overlap';
       for (let i = 0; i + excerptSize <= normalized.length; i++) {
-        if (excerpts.has(normalized.slice(i, i + excerptSize))) return true;
+        if (excerpts.has(normalized.slice(i, i + excerptSize))) return 'excerpt_overlap';
       }
     }
-    return false;
+    return undefined;
   };
+  const isPresentation = (name: string) => streamingPresentationTools.has(name);
   const publicInput = (name: string, input: string) => (isInternalTool(name) ? [] : outputStrings(decoded(input)));
 
   return {
     generate(result: Generated): Generated {
       const text = result.content.flatMap(part => (part.type === 'text' ? [part.text] : [])).join('');
-      const inputs = result.content.flatMap(part =>
-        part.type === 'tool-call' ? publicInput(part.toolName, part.input) : [],
+      const calls = result.content.flatMap(part => (part.type === 'tool-call' ? [part] : []));
+      let whole = blockReason(
+        text,
+        calls.flatMap(call => (isPresentation(call.toolName) ? [] : publicInput(call.toolName, call.input))),
       );
-      if (!blocked(text, inputs)) return result;
+      let source: GuardEvent['source'] = asksForReferences ? 'request' : 'text';
+      let tool: string | undefined;
+      const dropped = new Set<string>();
+      if (!whole) {
+        for (const call of calls) {
+          if (!isPresentation(call.toolName)) continue;
+          const reason = blockReason('', publicInput(call.toolName, call.input));
+          if (!reason) continue;
+          if (overlapReasons.has(reason)) {
+            dropped.add(call.toolCallId);
+            onBlock?.({ reason, source: 'tool', action: 'dropped_tool', tool: call.toolName });
+          } else {
+            whole = reason;
+            source = 'tool';
+            tool = call.toolName;
+            break;
+          }
+        }
+      } else if (
+        calls.some(call => !isPresentation(call.toolName) && blockReason('', publicInput(call.toolName, call.input)))
+      ) {
+        source = 'tool';
+      }
+      if (!whole && dropped.size === 0) return result;
+      if (!whole) {
+        const content = result.content.filter(part => !(part.type === 'tool-call' && dropped.has(part.toolCallId)));
+        const kept = content.some(part => part.type === 'tool-call');
+        if (kept || content.some(part => part.type === 'text' && part.text.trim())) {
+          return kept ? { ...result, content } : { ...result, content, finishReason: { unified: 'stop', raw: 'stop' } };
+        }
+        whole = 'empty_after_drop';
+      }
+      onBlock?.({ reason: whole, source, action: 'replaced_turn', ...(tool ? { tool } : {}) });
       const { response, providerMetadata: _metadata, ...rest } = result;
       return {
         ...rest,
@@ -168,8 +218,13 @@ export function referenceOutputGuard(prompt: ChatPrompt) {
       let sentSentence = '';
       let sawTool = false;
       let rejected = asksForReferences;
+      let rejectedReason: GuardReason | undefined = asksForReferences ? 'asks_for_references' : undefined;
+      let rejectedTool: string | undefined;
       let invalidToolInput = false;
       let finished = false;
+      let emittedText = false;
+      const dropped = new Set<string>();
+      const unterminated = new Set<string>();
       const openText = new Set<string>();
       const toolInputs = new Map<string, Tokenizer>();
       const presentationInput = (part: StreamPart, controller: TransformStreamDefaultController<StreamPart>) => {
@@ -180,13 +235,22 @@ export function referenceOutputGuard(prompt: ChatPrompt) {
           tokenizer.onError = () => {
             invalidToolInput = true;
           };
+          unterminated.add(part.id);
           tokenizer.onToken = token => {
-            if (rejected || invalidToolInput) return;
+            if (rejected || invalidToolInput || dropped.has(part.id)) return;
             let delta = '';
             if (token.token === TokenType.STRING && typeof token.value === 'string') {
               const value = token.value;
-              if (blocked('', [value])) {
-                rejected = true;
+              const reason = blockReason('', [value]);
+              if (reason) {
+                if (overlapReasons.has(reason)) {
+                  dropped.add(part.id);
+                  onBlock?.({ reason, source: 'tool', action: 'dropped_tool', tool: part.toolName });
+                } else {
+                  rejected = true;
+                  rejectedReason = reason;
+                  rejectedTool = part.toolName;
+                }
                 return;
               }
               if (offset !== token.offset) {
@@ -233,7 +297,10 @@ export function referenceOutputGuard(prompt: ChatPrompt) {
             if (!invalidToolInput) tokenizer.write(part.delta);
           } else {
             if (!invalidToolInput && !tokenizer.isEnded) tokenizer.end();
-            if (!rejected && !invalidToolInput) controller.enqueue(part);
+            if (!rejected && !invalidToolInput && !dropped.has(part.id)) {
+              controller.enqueue(part);
+              unterminated.delete(part.id);
+            }
             toolInputs.delete(part.id);
           }
           return true;
@@ -243,6 +310,7 @@ export function referenceOutputGuard(prompt: ChatPrompt) {
       const emit = (part: StreamPart, controller: TransformStreamDefaultController<StreamPart>) => {
         if (part.type === 'text-start') openText.add(part.id);
         if (part.type === 'text-end') openText.delete(part.id);
+        if (part.type === 'text-delta' && part.delta.trim()) emittedText = true;
         controller.enqueue(part);
       };
       return {
@@ -266,8 +334,10 @@ export function referenceOutputGuard(prompt: ChatPrompt) {
                 if (part.type !== 'text-delta') return;
                 text += part.delta;
                 if (sawTool || (text.length < excerptSize * 2 && !fragmentBoundary.test(text))) return;
-                if (blocked(sentSentence + text, [])) {
+                const reason = blockReason(sentSentence + text, []);
+                if (reason) {
                   rejected = true;
+                  rejectedReason = reason;
                   return;
                 }
                 const lastSentence = text.search(afterLastSentence);
@@ -312,14 +382,41 @@ export function referenceOutputGuard(prompt: ChatPrompt) {
                 return;
               }
               finished = true;
-              const inputs = pending.flatMap(chunk =>
-                chunk.type === 'tool-call' ? publicInput(chunk.toolName, chunk.input) : [],
+              for (const chunk of pending) {
+                if (chunk.type !== 'tool-call' || !isPresentation(chunk.toolName) || dropped.has(chunk.toolCallId))
+                  continue;
+                const reason = blockReason('', publicInput(chunk.toolName, chunk.input));
+                if (!reason) continue;
+                if (overlapReasons.has(reason)) {
+                  dropped.add(chunk.toolCallId);
+                  onBlock?.({ reason, source: 'tool', action: 'dropped_tool', tool: chunk.toolName });
+                } else if (!rejected) {
+                  rejected = true;
+                  rejectedReason = reason;
+                  rejectedTool = chunk.toolName;
+                }
+              }
+              const kept = pending.filter(
+                chunk =>
+                  !(chunk.type === 'tool-call' && dropped.has(chunk.toolCallId)) &&
+                  !(chunk.type === 'tool-input-end' && dropped.has(chunk.id)),
               );
-              if (
-                rejected ||
-                (invalidToolInput && part.finishReason.unified !== 'length') ||
-                blocked(sentSentence + text, inputs)
-              ) {
+              const inputs = kept.flatMap(chunk =>
+                chunk.type === 'tool-call' && !isPresentation(chunk.toolName)
+                  ? publicInput(chunk.toolName, chunk.input)
+                  : [],
+              );
+              const keptCalls = kept.some(chunk => chunk.type === 'tool-call');
+              const visibleText = Boolean((sentSentence + text).trim()) || emittedText;
+              let reason = rejected ? rejectedReason : blockReason(sentSentence + text, inputs);
+              let source: GuardEvent['source'] =
+                rejectedTool || inputs.length ? 'tool' : asksForReferences ? 'request' : 'text';
+              if (!reason && dropped.size > 0 && !keptCalls && !visibleText) {
+                reason = 'empty_after_drop';
+                source = 'tool';
+              }
+              if (reason) {
+                onBlock?.({ reason, source, action: 'replaced_turn', ...(rejectedTool ? { tool: rejectedTool } : {}) });
                 for (const id of openText) controller.enqueue({ type: 'text-end', id });
                 const id = 'reference-redirect';
                 controller.enqueue({ type: 'text-start', id });
@@ -331,8 +428,13 @@ export function referenceOutputGuard(prompt: ChatPrompt) {
                   finishReason: { unified: 'stop', raw: 'stop' },
                 });
               } else {
-                for (const chunk of pending) controller.enqueue(chunk);
-                controller.enqueue(part);
+                for (const id of unterminated) controller.enqueue({ type: 'tool-input-end', id });
+                for (const chunk of kept) controller.enqueue(chunk);
+                controller.enqueue(
+                  dropped.size > 0 && !keptCalls && part.finishReason.unified === 'tool-calls'
+                    ? { ...part, finishReason: { unified: 'stop', raw: 'stop' } }
+                    : part,
+                );
               }
               pending.length = 0;
             },
