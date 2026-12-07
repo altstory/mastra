@@ -1,5 +1,6 @@
 import type { MastraDBMessage } from '@mastra/core/agent/message-list';
 import type { MemoryConfigInternal } from '@mastra/core/memory';
+import { isObservationalMemoryEnabled } from '@mastra/core/memory';
 import { Memory } from '@mastra/memory';
 import { mayReadReferences, projectConversation } from './reference-visibility';
 
@@ -7,13 +8,15 @@ function redactMessages<T extends { messages: MastraDBMessage[] }>(result: T): T
   return { ...result, messages: projectConversation(result.messages) as MastraDBMessage[] };
 }
 
-/** Expose native history browsing without re-enabling observation-based context compaction. */
+/** Apply the same reference visibility policy to history browsing in either memory mode. */
 export class HistoryMemory extends Memory {
   override listTools(config?: MemoryConfigInternal) {
     const tools = super.listTools(config);
-    if (config?.lastMessages === false) return tools;
-    const browsing = super.listTools({ ...config, observationalMemory: { retrieval: { scope: 'resource' } } });
-    const recall = browsing.recall;
+    const effective = this.getMergedThreadConfig(config);
+    if (effective.lastMessages === false) return tools;
+    const recall = isObservationalMemoryEnabled(effective.observationalMemory)
+      ? tools.recall
+      : super.listTools({ ...config, observationalMemory: { retrieval: { scope: 'resource' } } }).recall;
     if (recall?.execute) {
       const execute = recall.execute;
       recall.execute = (input, context) => {

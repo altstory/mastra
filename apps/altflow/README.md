@@ -146,8 +146,22 @@ TXT 等纯文本附件可用 `read_file`、`grep` 和 `read_document` 读取或�
 
 DSH pressure pricing remains separate from these display estimates: trigger at `floor(min(W * 0.8, W - O - 65536))`, retain `floor((W - O) * 0.16)`, using a configured maximum window of 262144 and output reserve of 8192. Full original messages remain in memory storage.
 
-DSH checkpoint compaction is the only conversation compression mechanism. Mastra
-loads the complete stored history instead of its default recent-message count;
+Set `ALTFLOW_MEMORY_MODE` in the Agent environment to choose the conversation history mechanism, then restart the Agent.
+
+| Value           | History mechanism                                                               |
+| --------------- | ------------------------------------------------------------------------------- |
+| `dsh` (default) | Existing DSH checkpoints and request budget                                     |
+| `mastra`        | Native Mastra Observational Memory: Observer, Reflector, and raw history recall |
+
+The setting applies to the creator Agent and delegated agents. In Mastra mode,
+observations are scoped to the thread, routed through the server’s default ModelHub
+conversation model, and run synchronously to keep the calls within the creator
+operation’s metering lifecycle. Both modes read the original stored messages and
+retain their independent compression records. Switch back by setting `dsh` and restarting.
+If a mode was used previously, its existing records will be reused. The DSH
+context breakdown estimates apply to DSH mode.
+
+In DSH mode, Mastra loads the complete stored history instead of its default recent-message count;
 observational memory is disabled so its observation cursor cannot hide original
 messages before DSH applies its checkpoint. Existing observation records remain
 stored but are not injected. Managed-user requests cannot re-enable observations or impose a
@@ -159,8 +173,8 @@ the thread and reload when the Agent is rebuilt.
 
 ## Master memory switch
 
-The creator Agent enables working memory, semantic recall, and DSH-managed
-conversation history on the server. General settings exposes one master
+The creator Agent enables working memory, semantic recall, and the selected
+conversation history mechanism on the server. General settings exposes one master
 switch. Disabling it sends an invocation override that disables those channels;
 saved conversations are retained. Retired per-feature browser preferences no longer
 override the server policy.

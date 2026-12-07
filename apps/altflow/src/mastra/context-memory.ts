@@ -1,4 +1,8 @@
 import type { MemoryConfigInternal } from '@mastra/core/memory';
+import type { MastraCompositeStore } from '@mastra/core/storage';
+import { z } from 'zod';
+import { ContextCompaction } from './context-compaction';
+import type { ModelHubGateway } from './modelhub-gateway';
 import { SESSION_MEMORY_TEMPLATE } from './agents/creative-memory-policy';
 
 /** Load the full transcript so ContextCompaction owns the provider's history budget. */
@@ -16,3 +20,37 @@ export const CREATOR_MEMORY_OPTIONS = {
     template: SESSION_MEMORY_TEMPLATE,
   },
 } satisfies MemoryConfigInternal;
+
+export function configureContextMemory({
+  gateway,
+  storage,
+  model,
+  mode = process.env.ALTFLOW_MEMORY_MODE,
+}: {
+  gateway: ModelHubGateway;
+  storage: MastraCompositeStore;
+  model: string;
+  mode?: string;
+}) {
+  const memoryMode = z.enum(['dsh', 'mastra']).default('dsh').parse(mode);
+  const options: Pick<MemoryConfigInternal, 'lastMessages' | 'observationalMemory'> =
+    memoryMode === 'mastra'
+      ? {
+          ...CONTEXT_MEMORY_OPTIONS,
+          observationalMemory: {
+            model,
+            scope: 'thread',
+            retrieval: { scope: 'resource' },
+            // Keep observation calls within the creator operation's metering lifecycle.
+            observation: { bufferTokens: false, observeReasoning: false },
+          },
+        }
+      : CONTEXT_MEMORY_OPTIONS;
+  const compaction = memoryMode === 'dsh' ? new ContextCompaction({ gateway, storage }) : undefined;
+  return {
+    compaction,
+    contextOptions: options,
+    creatorOptions: { ...CREATOR_MEMORY_OPTIONS, ...options },
+    processors: compaction ? [compaction] : [],
+  };
+}

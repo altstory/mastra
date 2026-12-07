@@ -37,8 +37,7 @@ import { DiskAwareStorageExporter } from './backup/guard';
 import { backupConfig, startBackups } from './backup/service';
 import { ossBackupObjects } from './backup/objects';
 import { startContentSync } from './content-sync';
-import { ContextCompaction } from './context-compaction';
-import { CONTEXT_MEMORY_OPTIONS, CREATOR_MEMORY_OPTIONS } from './context-memory';
+import { configureContextMemory } from './context-memory';
 import { createModelHubEmbedder, EMBEDDING_DIMENSION, embedTextBatch } from './embedding';
 import { defaultConversationModel, defaultReasoningLevel, defaultReasoningLevels } from './model-policy';
 import { ModelHubGateway } from './modelhub-gateway';
@@ -252,7 +251,7 @@ async function createAltFlow() {
     .then(analyzeText)
     .then(composeReport)
     .commit();
-  const contextCompaction = new ContextCompaction({ gateway: modelHub, storage });
+  const contextMemory = configureContextMemory({ gateway: modelHub, storage, model });
   const lowerReasoning = (model: string, level: string | undefined, notches: number) =>
     modelHub.lowerReasoningLevel(model, level, notches);
   const titleGeneration = {
@@ -267,7 +266,7 @@ async function createAltFlow() {
     embeddingDimension: EMBEDDING_DIMENSION,
     embedderOptions: { maxRetries: 0 },
     options: {
-      ...CREATOR_MEMORY_OPTIONS,
+      ...contextMemory.creatorOptions,
       generateTitle: titleGeneration,
     },
   });
@@ -307,7 +306,7 @@ async function createAltFlow() {
   const childMemory = new HistoryMemory({
     storage,
     options: {
-      ...CONTEXT_MEMORY_OPTIONS,
+      ...contextMemory.contextOptions,
       semanticRecall: false,
       workingMemory: { enabled: false },
       generateTitle: false,
@@ -341,10 +340,10 @@ async function createAltFlow() {
         isolateConversationReferences,
         toolPolicy,
         fileScope,
-        contextCompaction,
+        ...contextMemory.processors,
       ],
-      outputProcessors: [new OutputRecovery(), contextCompaction],
-      errorProcessors: [contextCompaction],
+      outputProcessors: [new OutputRecovery(), ...contextMemory.processors],
+      errorProcessors: contextMemory.processors,
       workspace: ({ user }) => (user?.id ? privateWorkspace(user) : undefined),
       knowledge,
       scopes: creatorReferenceScopes,
@@ -425,10 +424,10 @@ ${creatorLanguagePolicy}
       isolateConversationReferences,
       toolPolicy,
       fileScope,
-      contextCompaction,
+      ...contextMemory.processors,
     ],
-    outputProcessors: [new OutputRecovery(), creativeMemory, contextCompaction],
-    errorProcessors: [contextCompaction],
+    outputProcessors: [new OutputRecovery(), creativeMemory, ...contextMemory.processors],
+    errorProcessors: contextMemory.processors,
     maxProcessorRetries: 2,
     tools: creatorTools,
     workflows: { textReview },
@@ -455,7 +454,7 @@ ${creatorLanguagePolicy}
     agents: { creatorAgent },
     workflows: { textReview },
     tools: creatorTools,
-    processors: { contextCompaction },
+    processors: contextMemory.compaction ? { contextCompaction: contextMemory.compaction } : {},
     workspace,
     knowledge: { creatorKnowledge: knowledge },
     vectors: { creatorVectors: vector },

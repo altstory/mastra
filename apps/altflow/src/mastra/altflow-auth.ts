@@ -85,7 +85,7 @@ const conversationMemory = z
     resource: z.string().optional(),
     options: z
       .object({
-        // History is either disabled by the master switch or budgeted by DSH.
+        // History is either disabled by the master switch or managed by the server.
         lastMessages: z.union([z.literal(false), z.literal(Number.MAX_SAFE_INTEGER)]).optional(),
         workingMemory: z.object({ enabled: z.boolean() }).strict().optional(),
         observationalMemory: z.literal(false).optional(),

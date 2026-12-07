@@ -17,8 +17,8 @@ import { Observability } from '@mastra/observability';
 import { z } from 'zod';
 import { DisabledRecallMemory } from '../src/mastra/agents/disabled-recall-memory.ts';
 import { OutputRecovery, continueOutputRecovery } from '../src/mastra/agents/output-recovery.ts';
-import { ContextCompaction } from '../src/mastra/context-compaction.ts';
-import { CONTEXT_MEMORY_OPTIONS } from '../src/mastra/context-memory.ts';
+import { HistoryMemory } from '../src/mastra/agents/history-memory.ts';
+import { configureContextMemory } from '../src/mastra/context-memory.ts';
 import { contextPolicy } from '../src/mastra/context-policy.ts';
 import { ModelHubGateway } from '../src/mastra/modelhub-gateway.ts';
 import { accountMemory } from '../src/mastra/services/account-memory.ts';
@@ -78,8 +78,15 @@ async function setup(t, trace = false, persistedOptOut = false, gatewayOptions =
     await storage.close();
     await rm(dir, { recursive: true, force: true });
   });
-  const agent = async (tools = {}, modelId = 'deepseek-v4-pro', memoryOptions = {}, agentOptions = {}) => {
-    const compaction = new ContextCompaction({ gateway, storage });
+  const agent = async (
+    tools = {},
+    modelId = 'deepseek-v4-pro',
+    memoryOptions = {},
+    agentOptions = {},
+    memoryMode = 'dsh',
+  ) => {
+    const contextMemory = configureContextMemory({ gateway, storage, model: `altflow/${modelId}`, mode: memoryMode });
+    const TestMemory = memoryMode === 'mastra' ? HistoryMemory : Memory;
     const recovery = new OutputRecovery({
       lowerReasoning: (model, level, notches) => gateway.lowerReasoningLevel(model, level, notches),
     });
@@ -90,10 +97,10 @@ async function setup(t, trace = false, persistedOptOut = false, gatewayOptions =
       model: await gateway.resolveLanguageModel({ modelId }),
       memory: accountMemory(
         preferences,
-        new Memory({
+        new TestMemory({
           storage,
           options: {
-            ...CONTEXT_MEMORY_OPTIONS,
+            ...contextMemory.contextOptions,
             semanticRecall: false,
             generateTitle: false,
             ...memoryOptions,
@@ -101,10 +108,10 @@ async function setup(t, trace = false, persistedOptOut = false, gatewayOptions =
         }),
         new DisabledRecallMemory({ storage, options: { generateTitle: false } }),
       ),
-      inputProcessors: [recovery, compaction],
-      outputProcessors: [recovery, compaction],
+      inputProcessors: [recovery, ...contextMemory.processors],
+      outputProcessors: [recovery, ...contextMemory.processors],
       defaultOptions: { onIterationComplete: continueOutputRecovery },
-      errorProcessors: [compaction],
+      errorProcessors: contextMemory.processors,
       tools,
       ...agentOptions,
     });
@@ -795,3 +802,56 @@ for (const mode of ['generate', 'stream'])
       ),
     );
   });
+
+test('Mastra memory mode observes stored history, reuses observations after restart, and can return to DSH', async t => {
+  const { hub, store, agent, seed } = await setup(t);
+  await seed(24, 18000);
+  const observer = body =>
+    JSON.stringify(body.messages).includes('CRITICAL: DISTINGUISH USER ASSERTIONS FROM QUESTIONS');
+  hub.state.onRequest = body => {
+    hub.state.replyParts = observer(body)
+      ? ['<observations>\nDate: Jan 1, 2026\n* 🔴 (00:00) NATIVE_MEMORY_FACT\n</observations>']
+      : ['verified'];
+  };
+  const nativeAgent = () => agent({}, 'deepseek-v4-pro', {}, {}, 'mastra');
+  const first = await (await nativeAgent()).generate('Continue the session with native memory', options);
+  assert.equal(first.text, 'verified');
+  assert.ok(
+    hub.state.requests.some(request => observer(request.body)),
+    'the native Observer ran through ModelHub',
+  );
+  assert.ok(!hub.state.requests.some(isSummary), 'DSH summary generation was not called');
+  let record = await store.getObservationalMemory('thread', 'owner');
+  assert.match(record.activeObservations, /NATIVE_MEMORY_FACT/);
+  assert.equal((await store.getThreadById({ threadId: 'thread', resourceId: 'owner' })).metadata.dshContext, undefined);
+  await (await nativeAgent()).generate('Continue after rebuilding the Agent', options);
+  const nativeMain = hub.state.requests.filter(request => !observer(request.body)).at(-1).body;
+  assert.match(JSON.stringify(nativeMain.messages), /NATIVE_MEMORY_FACT/);
+  const history = await store.listMessages({ threadId: 'thread', resourceId: 'owner', perPage: 100 });
+  assert.ok(history.messages.some(message => message.id === 'old-0'));
+  record = await store.getObservationalMemory('thread', 'owner');
+  const originalObservation = record.activeObservations;
+  const offset = hub.state.requests.length;
+  await (await agent()).generate('Continue after switching to DSH', options);
+  const dshRequests = hub.state.requests.slice(offset);
+  assert.ok(dshRequests.every(request => !observer(request.body)));
+  assert.doesNotMatch(JSON.stringify(dshRequests), /NATIVE_MEMORY_FACT/);
+  assert.equal((await store.getObservationalMemory('thread', 'owner')).activeObservations, originalObservation);
+});
+
+test('Disabling account memory also disables native observations without deleting the transcript', async t => {
+  const { hub, store, agent, seed } = await setup(t, false, true);
+  await seed(24, 18000);
+  const result = await (
+    await agent({}, 'deepseek-v4-pro', {}, {}, 'mastra')
+  ).generate('CURRENT TASK ONLY', {
+    ...options,
+    requestContext: new RequestContext([[MASTRA_NORMALIZED_USER_KEY, { id: 'owner' }]]),
+  });
+  assert.equal(result.text, 'verified');
+  assert.equal(hub.state.requests.length, 1);
+  assert.doesNotMatch(JSON.stringify(hub.state.requests[0].body.messages), /old-0: original fact/);
+  assert.equal(await store.getObservationalMemory('thread', 'owner'), null);
+  const stored = await store.listMessages({ threadId: 'thread', resourceId: 'owner', perPage: 100 });
+  assert.ok(stored.messages.some(message => message.id === 'old-0'));
+});
