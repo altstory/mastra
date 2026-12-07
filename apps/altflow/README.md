@@ -156,7 +156,9 @@ Set `ALTFLOW_MEMORY_MODE` in the Agent environment to choose the conversation hi
 The setting applies to the creator Agent and delegated agents. In Mastra mode,
 observations are scoped to the thread, routed through the server’s default ModelHub
 conversation model, and run synchronously to keep the calls within the creator
-operation’s metering lifecycle. Both modes read the original stored messages and
+operation’s metering lifecycle. The Observer triggers at 60,000 unobserved message tokens
+and the Reflector at 40,000 observation tokens, giving a nominal history budget
+of 100,000 tokens. Both modes read the original stored messages and
 retain their independent compression records. Switch back by setting `dsh` and restarting.
 If a mode was used previously, its existing records will be reused. The DSH
 context breakdown estimates apply to DSH mode.

@@ -42,7 +42,8 @@ export function configureContextMemory({
             scope: 'thread',
             retrieval: { scope: 'resource' },
             // Keep observation calls within the creator operation's metering lifecycle.
-            observation: { bufferTokens: false, observeReasoning: false },
+            observation: { messageTokens: 60_000, bufferTokens: false, observeReasoning: false },
+            reflection: { observationTokens: 40_000 },
           },
         }
       : CONTEXT_MEMORY_OPTIONS;
