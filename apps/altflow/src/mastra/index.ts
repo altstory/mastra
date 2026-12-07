@@ -11,7 +11,7 @@ import { createStep, createWorkflow } from '@mastra/core/workflows';
 import { LocalFilesystem, Workspace } from '@mastra/core/workspace';
 import { DuckDBStore } from '@mastra/duckdb';
 import { MastraEditor } from '@mastra/editor';
-import { LibSQLStore, LibSQLVector } from '@mastra/libsql';
+import { LibSQLVector } from '@mastra/libsql';
 import { MCPServer } from '@mastra/mcp';
 import { Observability, MastraStorageExporter } from '@mastra/observability';
 import { KNOWLEDGE_ROUTES } from '@mastra/server/server-adapter';
@@ -42,6 +42,7 @@ import { CONTEXT_MEMORY_OPTIONS, CREATOR_MEMORY_OPTIONS } from './context-memory
 import { createModelHubEmbedder, EMBEDDING_DIMENSION, embedTextBatch } from './embedding';
 import { defaultConversationModel, defaultReasoningLevel, defaultReasoningLevels } from './model-policy';
 import { ModelHubGateway } from './modelhub-gateway';
+import { createPreviewStore } from './preview-storage';
 import { accountPreferenceRoutes } from './routes/account-preferences';
 import { conversationProjectRoutes } from './routes/conversation-projects';
 import { conversationMetricsRoute } from './routes/conversation-metrics';
@@ -121,7 +122,7 @@ async function createAltFlow() {
   });
   const storage = new MastraCompositeStore({
     id: 'creator-preview-storage',
-    default: new LibSQLStore({ id: 'preview-storage', url: `file:${previewPath('src/mastra/public/preview.db')}` }),
+    default: createPreviewStore(`file:${previewPath('src/mastra/public/preview.db')}`),
     domains: {
       observability: traceStore.observability,
     },
