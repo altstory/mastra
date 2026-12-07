@@ -4,6 +4,7 @@ import type { Components, ExtraProps } from 'react-markdown';
 
 import { bodyHeadings } from '../lib/bodyHeadings';
 import { scopeTitle } from '../lib/pageAddress';
+import { pageKindLabel } from '../lib/pageKind';
 import {
   KNOWLEDGE_NOTE,
   KNOWLEDGE_PAGE_ARTICLE,
@@ -16,12 +17,12 @@ import {
   KNOWLEDGE_PEEK_COUNTS,
   KNOWLEDGE_PEEK_PREVIEW,
 } from '../lib/pageLayout';
-import { bodyLinkRefs, knowledgePageRefIndex, noteMentionTarget } from '../lib/pageRefs';
+import { bodyLinkRefs, knowledgePageRefIndex, noteMentionTarget, resolveKnowledgeItemRef } from '../lib/pageRefs';
 import type { KnowledgePageRefIndex } from '../lib/pageRefs';
 
 import { KnowledgePagesByRef } from '../lib/pagesByRefContext';
 import { parseRecordSegments } from '../lib/recordText';
-import { KNOWLEDGE_REF_PROPERTY, remarkKnowledgeLinks } from '../lib/remarkKnowledgeLinks';
+import { KNOWLEDGE_REF_PROPERTY, remarkKeepLineBreaks, remarkKnowledgeLinks } from '../lib/remarkKnowledgeLinks';
 import type {
   KnowledgeActivityAction,
   KnowledgePageActivityPayload,
@@ -60,6 +61,7 @@ const ACTIVITY_LABELS: Record<KnowledgeActivityAction, string> = {
   'note-restored': 'Note restored',
   'pin-added': 'Pinned',
   'pin-removed': 'Unpinned',
+  'sequence-updated': 'Items updated',
 };
 
 /** Who wrote something, readably: an importer's run id reads as "Importer". */
@@ -103,7 +105,7 @@ function knowledgePagePath(page: KnowledgePagePayload, ancestors: KnowledgePageP
 
 const BodyLinks = createContext<{
   index: KnowledgePageRefIndex;
-  onPageClick: (page: KnowledgePagePayload) => void;
+  onPageClick: (page: KnowledgePagePayload, itemId?: string) => void;
 } | null>(null);
 
 /**
@@ -115,14 +117,16 @@ function BodySpan({ node, ...props }: ComponentProps<'span'> & ExtraProps) {
   const links = useContext(BodyLinks);
   const ref = node?.properties[KNOWLEDGE_REF_PROPERTY];
   if (typeof ref !== 'string' || !links) return <span {...props} />;
-  const target = links.index.resolve(ref);
+  const page = links.index.resolve(ref);
+  const item = page ? undefined : resolveKnowledgeItemRef(links.index, ref);
+  const target = page ?? item?.page;
   return target ? (
     <KnowledgeTooltip label={ref}>
       <button
         type="button"
         data-testid="knowledge-body-link"
         className="rounded bg-badge-blue-subtle px-1 text-left font-medium wrap-anywhere text-badge-blue-foreground hover:underline"
-        onClick={() => links.onPageClick(target)}
+        onClick={() => links.onPageClick(target, item?.itemId)}
       >
         {target.name}
       </button>
@@ -140,6 +144,7 @@ function BodySpan({ node, ...props }: ComponentProps<'span'> & ExtraProps) {
 }
 
 const BODY_REMARK_PLUGINS = [remarkKnowledgeLinks];
+const LINE_BREAK_REMARK_PLUGINS = [remarkKnowledgeLinks, remarkKeepLineBreaks];
 
 type LinkedPage = { page: KnowledgePagePayload; count: number };
 export type PageLinkLists = { in: LinkedPage[]; out: LinkedPage[] };
@@ -147,7 +152,7 @@ export type PageLinkLists = { in: LinkedPage[]; out: LinkedPage[] };
 function linkedPages(page: KnowledgePagePayload, index: KnowledgePageRefIndex) {
   const counts = new Map<string, { page: KnowledgePagePayload; count: number }>();
   for (const ref of page.body ? bodyLinkRefs(page.body) : []) {
-    const target = index.resolve(ref);
+    const target = index.resolve(ref) ?? resolveKnowledgeItemRef(index, ref)?.page;
     if (!target || target.id === page.id) continue;
     counts.set(target.id, { page: target, count: (counts.get(target.id)?.count ?? 0) + 1 });
   }
@@ -171,6 +176,32 @@ export function PeekCount({ label, value }: { label: string; value: ReactNode })
   );
 }
 const BODY_COMPONENTS: Components = { span: BodySpan };
+
+/** Markdown with `[[ref]]` page links, as a page body draws it, for text outside a page body (sequence items). */
+export function KnowledgeLinkedMarkdown({
+  text,
+  index,
+  onPageClick,
+  keepLineBreaks = false,
+}: {
+  text: string;
+  index: KnowledgePageRefIndex;
+  onPageClick: (page: KnowledgePagePayload, itemId?: string) => void;
+  /** Show single line breaks as written, as chat-like item text expects. */
+  keepLineBreaks?: boolean;
+}) {
+  const links = useMemo(() => ({ index, onPageClick }), [index, onPageClick]);
+  return (
+    <BodyLinks.Provider value={links}>
+      <MarkdownRenderer
+        remarkPlugins={keepLineBreaks ? LINE_BREAK_REMARK_PLUGINS : BODY_REMARK_PLUGINS}
+        components={BODY_COMPONENTS}
+      >
+        {text}
+      </MarkdownRenderer>
+    </BodyLinks.Provider>
+  );
+}
 
 export function KnowledgeDetailSection({
   label,
@@ -336,6 +367,8 @@ export function KnowledgePageDetail({
   mentionedBy = [],
   notesMore,
   childPages,
+  sequence,
+  sequencePreview,
   activity,
   links,
   onOpenPage,
@@ -349,7 +382,7 @@ export function KnowledgePageDetail({
   pin?: KnowledgePinPayload;
   /** Loaded pages, for scope names and mention links. */
   pagesById: ReadonlyMap<string, KnowledgePagePayload>;
-  onPageClick: (page: KnowledgePagePayload) => void;
+  onPageClick: (page: KnowledgePagePayload, itemId?: string) => void;
   /** Marks the notes that mention this page, e.g. after a mention line in the graph was clicked. */
   highlightMentionOf?: string;
   /** Readable ancestors, root first: a breadcrumb and the page's path. */
@@ -360,6 +393,10 @@ export function KnowledgePageDetail({
   notesMore?: ReactNode;
   /** The page's children, when the host can list them. */
   childPages?: ReactNode;
+  /** A sequence page's items, shown under the body. */
+  sequence?: ReactNode;
+  /** In the compact panel: a sequence page's first items, shown in place of an empty body. */
+  sequencePreview?: ReactNode;
   activity?: KnowledgePageActivityPayload[];
 }) {
   useLocale();
@@ -373,7 +410,7 @@ export function KnowledgePageDetail({
     : (ancestors.find(candidate => candidate.id === page.scopeId) ?? pagesById.get(page.scopeId));
   const path = knowledgePagePath(page, ancestors);
 
-  const kind = page.isScope ? (page.displayLabel ?? 'Scope') : 'Page';
+  const kind = pageKindLabel(page);
   // Core's `related` leaves out the page and its ancestors, so notes mentioning them resolve against these too.
   const notePages = useMemo(
     () => new Map([...pagesById, ...[...ancestors, page].map(entry => [entry.id, entry] as const)]),
@@ -552,7 +589,7 @@ export function KnowledgePageDetail({
             </Txt>
           ) : null}
           <div className={KNOWLEDGE_PAGE_BADGES}>
-            <Badge variant={page.isScope ? 'info' : 'neutral'} size="sm">
+            <Badge variant={page.isScope ? 'info' : 'neutral'} size="sm" data-testid="knowledge-page-kind">
               {kind}
             </Badge>
             {pin ? (
@@ -596,16 +633,19 @@ export function KnowledgePageDetail({
             <PeekCount label={studioT('Links out')} value={linksTo.length} />
             <PeekCount label={studioT('Notes')} value={notesMore ? `${notes.length}+` : notes.length} />
           </dl>
+          {sequencePreview ? <KnowledgeDetailSection label="Items">{sequencePreview}</KnowledgeDetailSection> : null}
           {/* The preview takes the panel's free height: a long body scrolls inside it, down to 12rem. */}
-          <KnowledgeDetailSection label={studioT('Preview')} className={KNOWLEDGE_PEEK_PREVIEW}>
-            {page.body ? (
-              <ScrollArea className="min-h-0">
-                <div data-testid="knowledge-page-body">{body}</div>
-              </ScrollArea>
-            ) : (
-              noBody
-            )}
-          </KnowledgeDetailSection>
+          {sequencePreview && !page.body ? null : (
+            <KnowledgeDetailSection label={studioT('Preview')} className={KNOWLEDGE_PEEK_PREVIEW}>
+              {page.body ? (
+                <ScrollArea className="min-h-0">
+                  <div data-testid="knowledge-page-body">{body}</div>
+                </ScrollArea>
+              ) : (
+                noBody
+              )}
+            </KnowledgeDetailSection>
+          )}
           {connections}
           {peekNotes.length > 0 ? (
             <KnowledgeDetailSection
@@ -627,9 +667,11 @@ export function KnowledgePageDetail({
               <div ref={bodyRef} data-testid="knowledge-page-body" className="max-w-3xl">
                 {body}
               </div>
-            ) : (
+            ) : sequence ? null : (
               noBody
             )}
+
+            {sequence}
 
             {notes.length > 0 || notesMore ? (
               <KnowledgeDetailSection label={studioT('Notes')} count={notesMore ? undefined : notes.length}>

@@ -5,6 +5,7 @@ import { IconClipboard2 } from '@/ds/icons/central/IconClipboard2';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
 import { usePendingAction } from '@/hooks/use-pending-action';
 import { toast } from '@/utils/toast';
+import { t as studioT } from '@/lib/i18n';
 
 export interface ExperimentResultsBulkActionsProps {
   selectedResults: Array<Pick<DatasetExperimentResult, 'tags'>>;

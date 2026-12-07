@@ -17,7 +17,6 @@ import { IconCodeBrackets } from '@/ds/icons/central/IconCodeBrackets';
 import { overlaySurfaceStyle } from '@/ds/primitives/raised-surface';
 import { keyboardShortcutLabel, useIsApplePlatform } from '@/hooks/use-keyboard-shortcut-label';
 import { t as studioT, useLocale } from '@/lib/i18n';
-import { useIsApplePlatform } from '@/hooks/use-keyboard-shortcut-label';
 import { cn } from '@/lib/utils';
 
 const icons: Record<FormattingAction['id'], ReactNode> = {

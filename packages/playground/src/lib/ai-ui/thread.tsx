@@ -45,6 +45,8 @@ import {
   useChatRunning,
   useChatSend,
 } from '@mastra/playground-ui/domains/chat/context/chat-context';
+import { BranchForkMarker } from '@mastra/playground-ui/domains/chat/messages/branch-fork-marker';
+import { buildBranchForkMarkers } from '@mastra/playground-ui/domains/chat/messages/build-branch-fork-markers';
 import { MessageRow } from '@mastra/playground-ui/domains/chat/messages/message-row';
 import { useEntityRequestContext } from '@mastra/playground-ui/domains/request-context/hooks/use-entity-request-context';
 import { IconArrowUp } from '@mastra/playground-ui/icons/central/IconArrowUp';
@@ -53,6 +55,7 @@ import { IconMicrophone } from '@mastra/playground-ui/icons/central/IconMicropho
 import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 import { quietTextHover } from '@mastra/playground-ui/primitives/typography';
 import { useMastraClient, useSpeechRecognition } from '@mastra/react';
+import { useThreadBranches } from '@mastra/react/hooks/memory';
 import { useReadAloud } from '@mastra/react/hooks/voice';
 
 import type { MessageFactoryPart } from '@mastra/react/ui';
@@ -176,6 +179,8 @@ const ThreadContent = ({
   const { isRunning } = useChatRunning();
   const fileChanges = useTurnFileChanges(threadId, workspaceFiles, isRunning);
   const [requestContext] = useEntityRequestContext('agent', agentId ?? '');
+  const { data: branchLineage } = useThreadBranches({ threadId, agentId, requestContext });
+  const branchMarkers = buildBranchForkMarkers(branchLineage);
   const {
     isSpeaking,
     readAloud,
@@ -321,10 +326,21 @@ const ThreadContent = ({
                                           threadId={threadId}
                                           messageId={message.id}
                                           messages={group.entries}
+                                          sharedHistory={branchLineage?.isSupported === true}
                                         />
                                       ) : undefined
                                     }
                                   />
+                                  {agentId &&
+                                    branchMarkers
+                                      .get(message.id)
+                                      ?.map(marker => (
+                                        <BranchForkMarker
+                                          key={`${marker.kind}-${marker.targetThreadId}`}
+                                          marker={marker}
+                                          agentId={agentId}
+                                        />
+                                      ))}
                                 </MessageScrollerItem>
                               </Fragment>
                             ))}

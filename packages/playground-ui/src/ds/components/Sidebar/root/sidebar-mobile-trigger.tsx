@@ -3,6 +3,7 @@ import { Button } from '@/ds/components/Button';
 import type { ButtonProps } from '@/ds/components/Button';
 import { IconBarsThree } from '@/ds/icons/central/IconBarsThree';
 import { cn } from '@/lib/utils';
+import { t as studioT, useLocale } from '@/lib/i18n';
 
 export type SidebarMobileTriggerProps = Omit<ButtonProps, 'variant' | 'size' | 'tooltip' | 'children'> & {
   icon?: React.ReactNode;

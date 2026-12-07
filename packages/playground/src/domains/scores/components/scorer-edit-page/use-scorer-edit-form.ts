@@ -3,6 +3,7 @@ import type { Resolver, UseFormReturn } from 'react-hook-form';
 import { useForm } from 'react-hook-form';
 
 import type { ScorerFormValues } from './utils/form-validation';
+import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 
 const scorerFormResolver: Resolver<ScorerFormValues> = async values => {
   const errors: Record<string, { type: string; message: string }> = {};

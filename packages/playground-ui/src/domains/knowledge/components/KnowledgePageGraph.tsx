@@ -19,6 +19,7 @@ import {
   INITIAL_SETTLE_MS,
   nudgeAxis,
   uncoveredInsets,
+  uncoveredBottomInset,
   uncoveredTopInset,
 } from '../lib/fitViewport';
 import type { PaneInsets } from '../lib/fitViewport';
@@ -42,6 +43,7 @@ import { linkCountsText } from '../lib/linkCountsText';
 import { pagePath, pageRef, scopeTitle } from '../lib/pageAddress';
 import type { PageFlowEdge, PageFlowNode } from '../lib/pageGraph';
 import { KNOWLEDGE_PAGE_SIZE, grantGraph, pageGraphEdges, pageNeighbourIds, toPageFlow } from '../lib/pageGraph';
+import { pageKindLabel, sequenceItemCountLabel } from '../lib/pageKind';
 import { buildPageTree, childCountLabel, visiblePageRows } from '../lib/pageTree';
 import { chooseTooltipSide } from '../lib/tooltipSide';
 import type { Box, TooltipPlacementInput, TooltipSide } from '../lib/tooltipSide';
@@ -83,6 +85,11 @@ function hierarchyStyle(depth: number): CircleStyle {
   return { '--knowledge-color': color, background: `color-mix(in oklab, ${color} 14%, var(--card))` };
 }
 
+/** The two copies behind a sequence's circle, up and to the right, each a lighter grey; never the focus blue. */
+const SEQUENCE_STACK = [
+  { offset: 22, opacity: 0.35 },
+  { offset: 11, opacity: 0.65 },
+] as const;
 /** A farther page drawn as a named circle: the legend's "Page in another branch" dot grown, same solid grey fill, name in the page background colour to read on it. */
 const FAR_FILL = 'var(--muted-foreground)';
 const FAR_STYLE: CircleStyle = { '--knowledge-color': FAR_FILL, background: FAR_FILL };
@@ -250,22 +257,51 @@ function PageNodeComponent({ data }: NodeProps<PageFlowNode & { data: PageNodeDa
   if (data.form === 'dot') return <DotNode data={data} />;
   const { page, size, selected, pinned, badge } = data;
   const group = isScopeGroup(page);
+  const kind = pageKindLabel(page);
   const placeholder = isPlaceholder(page);
   const rest = isRestCircle(page);
+  const sequence = !placeholder && !rest && !group && !page.isScope && !!page.sequence;
+  const itemCount = sequence && !data.far ? sequenceItemCountLabel(page) : null;
   // A smaller circle gets smaller type and fewer lines, and the text keeps to the width of the circle's middle.
   const compact = size < COMPACT_CIRCLE_SIZE;
   const fit = Math.max(4, Math.floor((size * CIRCLE_TEXT_SHARE) / (compact ? 6.5 : 7.5)));
-  const kind = page.isScope ? (page.displayLabel ?? 'Scope') : 'Page';
   const tip = circleTooltip(data, kind);
   return (
     <div
       data-testid="knowledge-page-node"
       data-page-id={page.id}
-      data-page-type={placeholder ? 'placeholder' : rest ? 'rest' : group ? 'group' : page.isScope ? 'scope' : 'page'}
-      className={`relative transition-opacity ${placeholder ? 'cursor-default' : 'cursor-pointer'}`}
+      data-page-type={
+        placeholder
+          ? 'placeholder'
+          : rest
+            ? 'rest'
+            : group
+              ? 'group'
+              : page.isScope
+                ? 'scope'
+                : sequence
+                  ? 'sequence'
+                  : 'page'
+      }
+      className={`relative isolate transition-opacity ${placeholder ? 'cursor-default' : 'cursor-pointer'}`}
       style={{ width: size, height: size }}
       aria-label={tip}
     >
+      {sequence
+        ? SEQUENCE_STACK.map(({ offset, opacity }) => (
+            <span
+              key={offset}
+              aria-hidden
+              data-testid="knowledge-sequence-stack"
+              className="pointer-events-none absolute inset-0 -z-10 rounded-full border-2 bg-card"
+              style={{
+                borderColor: 'var(--border-strong)',
+                opacity,
+                transform: `translate(${offset}px, -${offset}px)`,
+              }}
+            />
+          ))
+        : null}
       <KnowledgeTooltip label={tip}>
         <div
           className={`knowledge-circle flex size-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-full border-2 text-center shadow-raised ${rest ? 'hover:border-foreground' : ''}`}
@@ -306,6 +342,17 @@ function PageNodeComponent({ data }: NodeProps<PageFlowNode & { data: PageNodeDa
           >
             <BreakAtColons text={fitWords(scopeTitle(page), fit)} />
           </Txt>
+          {itemCount ? (
+            <Txt
+              as="span"
+              variant="meta"
+              tone="muted"
+              className="pointer-events-none whitespace-nowrap tabular-nums"
+              data-testid="knowledge-sequence-item-count"
+            >
+              {itemCount}
+            </Txt>
+          ) : null}
         </div>
       </KnowledgeTooltip>
       {pinned ? <PinBadge size={size} /> : null}
@@ -359,8 +406,10 @@ function circleTooltip(data: PageNodeData, kind: string): string {
     const title = scopeTitle(page);
     return title === page.address ? `${kind}: ${title}` : `${kind}: ${title} (${page.address})`;
   }
-  if (links && links.in + links.out > 0) return `${page.name}: ${linkCountsText(links, notShown)}`;
-  return page.name;
+  const items = page.isScope ? null : sequenceItemCountLabel(page);
+  const named = items ? `${kind}: ${page.name}, ${items}` : page.name;
+  if (links && links.in + links.out > 0) return `${named}: ${linkCountsText(links, notShown)}`;
+  return named;
 }
 
 function isPlaceholder(page: KnowledgePagePayload): boolean {
@@ -491,10 +540,12 @@ function GraphLegend({
   levels,
   branches,
   hierarchyDepths = [],
+  sequences,
   collapsible,
 }: {
   collapsible?: boolean;
   hierarchyDepths?: number[];
+  sequences: boolean;
   /** The line styles on screen right now; the legend explains those and only those. */
   drawn: ReadonlySet<EdgeStyleKey>;
   /** Some circle carries an in/out link badge. */
@@ -580,6 +631,20 @@ function GraphLegend({
             {studioT('Page')}
           </Txt>
         </li>
+        {sequences ? (
+          <li className="flex items-center gap-2" data-testid="knowledge-legend-sequence">
+            <span className="relative inline-flex shrink-0" aria-hidden>
+              <span
+                className={cn(LEGEND_SWATCH, 'absolute opacity-50')}
+                style={{ ...PAGE_STYLE, transform: 'translate(3px, -3px)' }}
+              />
+              <span className={cn(LEGEND_SWATCH, 'relative bg-card')} style={{ ...PAGE_STYLE }} />
+            </span>
+            <Txt as="span" variant="meta" tone="muted">
+              Timeline or ordered list: holds items, listed on the Page tab
+            </Txt>
+          </li>
+        ) : null}
         {focused ? (
           <li className="flex items-center gap-2" data-testid="knowledge-legend-focused">
             <span className={LEGEND_SWATCH} style={{ ...PAGE_STYLE, borderWidth: 3 }} aria-hidden />
@@ -1339,13 +1404,18 @@ function KnowledgePageGraphInner({
     if (!anchor || width === 0 || height === 0) return;
     const covered = uncoveredInsets(width, insets);
     const top = uncoveredTopInset(height, insets.top);
+    const bottom = uncoveredBottomInset(height, insets);
     const view = flow.getViewport();
     const dx = nudgeAxis(
       anchor.position.x * view.zoom + view.x - covered.left,
       (anchor.width ?? 0) * view.zoom,
       width - covered.left - covered.right,
     );
-    const dy = nudgeAxis(anchor.position.y * view.zoom + view.y - top, (anchor.height ?? 0) * view.zoom, height - top);
+    const dy = nudgeAxis(
+      anchor.position.y * view.zoom + view.y - top,
+      (anchor.height ?? 0) * view.zoom,
+      height - top - bottom,
+    );
     if (dx === 0 && dy === 0) return;
     void flow.setViewport({ zoom: view.zoom, x: view.x + dx, y: view.y + dy }, duration ? { duration } : undefined);
   }, []);
@@ -1392,7 +1462,7 @@ function KnowledgePageGraphInner({
   const initialized = useRef(false);
   useEffect(() => {
     if (initialized.current) nudgeToSelection(fitDuration(prefersMotion()));
-  }, [insets.left, insets.right, insets.top, nudgeToSelection]);
+  }, [insets.left, insets.right, insets.top, insets.bottom, nudgeToSelection]);
 
   // The first view is refitted while the graph is still filling in (ring pages, children, links arrive over the
   // first moments), until the user does anything or the window closes. After that the view is theirs.
@@ -1505,6 +1575,9 @@ function KnowledgePageGraphInner({
           fullHierarchy ? [...new Set(laidOut.hierarchyDepths.values())].sort((a, b) => a - b) : undefined
         }
         levels={drawnLevels}
+        sequences={drawnNodes.some(
+          node => node.data.form === 'full' && !node.data.page.isScope && !!node.data.page.sequence,
+        )}
         focused={!!selectedPageId && laidOut.positions.has(selectedPageId)}
         dots={[...laidOut.shape.form.values()].includes('dot')}
         linkEnds={laidOut.shape.linked.size > 0}

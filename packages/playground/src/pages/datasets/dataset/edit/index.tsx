@@ -1,4 +1,4 @@
-import { t as studioT } from '@mastra/playground-ui/lib/i18n';
+import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 import type { DatasetRecord } from '@mastra/client-js';
 import { SessionExpired } from '@mastra/playground-ui/domains/auth/components/session-expired';
 import { DatasetPageError, EditDatasetForm, EditDatasetPageLayout } from '@mastra/playground-ui/domains/datasets';

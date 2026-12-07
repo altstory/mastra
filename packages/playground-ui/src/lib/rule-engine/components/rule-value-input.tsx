@@ -1,7 +1,6 @@
 import * as React from 'react';
 import type { RuleValueInputProps } from './types';
 import { Input } from '@/ds/components/Input/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ds/components/Select/select';
 import { Icon } from '@/ds/icons';
 import { IconFontStyle } from '@/ds/icons/central/IconFontStyle';
 import { IconHashtag } from '@/ds/icons/central/IconHashtag';

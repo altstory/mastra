@@ -3,6 +3,7 @@ import { Dropzone } from './dropzone';
 import { FileCard } from './file-card';
 import { CodeEditor } from '@/ds/components/CodeEditor';
 import { Tab, TabContent, TabList, Tabs } from '@/ds/components/Tabs';
+import { t as studioT, useLocale } from '@/lib/i18n';
 
 export type JSONSourceTab = 'upload' | 'paste';
 

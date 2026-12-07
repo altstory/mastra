@@ -1,4 +1,5 @@
-import { t as studioT } from '@/lib/i18n';
+import { t as studioT, useLocale } from '@/lib/i18n';
+import { Trans } from '@/lib/i18n/trans';
 import type { BatchInsertDatasetItemsParams } from '@mastra/client-js';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { MAX_IMPORT_BYTES, MAX_IMPORT_LABEL, validateImportJSON } from '../../utils/json-validation';

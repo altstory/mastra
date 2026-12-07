@@ -2,6 +2,7 @@ import { downloadJson } from '@mastra/playground-ui/utils/file';
 import { toast } from '@mastra/playground-ui/utils/toast';
 import { useFetchTraceSpans } from '@mastra/react/hooks/traces';
 import { useState } from 'react';
+import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 
 /**
  * Downloads a trace as `trace-<id>.json`, through the Mastra client. `download` resolves once the download

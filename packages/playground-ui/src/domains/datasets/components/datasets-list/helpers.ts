@@ -1,5 +1,6 @@
 import type { DatasetExperiment, DatasetRecord } from '@mastra/client-js';
 import { scoreSearch } from '@/lib/search/search-score';
+import { t as studioT } from '@/lib/i18n';
 
 export const DATASETS_LIST_COLUMNS =
   'minmax(12rem,2fr) minmax(6rem,1fr) minmax(5rem,1fr) minmax(10rem,1fr) minmax(7rem,1fr)';

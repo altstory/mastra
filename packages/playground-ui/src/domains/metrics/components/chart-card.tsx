@@ -11,6 +11,7 @@ import { IconExpand45 } from '@/ds/icons/central/IconExpand45';
 import { passwordManagerOptOutProps } from '@/ds/primitives/password-manager-autofill';
 import type { LinkComponentProps } from '@/lib/framework';
 import { cn } from '@/lib/utils';
+import { t as studioT, useLocale } from '@/lib/i18n';
 
 /** What `LinkComponent` gets: anchor props, with `href` always set. */
 type ChartCardLinkProps = LinkComponentProps & { href: string };

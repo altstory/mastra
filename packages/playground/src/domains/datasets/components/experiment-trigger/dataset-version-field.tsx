@@ -2,6 +2,7 @@ import { Field, FieldLabel } from '@mastra/playground-ui/components/Field';
 import { DatasetVersions, DatasetVersionsError, DatasetVersionsSkeleton } from '@mastra/playground-ui/domains/datasets';
 import { useAllDatasetVersions, useDataset } from '@mastra/react/hooks/datasets';
 import type { FieldPopupContainer } from './experiment-trigger-options';
+import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 
 /** Versions are numbered from 1, so a current version above 1 means there are older ones to pick. */
 function hasVersionsToPick(currentVersion: number | undefined, pinnedVersion: number | undefined) {

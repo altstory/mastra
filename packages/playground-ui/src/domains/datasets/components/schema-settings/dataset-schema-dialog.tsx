@@ -2,6 +2,7 @@ import type { DatasetRecord } from '@mastra/client-js';
 import { useState } from 'react';
 import { DatasetSchemaForm } from './dataset-schema-form';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/ds/components/Dialog';
+import { t as studioT } from '@/lib/i18n';
 
 export interface DatasetSchemaDialogProps {
   open: boolean;

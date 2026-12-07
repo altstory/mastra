@@ -17,11 +17,13 @@ export function BranchMessageAction({
   threadId,
   messageId,
   messages,
+  sharedHistory,
 }: {
   agentId: string;
   threadId: string;
   messageId: string;
   messages: MastraDBMessage[];
+  sharedHistory: boolean;
 }) {
   useLocale();
   const client = useMastraClient();
@@ -32,6 +34,7 @@ export function BranchMessageAction({
   const mutation = useMutation({
     mutationFn: async () => {
       const source = client.getMemoryThread({ threadId, agentId });
+      if (sharedHistory) return source.branch({ branchPointMessageId: messageId, requestContext });
       const ids: string[] = [];
       for (let page = 0; ; page++) {
         const result = await source.listMessages({
@@ -51,6 +54,7 @@ export function BranchMessageAction({
     },
     onSuccess: result => {
       void queryClient.invalidateQueries({ queryKey: ['memory', 'threads'] });
+      void queryClient.invalidateQueries({ queryKey: ['memory', 'thread-branches'] });
       navigate(paths.agentThreadLink(agentId, result.thread.id));
     },
     onError: () => toast.error(t('Failed to branch conversation')),

@@ -4,6 +4,7 @@ import type { DatasetRecord } from '@mastra/client-js';
 import type { PickerTriggerProps } from './picker-trigger-props';
 import { Combobox } from '@/ds/components/Combobox';
 import { useLinkComponent } from '@/lib/framework';
+import { t as studioT } from '@/lib/i18n';
 
 export interface DatasetComboboxProps extends PickerTriggerProps {
   /** The datasets to pick from, as the host loaded them. */

@@ -20,6 +20,7 @@ import type { UseFormReturn } from 'react-hook-form';
 import type { ScorerFormValues } from './utils/form-validation';
 import { SectionHeader } from '@/domains/cms';
 import { ModelField } from '@/domains/llm';
+import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 
 interface ScorerEditSidebarProps {
   form: UseFormReturn<ScorerFormValues>;

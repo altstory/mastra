@@ -30,6 +30,7 @@ import { ScorersIcon } from '@/ds/icons/ScorersIcon';
 import { useLinkComponent } from '@/lib/framework';
 import { formatDate } from '@/utils/date-format';
 import { formatDuration } from '@/utils/duration';
+import { t as studioT, useLocale } from '@/lib/i18n';
 
 export interface ComparisonSideSummaryProps {
   role: ComparisonRole;

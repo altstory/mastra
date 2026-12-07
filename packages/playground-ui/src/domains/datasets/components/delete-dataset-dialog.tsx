@@ -1,4 +1,4 @@
-import { t as studioT } from '@/lib/i18n';
+import { t as studioT, useLocale } from '@/lib/i18n';
 ('use client');
 
 import { AlertDialog } from '@/ds/components/AlertDialog';

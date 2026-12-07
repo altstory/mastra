@@ -16,6 +16,7 @@ import { Txt } from '@/ds/components/Txt';
 import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
 import { IconFloppyDisk1 } from '@/ds/icons/central/IconFloppyDisk1';
 import { useLinkComponent } from '@/lib/framework';
+import { t as studioT, useLocale } from '@/lib/i18n';
 
 interface PromptBlockEditSidebarProps {
   form: UseFormReturn<PromptBlockFormValues>;

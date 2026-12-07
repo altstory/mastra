@@ -1,4 +1,4 @@
-import { t as studioT } from '@mastra/playground-ui/lib/i18n';
+import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 import { CrumbSkeleton, crumbSwitcherTriggerProps } from '@mastra/playground-ui/components/Breadcrumb';
 import {
   DatasetCombobox,

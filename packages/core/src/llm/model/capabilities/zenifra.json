@@ -33,7 +33,13 @@
     "zenifra/qwen3.8-max"
   ],
   "reasoning": {
-    "zenifra/deepseek-v4-flash-0731": [
+    "zenifra/kimi-k3": [
+      {
+        "type": "effort",
+        "values": ["low", "high", "max"]
+      }
+    ],
+    "zenifra/deepseek-v4-pro": [
       {
         "type": "toggle"
       },
@@ -67,21 +73,15 @@
         "type": "budget_tokens"
       }
     ],
-    "zenifra/glm-5.2": [
+    "zenifra/qwen3.7-plus": [
       {
         "type": "toggle"
       },
       {
-        "type": "effort",
-        "values": ["high", "max"]
+        "type": "budget_tokens"
       }
     ],
-    "zenifra/kimi-k2.5": [
-      {
-        "type": "toggle"
-      }
-    ],
-    "zenifra/qwen3.7-plus": [
+    "zenifra/qwen3.6-flash": [
       {
         "type": "toggle"
       },
@@ -101,15 +101,7 @@
         "type": "budget_tokens"
       }
     ],
-    "zenifra/qwen3.6-flash": [
-      {
-        "type": "toggle"
-      },
-      {
-        "type": "budget_tokens"
-      }
-    ],
-    "zenifra/deepseek-v4-pro": [
+    "zenifra/deepseek-v4-flash-0731": [
       {
         "type": "toggle"
       },
@@ -118,10 +110,18 @@
         "values": ["low", "high", "max"]
       }
     ],
-    "zenifra/kimi-k3": [
+    "zenifra/kimi-k2.5": [
+      {
+        "type": "toggle"
+      }
+    ],
+    "zenifra/glm-5.2": [
+      {
+        "type": "toggle"
+      },
       {
         "type": "effort",
-        "values": ["low", "high", "max"]
+        "values": ["high", "max"]
       }
     ],
     "zenifra/qwen3.7-max": [

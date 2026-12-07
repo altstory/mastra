@@ -21,6 +21,7 @@ import {
   useThread,
 } from '@mastra/react/hooks/memory';
 import { useCallback } from 'react';
+import { AgentMemoryBranches } from './agent-memory-branches';
 import { AgentObservationalMemory } from './agent-observational-memory';
 import { AgentWorkingMemory } from './agent-working-memory';
 import { MemorySearch } from '@/lib/ai-ui/memory-search';
@@ -152,6 +153,7 @@ export function AgentMemory({ agentId, threadId, memoryType, hideRecentMessages 
         </div>
       )}
 
+      {threadId && <AgentMemoryBranches agentId={agentId} threadId={threadId} />}
       {!hideRecentMessages && (
         <div className="border-b border-border p-4">
           <Txt as="h3" variant="subheading" tone="ink">

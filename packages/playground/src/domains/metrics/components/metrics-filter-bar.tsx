@@ -14,6 +14,7 @@ import {
   metricsTokensToFilterBarItems,
 } from '@mastra/playground-ui/domains/metrics/metrics-filters';
 import { useObservabilityCapabilities } from '@mastra/react/hooks/capabilities';
+import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 
 const isTimeRangeItem = (item: FilterBarItem) => item.fieldId === FILTER_BAR_TIME_RANGE_FIELD_ID;
 
