@@ -1,9 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { posix } from 'node:path';
-import type { Transaction } from '@libsql/client';
+import type { SqlTransaction } from '../sql-client';
+import { isUserAuthoredMessage } from '@mastra/core/agent';
 import type { ProcessInputStepArgs } from '@mastra/core/processors';
 import { MASTRA_NORMALIZED_USER_KEY } from '@mastra/core/request-context';
 import { z } from 'zod';
+import { creatorMeterContext } from '../creator-meter';
+import { CHILD_ROOT } from '../subagents/runtime';
 
 type Scope = { owner: string; thread: string; turn: string };
 export type FileVersion = { digest: string; text: string | null };
@@ -24,7 +27,7 @@ export function textSnapshot(path: string, bytes: Buffer) {
 }
 
 export async function recordTurnFile(
-  tx: Transaction,
+  tx: SqlTransaction,
   owner: string,
   path: string,
   before: FileVersion | null,
@@ -53,14 +56,21 @@ export async function recordTurnFile(
 export function turnFileChangesProcessor() {
   const userSchema = z.object({ id: z.string().min(1) });
   const mutation =
-    /^(?:mastra_workspace_)?(?:write_file|edit_file|delete|apply_patch|office_convert|office_render|office_recalculate)$/;
+    /^(?:mastra_workspace_)?(?:write_file|edit_file|delete|apply_patch|office_convert|office_render|office_recalculate|save_project_document|deliver_interactive_script)$/;
   return {
     id: 'altflow-turn-file-changes',
     processInputStep(args: ProcessInputStepArgs) {
       const user = userSchema.safeParse(args.requestContext?.getRaw(MASTRA_NORMALIZED_USER_KEY));
-      const thread = args.messageList.serialize().memoryInfo?.threadId;
-      const turn = [...args.messageList.get.input.db()].reverse().find(message => message.role === 'user')?.id;
-      if (!user.success || !thread || !turn) return;
+      if (!user.success) return;
+      const childRoot = args.requestContext?.getRaw(CHILD_ROOT);
+      const meter = creatorMeterContext.getStore();
+      const parentTurn =
+        typeof childRoot === 'string' && meter?.userId === user.data.id && childRoot === `free:${meter.conversationId}`
+          ? { thread: childRoot, turn: meter.operationId }
+          : undefined;
+      const thread = parentTurn?.thread ?? args.messageList.serialize().memoryInfo?.threadId;
+      const turn = parentTurn?.turn ?? [...args.messageList.get.input.db()].reverse().find(isUserAuthoredMessage)?.id;
+      if (!thread || !turn) return;
       const scope = { owner: user.data.id, thread, turn };
       const tools = { ...args.tools };
       for (const [name, tool] of Object.entries(tools)) {

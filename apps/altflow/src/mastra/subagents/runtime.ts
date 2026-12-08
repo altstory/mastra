@@ -596,7 +596,11 @@ export class SubagentRuntime {
             resourceId: childResource(actor),
             role: 'user',
             createdAt: new Date(),
-            content: { format: 2, parts: [{ type: 'text', text: prompt }] },
+            content: {
+              format: 2,
+              parts: [{ type: 'text', text: prompt }],
+              metadata: { creatorDirectChildPrompt: true },
+            },
           },
         ],
       }),

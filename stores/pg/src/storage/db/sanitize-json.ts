@@ -9,9 +9,9 @@ function repairJson(value: unknown): unknown {
   if (value && typeof value === 'object') {
     const repaired: Record<string, unknown> = Object.create(null);
     for (const [key, entry] of Object.entries(value)) {
-      const repairedKey = repair(key);
-      if (Object.hasOwn(repaired, repairedKey)) {
-        throw new Error(`JSON keys collide after PostgreSQL normalization: ${repairedKey}`);
+      let repairedKey = repair(key);
+      for (let suffix = 1; Object.hasOwn(repaired, repairedKey); suffix++) {
+        repairedKey = `${repair(key)}\uFFFD${suffix}`;
       }
       repaired[repairedKey] = repairJson(entry);
     }

@@ -45,7 +45,9 @@ export const creativeWorkSchema = z
       beats: z
         .array(
           z.object({
-            title: heading,
+            title: heading.describe(
+              '必填：这一节点的简短标题。每个 beat 都必须同时包含 title 和 summary，details 不能代替 title',
+            ),
             summary: shortText,
             choice: shortText.optional(),
             hook: shortText.optional(),
@@ -178,7 +180,11 @@ export const creativeWorkSchema = z
       issue(['scenes'], `这些场景从 start 出发无法到达：${quote(orphaned)}，请让某个选项指向它们，或删除它们`);
   });
 
-const displaySchema = z.object({ work: creativeWorkSchema });
+const displaySchema = z.object({
+  work: creativeWorkSchema.describe(
+    '必填的成果对象，包含 kind、title 及对应内容字段。大纲示例：{"kind":"outline","title":"故事大纲","beats":[{"title":"开场","summary":"主角发现线索"}]}',
+  ),
+});
 const shownWorkSchema = displaySchema.extend({ id: z.string() });
 
 const encodedArrayKeys = new Set([

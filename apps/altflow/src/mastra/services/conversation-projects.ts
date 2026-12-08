@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { createClient } from '@libsql/client';
-import type { Client, Transaction } from '@libsql/client';
+import { createSqlClient } from '../sql-client';
+import type { SqlClient, SqlTransaction } from '../sql-client';
 import type { MemoryStorage } from '@mastra/core/storage';
 import { z } from 'zod';
 
@@ -67,12 +67,12 @@ function flag(values: string[], value: string, enabled: boolean) {
 
 /** The authenticated account owns this document. Commands run against the latest state under a write lock. */
 export class ConversationProjects {
-  private db: Client;
+  private db: SqlClient;
   constructor(
     url: string,
     private memory: MemoryStorage,
   ) {
-    this.db = createClient({ url });
+    this.db = createSqlClient({ url });
   }
   async init() {
     // Dedicated application ledger, like user-files.db; never changes the account or Mastra schema.
@@ -84,7 +84,7 @@ export class ConversationProjects {
   close() {
     this.db.close();
   }
-  private async load(owner: string, connection: Client | Transaction = this.db) {
+  private async load(owner: string, connection: SqlClient | SqlTransaction = this.db) {
     const result = await connection.execute({
       sql: 'SELECT state FROM conversation_organization WHERE owner = ?',
       args: [owner],

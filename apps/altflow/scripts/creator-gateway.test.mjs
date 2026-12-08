@@ -34,6 +34,7 @@ import {
 } from '../src/mastra/tools/deliver-interactive-script.ts';
 import { createSaveProjectDocumentTool } from '../src/mastra/tools/save-project-document.ts';
 import { ConversationFiles } from '../src/mastra/services/conversation-files.ts';
+import { turnFileChangesProcessor } from '../src/mastra/services/turn-file-changes.ts';
 import { modelHubFixture } from './modelhub-fixture.mjs';
 import { setup } from './storage-fixture.mjs';
 import { fixture, context } from './tool-fixture.mjs';
@@ -64,7 +65,8 @@ test('signed creator admission, native thread delivery and billed model usage sh
   const finalFragment = '远处的钟声穿过雨幕她回头确认同行的人都已经走过长桥';
   hub.state.replyParts = [firstFragment, nextFragment + finalFragment];
   hub.state.beforeReplyFinish = () => finishReply.promise;
-  const { store } = await setup(t, 4096);
+  const fileStore = await setup(t, 4096);
+  const { store } = fileStore;
   const files = new ConversationFiles(store);
   const catalog = new ModelHubGateway({ apiKey: 'fixture', baseURL: hub.baseURL });
   hub.state.catalog.free_chat_models.push({
@@ -111,7 +113,13 @@ test('signed creator admission, native thread delivery and billed model usage sh
     memory: f.memoryStore,
     childMemory: f.memory,
     model: 'altflow/qwen3.8-max',
-    tools: f.bundle.tools,
+    tools: { ...f.bundle.tools, save_project_document: createSaveProjectDocumentTool(files) },
+    childConfig: {
+      inputProcessors: [
+        turnFileChangesProcessor(),
+        files.processor((context, thread) => tree.runtime.actor(context, thread)),
+      ],
+    },
     teamEnabled: async () => false,
     getMastra: () => mastra,
     getRootAgent: () => agent,
@@ -132,6 +140,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
     inputProcessors: [
       creatorOutputLanguage,
       tree.processor,
+      turnFileChangesProcessor(),
       files.processor(async (_context, root) => ({ owner: account, root })),
     ],
   });
@@ -143,17 +152,13 @@ test('signed creator admission, native thread delivery and billed model usage sh
   });
   const db = createClient({ url: `file:${f.dir}/creator.db` });
   t.after(() => db.close());
-  const discarded = [];
   const routes = await creatorGatewayRoutes({
     accounts,
     agent,
     db,
     catalog,
     files,
-    subagents: f.tree.runtime,
-    discardRun: async runId => {
-      discarded.push(runId);
-    },
+    subagents: tree.runtime,
   });
   const app = new Hono();
   const mastra = new Mastra({
@@ -281,8 +286,9 @@ test('signed creator admission, native thread delivery and billed model usage sh
     return current.title && current;
   });
   assert.equal(titled.title, hub.state.replyParts.join(''));
-  const titleRequests = () => hub.state.requests.filter(request => request.body.max_tokens === 256);
-  const chatRequests = () => hub.state.requests.filter(request => request.body.max_tokens !== 256);
+  const isTitleRequest = request => JSON.stringify(request.body.messages).includes('you will generate a short title');
+  const titleRequests = () => hub.state.requests.filter(isTitleRequest);
+  const chatRequests = () => hub.state.requests.filter(request => !isTitleRequest(request));
   assert.equal(titleRequests().length, 1);
   assert.match(JSON.stringify(titleRequests()[0].body.messages), /Unique current conversation prompt/);
   assert.equal(settled.usages.length, 2);
@@ -645,6 +651,85 @@ test('signed creator admission, native thread delivery and billed model usage sh
   await plain.completed();
   assert.match(JSON.stringify(hub.state.requests.at(-1).body.messages), /User answered: Plain choice/);
 
+  await t.test('steering admitted before a question pauses the run still reports the pending question', async () => {
+    for (let iteration = 0; iteration < 20; iteration++) {
+      const conversation = 'fc_' + randomUUID();
+      const thread = 'free:' + conversation;
+      const operation = randomUUID();
+      const toolFragment = Promise.withResolvers();
+      const finishTool = Promise.withResolvers();
+      const readingImage = Promise.withResolvers();
+      const finishRead = Promise.withResolvers();
+      hub.state.nextToolCall = () => ({
+        id: 'racing-question-' + iteration,
+        name: 'ask_user',
+        args: { question: 'Choose a direction', options: [{ label: 'First' }, { label: 'Second' }] },
+      });
+      hub.state.afterToolFragment = async () => {
+        toolFragment.resolve();
+        await finishTool.promise;
+      };
+      try {
+        await assertStatus(await request('/creator-gateway/thread', { method: 'POST', conversation }), 200);
+        const uploaded = await request('/creator-gateway/file?id=' + randomUUID() + '&name=race.png', {
+          method: 'POST',
+          conversation,
+          body: Buffer.from(png, 'base64'),
+        });
+        await assertStatus(uploaded, 200);
+        const attachment = (await uploaded.json()).id;
+        const started = await request('/creator-gateway/send', {
+          method: 'POST',
+          operation,
+          conversation,
+          body: { ...body, threadId: thread, message: { contents: 'Help me choose' } },
+        });
+        await assertStatus(started, 200);
+        const { runId } = await started.json();
+        await toolFragment.promise;
+        fileStore.beforeRead(async () => {
+          readingImage.resolve();
+          await finishRead.promise;
+        });
+        const steering = {
+          ...body,
+          threadId: thread,
+          expectedRunId: runId,
+          steerId: randomUUID(),
+          attachment,
+          message: { contents: 'Use this image to decide' },
+        };
+        const steer = () =>
+          request('/creator-gateway/send', { method: 'POST', operation, conversation, body: steering });
+        const sending = steer();
+        await readingImage.promise;
+        finishTool.resolve();
+        await until(async () =>
+          (await agent.listSuspendedRuns({ threadId: thread, resourceId })).runs.some(run => run.runId === runId),
+        );
+        await until(
+          async () =>
+            (await (await request('/creator-gateway/operation', { operation, conversation })).json()).state ===
+            'suspended',
+        );
+        finishRead.resolve();
+        const rejected = await sending;
+        await assertStatus(rejected, 409);
+        assert.equal((await rejected.json()).error, 'Creator run awaiting user');
+        assert.equal((await (await steer()).json()).error, 'Creator run awaiting user');
+        const expired = await request('/creator-gateway/expire', { method: 'POST', operation, conversation });
+        await assertStatus(expired, 204);
+        const status = await request('/creator-gateway/operation', { operation, conversation });
+        assert.equal((await status.json()).state, 'cancelled');
+      } finally {
+        finishTool.resolve();
+        finishRead.resolve();
+        fileStore.beforeRead(undefined);
+        hub.state.afterToolFragment = undefined;
+      }
+    }
+  });
+
   const multi = await askQuestion('Multi select answer', 'multi_select');
   await assertStatus(await multi.answer(['First', 'Second']), 200);
   await multi.completed();
@@ -847,6 +932,22 @@ test('signed creator admission, native thread delivery and billed model usage sh
     '02-人物设计.md',
     '03-剧本.md',
   ]);
+  const fileChangesResponse = await request('/creator-gateway/files/changes');
+  await assertStatus(fileChangesResponse, 200);
+  const fileChanges = await fileChangesResponse.json();
+  const characterChanges = fileChanges.filter(change => change.name === '02-人物设计.md');
+  assert.equal(characterChanges.length, 2);
+  const modified = characterChanges.find(change => change.kind === 'modified');
+  assert.ok(modified?.hasDiff);
+  const diffPath =
+    '/creator-gateway/files/changes?' + new URLSearchParams({ turn: modified.turn, path: modified.path });
+  const diff = await request(diffPath);
+  await assertStatus(diff, 200);
+  assert.deepEqual(await diff.json(), { before: 'Document: characters', after: 'Document: edit-characters' });
+  assert.deepEqual(await (await request('/creator-gateway/files/changes', { conversation: other })).json(), []);
+  await assertStatus(await request(diffPath, { conversation: other }), 404);
+  const fileHistory = await (await request('/memory/threads/' + threadId + '/messages?agentId=creator-agent')).json();
+  assert.ok(JSON.stringify(fileHistory).includes(modified.turn), 'file change has a matching history message ID');
   const characters = projectFiles.find(file => file.name === '02-人物设计.md');
   assert.equal(await (await request('/creator-gateway/file?id=' + characters.id)).text(), 'Document: edit-characters');
   const script = projectFiles.find(file => file.name === '03-剧本.md');
@@ -887,9 +988,106 @@ test('signed creator admission, native thread delivery and billed model usage sh
     const visible = await snapshot.json();
     assert.equal(visible.children[0].state, 'completed');
     assert.ok(visible.messages.some(message => message.text === 'ACTUAL-CREATOR-CHILD-RESULT'));
-    assert.doesNotMatch(JSON.stringify(visible), /totalTokens|elapsedMs|"error"|"prompt"|"role":"user"/);
+    assert.ok(Number.isFinite(visible.children[0].elapsedMs));
+    assert.ok(Number.isFinite(visible.children[0].totalTokens));
+    assert.doesNotMatch(JSON.stringify(visible), /"error"|"prompt"|"role":"user"/);
   }
   assert.equal(f.requests.length, beforeReads, 'reading child status must not start model execution');
+
+  const directConversation = 'fc_' + randomUUID();
+  const directThread = 'free:' + directConversation;
+  const directOperation = randomUUID();
+  await request('/creator-gateway/thread', { method: 'POST', conversation: directConversation });
+  const leadGate = Promise.withResolvers();
+  const directGate = Promise.withResolvers();
+  t.after(() => {
+    leadGate.resolve();
+    directGate.resolve();
+  });
+  let directRootSteps = 0;
+  let directChildSteps = 0;
+  const isDirectChild = body => JSON.stringify(body.messages).includes('Your name is direct_worker.');
+  hub.state.onRequest = async body => {
+    if (isDirectChild(body)) {
+      if (++directChildSteps === 3) await directGate.promise;
+    } else if (body.tools?.length && directRootSteps === 1) {
+      await leadGate.promise;
+    }
+  };
+  hub.state.nextToolCall = body => {
+    if (!body.tools?.length) return undefined;
+    if (isDirectChild(body)) {
+      if (directChildSteps === 1)
+        return {
+          name: 'save_project_document',
+          args: { path: 'projects/测试/child.md', content: 'Child draft' },
+        };
+      return undefined;
+    }
+    if (++directRootSteps === 1)
+      return {
+        name: 'subagent',
+        args: { name: 'direct_worker', description: 'Review draft', prompt: 'Review the opening.' },
+      };
+  };
+  const directAdmission = await request('/creator-gateway/send', {
+    method: 'POST',
+    body: { ...body, threadId: directThread, message: { contents: 'Review the opening.' } },
+    operation: directOperation,
+    conversation: directConversation,
+  });
+  await assertStatus(directAdmission, 200);
+  const directRunId = (await directAdmission.json()).runId;
+  const directChild = await until(async () =>
+    (await f.treeStore.read(account, directThread)).children.find(c => c.state === 'completed'),
+  );
+  const directPrompt = 'Focus on the second paragraph.';
+  const directAction = (input, options = {}) =>
+    request('/creator-gateway/subagents', {
+      method: 'POST',
+      operation: directOperation,
+      conversation: directConversation,
+      body: { child: directChild.id, runId: directRunId, ...input },
+      ...options,
+    });
+  try {
+    const childChanges = await (
+      await request('/creator-gateway/files/changes', { conversation: directConversation })
+    ).json();
+    assert.ok(
+      childChanges.some(change => change.turn === directOperation && change.name === '00-child.md'),
+      JSON.stringify(childChanges),
+    );
+    await assertStatus(await directAction({ action: 'prompt', prompt: directPrompt, runId: 'stale' }), 409);
+    await assertStatus(await directAction({ action: 'prompt', prompt: directPrompt }), 200);
+    await until(() => directChildSteps === 3);
+    assert.ok(
+      hub.state.requests.some(r => isDirectChild(r.body) && JSON.stringify(r.body.messages).includes(directPrompt)),
+    );
+    const directHistory = await request('/creator-gateway/subagents?child=' + directChild.id, {
+      conversation: directConversation,
+    });
+    await assertStatus(directHistory, 200);
+    assert.ok((await directHistory.json()).messages.some(m => m.role === 'user' && m.text === directPrompt));
+    await assertStatus(await directAction({ action: 'interrupt' }), 200);
+    await until(async () =>
+      (await f.treeStore.read(account, directThread)).children.some(c => c.state === 'interrupted'),
+    );
+  } finally {
+    directGate.resolve();
+    leadGate.resolve();
+  }
+  await until(
+    async () =>
+      (
+        await (
+          await request('/creator-gateway/operation', {
+            operation: directOperation,
+            conversation: directConversation,
+          })
+        ).json()
+      ).state === 'completed',
+  );
 
   const backgroundConversation = 'fc_' + randomUUID();
   await request('/creator-gateway/thread', { method: 'POST', conversation: backgroundConversation });
@@ -1034,7 +1232,14 @@ test('signed creator admission, native thread delivery and billed model usage sh
   const expired = await expireReceipt();
   assert.equal(expired.state, 'cancelled');
   assert.ok(Array.isArray(expired.usages));
-  assert.deepEqual(discarded, [expireRun]);
+  assert.notEqual(
+    agent.getActiveThreadRunId({ threadId: 'free:' + expireConversation, resourceId }),
+    expireRun,
+    'abandoning a question must release the warm run before the next message',
+  );
+  await until(
+    async () => !(await agent.listSuspendedRuns({ threadId: 'free:' + expireConversation, resourceId })).runs.length,
+  );
   await assertStatus(await request('/creator-gateway/expire', { method: 'POST', ...expireScope }), 204);
   await assertStatus(
     await request('/creator-gateway/approval', {
@@ -1048,7 +1253,151 @@ test('signed creator admission, native thread delivery and billed model usage sh
         resumeData: '开场',
       },
     }),
-    409,
+    410,
+  );
+
+  const afterQuestion = { operation: randomUUID(), conversation: expireConversation };
+  const continued = await request('/creator-gateway/send', {
+    method: 'POST',
+    ...afterQuestion,
+    body: {
+      ...body,
+      threadId: 'free:' + expireConversation,
+      message: { contents: 'Continue after abandoning the question' },
+    },
+  });
+  await assertStatus(continued, 200);
+  await until(
+    async () => (await (await request('/creator-gateway/operation', afterQuestion)).json()).state === 'completed',
+  );
+  assert.ok(
+    hub.state.requests.some(request =>
+      JSON.stringify(request.body.messages).includes('Continue after abandoning the question'),
+    ),
+  );
+
+  const orphanConversation = 'fc_' + randomUUID();
+  await request('/creator-gateway/thread', { method: 'POST', conversation: orphanConversation });
+  asked = false;
+  const orphanScope = { operation: randomUUID(), conversation: orphanConversation };
+  const orphanAdmission = await request('/creator-gateway/send', {
+    method: 'POST',
+    ...orphanScope,
+    body: { ...body, threadId: 'free:' + orphanConversation, message: { contents: 'Orphan me' } },
+  });
+  await assertStatus(orphanAdmission, 200);
+  const orphanRun = (await orphanAdmission.json()).runId;
+  const orphanReceipt = async () => (await request('/creator-gateway/operation', orphanScope)).json();
+  await until(async () => (await orphanReceipt()).state === 'suspended');
+  const workflows = await f.storage.getStore('workflows');
+  for (const workflowName of ['agentic-loop', 'executionWorkflow'])
+    await workflows.deleteWorkflowRunById({ runId: orphanRun, workflowName });
+  const orphanAnswer = () =>
+    request('/creator-gateway/approval', {
+      method: 'POST',
+      ...orphanScope,
+      body: {
+        threadId: 'free:' + orphanConversation,
+        resourceId,
+        toolCallId: 'expire-question',
+        approved: true,
+        resumeData: '开场',
+      },
+    });
+  await assertStatus(await orphanAnswer(), 410);
+  assert.equal((await orphanReceipt()).state, 'cancelled');
+  const openQuestions = async () =>
+    (
+      await memory.recall({
+        threadId: 'free:' + orphanConversation,
+        resourceId,
+        perPage: 100,
+        hideSignals: [],
+      })
+    ).messages.flatMap(message =>
+      message.content.parts.filter(
+        part =>
+          part.type === 'tool-invocation' &&
+          part.toolInvocation.toolName === 'ask_user' &&
+          part.toolInvocation.state === 'call',
+      ),
+    );
+  assert.equal((await openQuestions()).length, 0, 'the unanswerable question is closed in the thread');
+  await assertStatus(await orphanAnswer(), 410);
+
+  const reopenConversation = 'fc_' + randomUUID();
+  await request('/creator-gateway/thread', { method: 'POST', conversation: reopenConversation });
+  asked = false;
+  const reopenScope = { operation: randomUUID(), conversation: reopenConversation };
+  const reopenAdmission = await request('/creator-gateway/send', {
+    method: 'POST',
+    ...reopenScope,
+    body: { ...body, threadId: 'free:' + reopenConversation, message: { contents: 'Orphan me quietly' } },
+  });
+  await assertStatus(reopenAdmission, 200);
+  const reopenReceipt = async () => (await request('/creator-gateway/operation', reopenScope)).json();
+  await until(async () => (await reopenReceipt()).state === 'suspended');
+  const reopenOpen = async () =>
+    (
+      await memory.recall({ threadId: 'free:' + reopenConversation, resourceId, perPage: 100, hideSignals: [] })
+    ).messages
+      .flatMap(message => message.content.parts)
+      .filter(
+        part =>
+          part.type === 'tool-invocation' &&
+          part.toolInvocation.toolName === 'ask_user' &&
+          part.toolInvocation.state === 'call',
+      );
+  assert.equal((await reopenOpen()).length, 1);
+  await assertStatus(
+    await request('/creator-gateway/thread', { method: 'POST', conversation: reopenConversation }),
+    200,
+  );
+  assert.equal((await reopenOpen()).length, 1, 'a question with a live suspended run stays open');
+  const deadConversation = 'fc_' + randomUUID();
+  const deadThread = 'free:' + deadConversation;
+  await request('/creator-gateway/thread', { method: 'POST', conversation: deadConversation });
+  await memory.saveMessages({
+    messages: [
+      {
+        id: randomUUID(),
+        role: 'assistant',
+        createdAt: new Date(),
+        threadId: deadThread,
+        resourceId,
+        content: {
+          format: 2,
+          parts: [
+            {
+              type: 'tool-invocation',
+              toolInvocation: {
+                state: 'call',
+                toolCallId: 'dead-question',
+                toolName: 'ask_user',
+                args: { title: 'x', question: 'y', options: [{ label: 'a' }, { label: 'b' }] },
+              },
+            },
+          ],
+        },
+      },
+    ],
+  });
+  const deadOperation = randomUUID();
+  await db.execute({
+    sql: "INSERT INTO creator_gateway_receipts (id,thread,resource,state,run_id,receipt,boot_id,model,reasoning,request_hash,updated_ms) VALUES (?,?,?,'suspended','gone-run','{}','old-boot','m','high','h',?)",
+    args: [deadOperation, deadThread, resourceId, Date.now()],
+  });
+  const deadOpen = async () =>
+    (await memory.recall({ threadId: deadThread, resourceId, perPage: 100, hideSignals: [] })).messages
+      .flatMap(message => message.content.parts)
+      .filter(part => part.type === 'tool-invocation' && part.toolInvocation.state === 'call');
+  assert.equal((await deadOpen()).length, 1);
+  await assertStatus(await request('/creator-gateway/thread', { method: 'POST', conversation: deadConversation }), 200);
+  assert.equal((await deadOpen()).length, 0, 'opening the thread closes a question left by a lost run');
+  assert.equal(
+    (await db.execute({ sql: 'SELECT state FROM creator_gateway_receipts WHERE id=?', args: [deadOperation] })).rows[0]
+      .state,
+    'cancelled',
   );
   hub.state.nextToolCall = undefined;
 

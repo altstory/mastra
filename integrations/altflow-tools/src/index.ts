@@ -6,6 +6,8 @@ export { createDeepSeekSearchProvider } from './web-search/deepseek-provider';
 export type { WebSearchProvider, SearchResult } from './web-search/provider';
 export { createSessionSearchTool } from './session-search/tool';
 export { LibSQLSessionSearch } from './session-search/service';
+export { PostgresSessionSearch } from './session-search/postgres';
+export type { PostgresQueryable } from './session-search/postgres';
 export type { SessionSearchService, SessionSearchHit } from './session-search/service';
 export { createPresentTool } from './present/tool';
 export type { DeliveryService, PresentedFile } from './present/service';

@@ -1,14 +1,14 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { Client } from '@libsql/client';
+import type { SqlClient } from './sql-client';
 import { productModelId } from './model-policy';
 import { fetchWithProgressTimeout, type ModelProgressTimeouts } from './model-progress-timeout';
 
 type Usage = { inputTokens: number; outputTokens: number; cacheReadTokens: number };
 
 export interface CreatorMeter {
-  db: Client;
+  db: SqlClient;
   operationId: string;
   userId: string;
   projectId: string;
@@ -36,7 +36,7 @@ export function trackCreatorBackground(work: Promise<unknown>, controller?: Abor
     .catch(() => {});
 }
 
-export async function createCreatorMeter(db: Client) {
+export async function createCreatorMeter(db: SqlClient) {
   await db.execute(`CREATE TABLE IF NOT EXISTS creator_gateway_calls (
     id TEXT PRIMARY KEY,
     operation_id TEXT NOT NULL,
@@ -55,7 +55,7 @@ export async function createCreatorMeter(db: Client) {
 
 class CreatorBudgetError extends Error {}
 
-export async function creatorAllowance(db: Client, operationId: string) {
+export async function creatorAllowance(db: SqlClient, operationId: string) {
   const { rows } = await db.execute({
     sql: 'SELECT allowed, requested, denied FROM creator_gateway_allowances WHERE operation_id=?',
     args: [operationId],
@@ -63,7 +63,7 @@ export async function creatorAllowance(db: Client, operationId: string) {
   return rows[0];
 }
 
-export async function grantCreatorAllowance(db: Client, operationId: string, allowed: number, denied = false) {
+export async function grantCreatorAllowance(db: SqlClient, operationId: string, allowed: number, denied = false) {
   await db.execute({
     sql: `UPDATE creator_gateway_allowances SET allowed=?, requested=CASE WHEN requested<=? THEN 0 ELSE requested END,
       denied=CASE WHEN requested>? THEN ? ELSE 0 END WHERE operation_id=? AND allowed<=?`,
@@ -75,7 +75,7 @@ async function renewCreatorAllowance(ceiling: number, signal?: AbortSignal) {
   const { db, operationId } = creatorMeterContext.getStore()!;
   await db.execute({
     sql: `UPDATE creator_gateway_allowances SET requested=MAX(requested,
-      (SELECT COALESCE(sum(CASE WHEN usage IS NULL THEN ceiling ELSE json_extract(usage, '$.inputTokens') + json_extract(usage, '$.outputTokens') END),0) FROM creator_gateway_calls WHERE operation_id=?) + ?)
+      (SELECT COALESCE(sum(CASE WHEN usage IS NULL THEN ceiling ELSE CAST(json_extract(usage, '$.inputTokens') AS BIGINT) + CAST(json_extract(usage, '$.outputTokens') AS BIGINT) END),0) FROM creator_gateway_calls WHERE operation_id=?) + ?)
       WHERE operation_id=?`,
     args: [operationId, ceiling, operationId],
   });
@@ -109,7 +109,7 @@ export async function claimCreatorCall(modelId: string, summary: boolean, ceilin
       SELECT ?,?,?,?,?,?
       WHERE EXISTS (SELECT 1 FROM creator_gateway_receipts WHERE id=? AND state IN ('dispatching','accepted'))
       AND (SELECT COALESCE(sum(CASE WHEN usage IS NULL THEN ceiling
-        ELSE json_extract(usage, '$.inputTokens') + json_extract(usage, '$.outputTokens') END), 0)
+        ELSE CAST(json_extract(usage, '$.inputTokens') AS BIGINT) + CAST(json_extract(usage, '$.outputTokens') AS BIGINT) END), 0)
         FROM creator_gateway_calls WHERE operation_id=?) + ? <= (SELECT allowed FROM creator_gateway_allowances WHERE operation_id=?)`,
     args: [
       id,
@@ -150,7 +150,7 @@ export async function claimCreatorCall(modelId: string, summary: boolean, ceilin
 // A steered upstream stream is kept for at most 120 s, so a call still open after this is abandoned.
 const creatorCallSettleMs = 150_000;
 
-export async function creatorUsage(db: Client, operationId: string, now = Date.now()) {
+export async function creatorUsage(db: SqlClient, operationId: string, now = Date.now()) {
   const { rows } = await db.execute({
     sql: 'SELECT id,model_id,purpose,started_ms,ended_ms,usage FROM creator_gateway_calls WHERE operation_id=? ORDER BY started_ms,id',
     args: [operationId],

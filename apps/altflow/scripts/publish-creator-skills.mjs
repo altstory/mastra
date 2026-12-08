@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { publishSkillFromSource } from '@mastra/core/workspace';
 import { LibSQLStore } from '@mastra/libsql';
+import { MastraCompositeStore } from '@mastra/core/storage';
+import { contentDatabaseUrl, createContentPostgres } from '../src/mastra/content-storage.ts';
 import { SharedSkillSource } from '../src/mastra/services/shared-skills.ts';
 import './environment.mjs';
 
@@ -11,10 +13,14 @@ const appRoot = fileURLToPath(new URL('..', import.meta.url));
 const runtimeRoot = resolve(process.env.ALTFLOW_RUNTIME_ROOT ?? process.env.MASTRA_PREVIEW_ROOT ?? appRoot);
 const skillsDir = resolve(process.env.ALTFLOW_CONTENT_DIR ?? appRoot, 'skills');
 const source = new SharedSkillSource(skillsDir);
-const storage = new LibSQLStore({
-  id: 'publish-creator-skills',
-  url: `file:${resolve(runtimeRoot, 'src/mastra/public/preview.db')}`,
-});
+const contentUrl = contentDatabaseUrl();
+const shared = contentUrl ? createContentPostgres(contentUrl) : undefined;
+const storage = shared
+  ? new MastraCompositeStore({ id: 'publish-creator-skills', domains: shared.domains })
+  : new LibSQLStore({
+      id: 'publish-creator-skills',
+      url: `file:${resolve(runtimeRoot, 'src/mastra/public/preview.db')}`,
+    });
 await storage.init();
 const [skills, blobs] = await Promise.all([storage.getStore('skills'), storage.getStore('blobs')]);
 for (const entry of await readdir(skillsDir, { withFileTypes: true })) {
@@ -35,4 +41,4 @@ for (const entry of await readdir(skillsDir, { withFileTypes: true })) {
   await skills.update({ id, activeVersionId: version.id });
   console.log(`${id}: published v${version.versionNumber}`);
 }
-await storage.close();
+await (shared ? shared.close() : storage.close());

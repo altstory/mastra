@@ -32,6 +32,32 @@ function message(overrides: Partial<MastraDBMessage> & { text?: string } = {}): 
 const embed = vi.fn(async (chunks: string[]) => ({ embeddings: chunks.map(chunk => [chunk.length, 1, 0]) }));
 
 describe('messageVectorId', () => {
+  it('keeps embedding cache keys distinct and valid through a JSON database round trip', async () => {
+    const entries: Array<[string, string]> = [];
+    for (const [indexName, id] of [
+      ['index', 'message'],
+      ['ind', 'exmessage'],
+      ['index\u0000', 'message'],
+    ] as const) {
+      const rows = await buildMessageEmbeddingRows({
+        items: [{ message: message({ id }) }],
+        indexName,
+        maxChunkChars: 100,
+      });
+      entries.push(...rows.embeddedEntries);
+    }
+    const stored = JSON.parse(JSON.stringify(Object.fromEntries(entries)));
+    expect(Object.keys(stored)).toHaveLength(3);
+    for (const key of Object.keys(stored)) expect(key).not.toContain('\u0000');
+    const rows = await buildMessageEmbeddingRows({
+      items: [{ message: message({ id: 'message' }) }],
+      indexName: 'index',
+      maxChunkChars: 100,
+      embeddedMessages: new Map(Object.entries(stored)),
+    });
+    expect(rows.ids).toEqual([]);
+  });
+
   it('keeps a UUID or integer message id for the first chunk, so rows written before chunk ids existed are replaced', async () => {
     expect(await messageVectorId(MESSAGE_ID, 0)).toBe(MESSAGE_ID);
     expect(await messageVectorId('42', 0)).toBe('42');
@@ -223,7 +249,7 @@ describe('buildMessageEmbeddingRows', () => {
     });
 
     expect(rows.metadata.map(row => row.message_id)).toEqual(['ok']);
-    expect(rows.embeddedEntries.map(([key]) => key)).toEqual(['i\u0000ok']);
+    expect(rows.embeddedEntries.map(([key]) => key)).toEqual([JSON.stringify(['i', 'ok'])]);
     expect(onEmbedError).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'rate limited' }),
       expect.objectContaining({ id: 'bad' }),

@@ -23,6 +23,7 @@ export interface ProcessGuardOptions {
   setTimer?: (callback: () => void, ms: number) => unknown;
   /** Starts the framework's controlled shutdown. Defaults to sending this process SIGTERM. */
   requestShutdown?: () => void;
+  onShutdown?: () => void;
 }
 
 const MAX_TEXT = 4000;
@@ -98,11 +99,20 @@ export function installProcessGuards(options: ProcessGuardOptions) {
     if (fatal) proc.exitCode = 1;
   };
 
-  const onSignal = (signal: string): Listener => () => {
-    shuttingDown = true;
-    // Only our listener is attached, so nothing will drain: keep Node's default behaviour of terminating.
-    if (proc.listenerCount(signal) <= 1) proc.exit(signal === 'SIGINT' ? 130 : 143);
-  };
+  const onSignal =
+    (signal: string): Listener =>
+    () => {
+      if (!shuttingDown) {
+        try {
+          options.onShutdown?.();
+        } catch (error) {
+          log('Failed to close subscriptions during shutdown', { error: describeError(error) });
+        }
+      }
+      shuttingDown = true;
+      // Only our listener is attached, so nothing will drain: keep Node's default behaviour of terminating.
+      if (proc.listenerCount(signal) <= 1) proc.exit(signal === 'SIGINT' ? 130 : 143);
+    };
   const onSigint = onSignal('SIGINT');
   const onSigterm = onSignal('SIGTERM');
 

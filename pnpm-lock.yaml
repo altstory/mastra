@@ -536,6 +536,9 @@ importers:
       '@mastra/observability':
         specifier: workspace:*
         version: link:../../observability/mastra
+      '@mastra/pg':
+        specifier: workspace:*
+        version: link:../../stores/pg
       '@mastra/schema-compat':
         specifier: workspace:*
         version: link:../../packages/schema-compat
@@ -554,6 +557,9 @@ importers:
       pdfjs-dist:
         specifier: 5.6.205
         version: 5.6.205
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
       tsx:
         specifier: 'catalog:'
         version: 4.23.15
@@ -573,6 +579,9 @@ importers:
       '@types/node':
         specifier: 22.19.15
         version: 22.19.15
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
       hono:
         specifier: 4.13.18
         version: 4.13.18

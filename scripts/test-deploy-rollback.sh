@@ -80,6 +80,12 @@ case "$1" in
   update) set_kv restart "${3}"; exit 0 ;;
   logs) echo "fake logs" ; exit 0 ;;
   run)
+    if [[ " $* " == *" --rm "* ]]; then
+      echo "$*" >> "$d/publish.log"
+      [[ -f "$c" ]] && echo "published_while_running=$(get running)" >> "$d/publish.log"
+      [[ -n "${FAKE_PUBLISH_FAIL:-}" ]] && exit 1
+      exit 0
+    fi
     image="${*: -1}"
     [[ -f "$c" ]] && { echo "Conflict. The container name is already in use" >&2; exit 125; }
     id="$(to_id "$image")" || exit 125
@@ -104,7 +110,9 @@ run_case() {
   scenario="$1"; local start_image="$2" state="$3"; shift 3
   case_dir="$work/$scenario"
   mkdir -p "$case_dir/app" "$case_dir/runtime" "$case_dir/fake"
-  echo 'FAKE=1' > "$case_dir/app/.env"
+  env_line='FAKE=1'
+  for arg in "$@"; do [[ "$arg" == FAKE_ENV_LINE=* ]] && env_line="${arg#FAKE_ENV_LINE=}"; done
+  echo "$env_line" > "$case_dir/app/.env"
   : > "$case_dir/fake/calls.log"
   if [[ -n "$start_image" ]]; then
     printf 'image=%s\nhealth=healthy\nrunning=true\nrestart=unless-stopped\n' "$start_image" > "$case_dir/fake/container"
@@ -122,7 +130,7 @@ run_case() {
   restart="$(sed -n 's/^restart=//p' "$case_dir/fake/container" 2>/dev/null || true)"
   state_now="$(cat "$case_dir/runtime/.agent-healthy-images" 2>/dev/null || true)"
   # docker run 的参数（除镜像外）在每次启动之间必须完全一致。
-  distinct_args="$(sort -u "$case_dir/fake/run-args.log" 2>/dev/null | wc -l | tr -d ' ')"
+  distinct_args="$(sort -u "$case_dir/fake/run-args.log" 2>/dev/null | wc -l | tr -d ' ' || true)"
 }
 out_has() { grep -q -- "$1" "$case_dir/out" || fail "输出缺少：$1"; }
 
@@ -184,8 +192,37 @@ expect 运行镜像 "$running_image" "$old_id"
 expect 重启策略 "$restart" unless-stopped
 expect 状态文件 "$state_now" "$old_id $new_id"
 
+# 7. 配置了共享 PostgreSQL：停旧容器前发布一次内容，且用 node 入口，不触发容器入口脚本
+run_case publish_ok "$old_id" "" FAKE_ENV_LINE='ALTFLOW_DATABASE_URL=postgresql://u:p@h:5432/d'
+expect 退出码 "$rc" 0
+expect 运行镜像 "$running_image" "$new_id"
+expect 发布次数 "$(grep -c -- '--rm' "$case_dir/fake/publish.log" | tr -d ' ')" 1
+grep -q -- '--entrypoint node' "$case_dir/fake/publish.log" || fail "发布必须覆盖入口为 node"
+grep -q -- 'scripts/publish-content.mjs' "$case_dir/fake/publish.log" || fail "未执行 publish-content"
+grep -q 'published_while_running=true' "$case_dir/fake/publish.log" || fail "发布应在旧容器仍运行时执行"
+out_has '发布 skill 与知识库到共享 PostgreSQL'
+
+# 7b. 旧变量名同样触发发布
+run_case publish_legacy_name "$old_id" "" FAKE_ENV_LINE='ALTFLOW_CONTENT_DATABASE_URL=postgresql://u:p@h:5432/d'
+expect 退出码 "$rc" 0
+expect 发布次数 "$(grep -c -- '--rm' "$case_dir/fake/publish.log" | tr -d ' ')" 1
+
+# 8. 发布失败：中止发布，旧容器不被停止、不启动新容器
+run_case publish_fails "$old_id" "" FAKE_ENV_LINE='ALTFLOW_DATABASE_URL=postgresql://u:p@h:5432/d' FAKE_PUBLISH_FAIL=1
+expect 退出码 "$rc" 1
+expect 运行镜像 "$running_image" "$old_id"
+expect 容器运行中 "$running_flag" true
+! grep -q "docker stop" "$case_dir/fake/calls.log" || fail "发布失败不应停止旧容器"
+[[ ! -s "$case_dir/fake/run-images.log" ]] || fail "发布失败不应启动新容器"
+out_has '已中止发布，旧容器保持运行'
+
+# 9. 未配置共享库：不发布，行为与之前一致
+run_case no_publish "$old_id" ""
+expect 退出码 "$rc" 0
+[[ ! -s "$case_dir/fake/publish.log" ]] || fail "未配置 PostgreSQL 时不应发布"
+
 if (( failures )); then
   echo "共 $failures 项失败" >&2
   exit 1
 fi
-echo 'PASS: 健康发布、回滚成功、无上一个镜像、回滚也失败、docker run 失败、重复发布失败；退出码/运行镜像/状态文件/重启策略/run 参数一致均符合预期。'
+echo 'PASS: 健康发布、回滚成功、无上一个镜像、回滚也失败、docker run 失败、重复发布失败、共享库发布成功与失败、未配置共享库；退出码/运行镜像/状态文件/重启策略/run 参数一致均符合预期。'

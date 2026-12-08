@@ -39,6 +39,17 @@ export class ConversationFiles implements WorkspaceFiles {
   private project(file: UserFile, path: string): UserFile {
     return { ...file, path, storagePath: file.path };
   }
+  async turnChanges(owner: string) {
+    const { root, prefix } = this.scope(owner);
+    const changes = await this.storage.turnChanges(owner, root);
+    return changes
+      .filter(change => change.path.startsWith(prefix + '/'))
+      .map(change => ({ ...change, path: this.logical(owner, change.path) }));
+  }
+  async turnDiff(owner: string, turn: string, path: string) {
+    const { root } = this.scope(owner);
+    return this.storage.turnDiff(owner, root, turn, this.physical(owner, path));
+  }
   async list(owner: string) {
     if (!this.context.getStore()) return [];
     const scope = this.scope(owner);

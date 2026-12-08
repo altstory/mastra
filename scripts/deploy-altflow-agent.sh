@@ -63,6 +63,21 @@ start_agent_container() {
     "$target_image" >/dev/null
 }
 
+# 环境文件配置了共享 PostgreSQL 时，skill 与知识库由发布步骤写入库，容器启动不再各自播种。
+# 在停止旧容器之前用新镜像发布一次；失败则中止发布，旧容器保持运行。
+publish_shared_content() {
+  local target_image="$1" env_file="$2"
+  grep -Eq '^(ALTFLOW_DATABASE_URL|ALTFLOW_CONTENT_DATABASE_URL)=.+' "$env_file" || return 0
+  echo '发布 skill 与知识库到共享 PostgreSQL。'
+  docker run --rm \
+    --network host \
+    --user 1000:1000 \
+    --memory "$memory_limit" \
+    --env-file "$env_file" \
+    --entrypoint node \
+    "$target_image" --import tsx scripts/publish-content.mjs
+}
+
 # 等待容器健康；容器退出或超时返回 1。
 wait_for_agent_healthy() {
   local name="$1" state running _
@@ -107,6 +122,7 @@ deploy_release() {
   flock -n 9 || { echo '已有 Agent 发布正在执行。' >&2; exit 1; }
 
   docker pull "$image" >/dev/null
+  publish_shared_content "$image" "$env_file" || { echo 'skill 与知识库发布失败，已中止发布，旧容器保持运行。' >&2; exit 1; }
   new_image_id="$(docker image inspect --format '{{.Id}}' "$image")"
   state_file="$runtime_dir/.agent-healthy-images"
   if docker container inspect "$container_name" >/dev/null 2>&1; then

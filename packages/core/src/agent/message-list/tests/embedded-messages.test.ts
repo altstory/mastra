@@ -4,6 +4,17 @@ import { MessageList } from '../message-list';
 // The embedded-messages record lets the semantic recall writers skip messages this run already
 // embedded. Durable runs move it between steps and workers through serialized snapshots.
 describe('MessageList embedded-messages record', () => {
+  it('discards legacy embedding cache keys without discarding the conversation', () => {
+    const list = new MessageList().add({ role: 'user', content: 'Keep my story.' }, 'input');
+    const state = list.serialize();
+    state.embeddedMessages = { memory_messages_1024message: 'old-hash', 'memory_messages_1024message�1': 'old-hash' };
+    const restored = new MessageList().deserialize(state);
+    expect(restored.getEmbeddedMessages().size).toBe(0);
+    expect(restored.get.all.db().map(message => message.content.parts)).toEqual(
+      list.get.all.db().map(message => message.content.parts),
+    );
+  });
+
   it('survives a snapshot round trip, so a durable step on another worker still skips embedded messages', () => {
     const list = new MessageList();
     list.getEmbeddedMessages().set('msg-1', 'hash-1');

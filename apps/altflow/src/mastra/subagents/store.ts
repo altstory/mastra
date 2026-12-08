@@ -1,4 +1,4 @@
-import { createClient } from '@libsql/client';
+import { createSqlClient } from '../sql-client';
 import { z } from 'zod';
 
 const childSchema = z.object({
@@ -55,7 +55,7 @@ export class SubagentStore {
   private db;
   private writeTail: Promise<void> = Promise.resolve();
   constructor(url: string) {
-    this.db = createClient({ url });
+    this.db = createSqlClient({ url });
   }
   async init() {
     await this.db.execute(

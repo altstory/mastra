@@ -1,5 +1,5 @@
-import { createClient } from '@libsql/client';
-import type { Client } from '@libsql/client';
+import { createSqlClient } from '../sql-client';
+import type { SqlClient } from '../sql-client';
 import type { MemoryStorage } from '@mastra/core/storage';
 import { z } from 'zod';
 import { productModelId } from '../model-policy';
@@ -90,12 +90,12 @@ export interface PreferenceEntry {
   revision: number;
 }
 export class AccountPreferences {
-  private db: Client;
+  private db: SqlClient;
   constructor(
     url: string,
     private memory: MemoryStorage,
   ) {
-    this.db = createClient({ url });
+    this.db = createSqlClient({ url });
   }
   async init() {
     await this.db.execute(

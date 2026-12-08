@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createClient } from '@libsql/client';
-import type { Client, Transaction, Row } from '@libsql/client';
+import { createSqlClient } from './sql-client';
+import type { SqlClient, SqlTransaction } from './sql-client';
+import type { Row } from '@libsql/client';
 import type OSS from 'ali-oss';
 import {
   fileChangeSummary,
@@ -71,11 +72,11 @@ const mimeFor = (path: string) =>
  * until recovery deletes its immutable object. Never infer ownership from client paths.
  */
 export class UserStorage {
-  private db: Client;
+  private db: SqlClient;
   private client: OSS;
   readonly quota: number;
   constructor(options: { client: OSS; databaseUrl: string; authToken?: string; quota?: number }) {
-    this.db = createClient({ url: options.databaseUrl, authToken: options.authToken });
+    this.db = createSqlClient({ url: options.databaseUrl, authToken: options.authToken });
     this.client = options.client;
     this.quota = options.quota ?? USER_STORAGE_QUOTA;
   }
@@ -102,10 +103,10 @@ export class UserStorage {
   close() {
     this.db.close();
   }
-  private async transaction<T>(operation: (tx: Transaction) => Promise<T>): Promise<T> {
+  private async transaction<T>(operation: (tx: SqlTransaction) => Promise<T>): Promise<T> {
     // libSQL's local driver reports SQLITE_BUSY immediately; retry asynchronously so
     // the current writer can commit, including writers in another worker process.
-    let tx: Transaction | undefined;
+    let tx: SqlTransaction | undefined;
     for (let attempt = 0; !tx; attempt++) {
       try {
         tx = await this.db.transaction('write');
@@ -268,7 +269,7 @@ export class UserStorage {
       await this.client.put(objectKey, data, { mime, headers: { 'x-oss-object-acl': 'private' } });
       await this.transaction(async tx => {
         await tx.execute({
-          sql: 'INSERT OR REPLACE INTO user_files VALUES (?,?,?,?,?,?,?,?)',
+          sql: 'INSERT INTO user_files VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(owner, path) DO UPDATE SET object_key=excluded.object_key, size=excluded.size, mime=excluded.mime, source=excluded.source, digest=excluded.digest, updated=excluded.updated',
           args: [owner, path, objectKey, data.length, mime, options.source ?? 'generated', digest, updated],
         });
         if (previous.oldKey)
@@ -435,6 +436,7 @@ export class UserStorage {
     });
     return result.rows.map(row => ({
       turn: field(row, 'turn'),
+      version: `${row.before_digest ?? ''}:${row.after_digest ?? ''}`,
       ...fileChangeSummary(
         field(row, 'path'),
         row.before_digest,

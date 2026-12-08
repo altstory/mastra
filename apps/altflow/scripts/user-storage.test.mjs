@@ -481,3 +481,22 @@ test('missing optional gitignore has the filesystem ENOENT contract', async t =>
   await assert.rejects(fs.readFile('/.gitignore'), { code: 'ENOENT' });
   assert.equal(await fs.readFile('/novel.txt', { encoding: 'utf8' }), '雨夜来客');
 });
+
+test('turn diffs keep the initial text and change version on subsequent saves', async t => {
+  const { trackTurnFiles } = await import('../src/mastra/services/turn-file-changes.ts');
+  const { store } = await setup(t);
+  await store.write('alice', '/draft.md', Buffer.from('initial'));
+  const scope = { owner: 'alice', thread: 'thread', turn: 'turn' };
+  await trackTurnFiles.run(scope, () => store.write('alice', '/draft.md', Buffer.from('first')));
+  const [first] = await store.turnChanges('alice', 'thread');
+  assert.ok(first.version);
+  await trackTurnFiles.run(scope, () => store.write('alice', '/draft.md', Buffer.from('second')));
+  const [second] = await store.turnChanges('alice', 'thread');
+  assert.notEqual(first.version, second.version);
+  assert.deepEqual(await store.turnDiff('alice', 'thread', 'turn', '/draft.md'), {
+    before: 'initial',
+    after: 'second',
+  });
+  await trackTurnFiles.run(scope, () => store.write('alice', '/draft.md', Buffer.from('initial')));
+  assert.deepEqual(await store.turnChanges('alice', 'thread'), []);
+});

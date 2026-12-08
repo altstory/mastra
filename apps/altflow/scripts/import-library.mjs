@@ -7,6 +7,7 @@ import { Knowledge, knowledgeMemoryScopes } from '@mastra/core/knowledge';
 import { MastraCompositeStore } from '@mastra/core/storage';
 import { LibSQLStore, LibSQLVector } from '@mastra/libsql';
 import { createModelHubEmbedder } from '../src/mastra/embedding.ts';
+import { contentDatabaseUrl, createContentPostgres } from '../src/mastra/content-storage.ts';
 import { modelCredential } from './environment.mjs';
 
 // Same data-root rule as the server (src/mastra/index.ts) and its launchers, so this writes the
@@ -19,11 +20,21 @@ const SCOPE = 'library:creator';
 const PAGES = JSON.parse(await readFile(resolve(sourceDir, 'manifest.json'), 'utf8'));
 const DIRECTORIES = JSON.parse(await readFile(resolve(sourceDir, 'directories.json'), 'utf8'));
 
-const storage = new MastraCompositeStore({
-  id: 'creator-preview-storage',
-  default: new LibSQLStore({ id: 'preview-storage', url: `file:${resolve(root, 'src/mastra/public/preview.db')}` }),
-});
-const vector = new LibSQLVector({ id: 'creator-vectors', url: `file:${resolve(root, 'data/vectors.db')}` });
+const contentUrl = contentDatabaseUrl();
+const shared = contentUrl ? createContentPostgres(contentUrl) : undefined;
+const storage = new MastraCompositeStore(
+  shared
+    ? { id: 'creator-content-storage', domains: shared.domains }
+    : {
+        id: 'creator-preview-storage',
+        default: new LibSQLStore({
+          id: 'preview-storage',
+          url: `file:${resolve(root, 'src/mastra/public/preview.db')}`,
+        }),
+      },
+);
+const vector =
+  shared?.vector ?? new LibSQLVector({ id: 'creator-vectors', url: `file:${resolve(root, 'data/vectors.db')}` });
 const knowledge = new Knowledge({
   id: 'creator-knowledge',
   name: '创作知识库',
@@ -64,3 +75,5 @@ for (const page of process.argv.includes('--directories-only') ? [] : PAGES) {
   });
   console.log(result.status.padEnd(9), page.path);
 }
+
+await shared?.close();

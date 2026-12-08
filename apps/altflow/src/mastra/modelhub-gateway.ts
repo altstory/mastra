@@ -3,12 +3,13 @@ import { MastraModelGateway } from '@mastra/core/llm';
 import type { ProviderConfig } from '@mastra/core/llm';
 import { resolveCurrentSpan, SpanType } from '@mastra/core/observability';
 import { z } from 'zod';
-import { referenceOutputGuard, type GuardEvent } from './agents/reference-output';
+import { markReferencePrompt, referenceOutputGuard, type GuardEvent } from './agents/reference-output';
 import { creatorMeterContext, fetchMeteredCreatorModel } from './creator-meter';
 import { repairToolCallInput } from './agents/tool-call-repair';
 import { chatOutputLimit, contextPolicy } from './context-policy.ts';
 import { modelHubBaseURL } from './modelhub-url';
 import { fetchWithProgressTimeout, type ModelProgressTimeouts } from './model-progress-timeout';
+import { boundConversationForTitle } from './services/conversation-title';
 
 type ChatModel = ReturnType<ReturnType<typeof createOpenAICompatible>['chatModel']>;
 type ChatPrompt = Parameters<ChatModel['doGenerate']>[0]['prompt'];
@@ -334,8 +335,12 @@ export class ModelHubGateway extends MastraModelGateway {
         const product = catalog.free_chat_models.find(model => model.id === modelId);
         const body = JSON.parse(init.body);
         if (!product) throw new Error('Model is not in the ModelHub product catalog');
-        const titleLevel = purpose === 'title' && product.thinking_options.find(option => option.level === 'off');
-        const level = body.reasoningLevel ?? (titleLevel ? titleLevel.level : product.default_thinking_level);
+        const titleLevel =
+          purpose === 'title'
+            ? ((await this.lowerReasoningLevel(modelId, product.default_thinking_level, 5)) ??
+              product.default_thinking_level)
+            : undefined;
+        const level = titleLevel ?? body.reasoningLevel ?? product.default_thinking_level;
         const option = product.thinking_options.find(option => option.level === level);
         if (!option) throw new Error('Unsupported ModelHub reasoning level; select a level from the current catalog');
         for (const key of [
@@ -351,7 +356,21 @@ export class ModelHubGateway extends MastraModelGateway {
           delete body[key];
         const capacity = (await this.modelInfo())[option.target];
         const outputLimit =
-          purpose === 'title' ? 256 : summary ? 65536 : chatOutputLimit(await this.modelOutputLimit(option.target));
+          purpose === 'title'
+            ? Math.min(
+                Math.max(4096, (option.agent_budget_tokens ?? 0) + 1024),
+                (await this.modelOutputLimit(option.target)) ?? 65536,
+              )
+            : summary
+              ? 65536
+              : chatOutputLimit(await this.modelOutputLimit(option.target));
+        if (purpose === 'title') {
+          body.messages = body.messages.map((message: { content?: unknown }) =>
+            typeof message.content === 'string'
+              ? { ...message, content: boundConversationForTitle(message.content) }
+              : message,
+          );
+        }
         body.max_tokens = Math.min(
           typeof body.max_tokens === 'number' && body.max_tokens > 0 ? body.max_tokens : outputLimit,
           outputLimit,
@@ -467,7 +486,8 @@ export class ModelHubGateway extends MastraModelGateway {
       supportedUrls: model.supportedUrls,
       doGenerate: async (options: Parameters<ChatModel['doGenerate']>[0]) => {
         const logFinish = finishLogger();
-        const result = await model.doGenerate({ ...options, prompt: nativeToolImages(options.prompt) });
+        const prompt = purpose === 'chat' ? markReferencePrompt(options.prompt) : options.prompt;
+        const result = await model.doGenerate({ ...options, prompt: nativeToolImages(prompt) });
         logFinish(
           result,
           purpose === 'chat' && result.finishReason.unified === 'length'
@@ -491,13 +511,12 @@ export class ModelHubGateway extends MastraModelGateway {
                   ),
                 }
               : result;
-        return (
-          (purpose === 'chat' && referenceOutputGuard(options.prompt, guardLogger())?.generate(settled)) || settled
-        );
+        return (purpose === 'chat' && referenceOutputGuard(prompt, guardLogger())?.generate(settled)) || settled;
       },
       doStream: async (options: Parameters<ChatModel['doStream']>[0]) => {
         const logFinish = finishLogger();
-        const result = await model.doStream({ ...options, prompt: nativeToolImages(options.prompt) });
+        const prompt = purpose === 'chat' ? markReferencePrompt(options.prompt) : options.prompt;
+        const result = await model.doStream({ ...options, prompt: nativeToolImages(prompt) });
         const pending: StreamPart[] = [];
         const inputs = new Map<string, { name: string; argumentBytes: number }>();
         const settled = {
@@ -537,7 +556,7 @@ export class ModelHubGateway extends MastraModelGateway {
             }),
           ),
         };
-        return (purpose === 'chat' && referenceOutputGuard(options.prompt, guardLogger())?.stream(settled)) || settled;
+        return (purpose === 'chat' && referenceOutputGuard(prompt, guardLogger())?.stream(settled)) || settled;
       },
     };
   }

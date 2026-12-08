@@ -611,7 +611,9 @@ export class MessageList {
       ...state,
       ...(lastStepBoundary ? { lastStepBoundary } : {}),
       ...(prunedResponseMessageIds.length > 0 ? { prunedResponseMessageIds } : {}),
-      ...(this.#embeddedMessages.size > 0 ? { embeddedMessages: Object.fromEntries(this.#embeddedMessages) } : {}),
+      ...(this.#embeddedMessages.size > 0
+        ? { embeddedMessages: Object.fromEntries(this.#embeddedMessages), embeddedMessagesVersion: 1 as const }
+        : {}),
       ...(this.responseMessageSplits.size > 0
         ? { responseMessageSplits: Object.fromEntries(this.responseMessageSplits) }
         : {}),
@@ -675,7 +677,9 @@ export class MessageList {
     // finalize, and the live list can hold entries the snapshot lacks (the input save writes
     // them before the workflow starts). An entry only skips a message whose text still matches
     // its hash, so keeping an older entry can at most cause one extra embedding.
-    for (const [messageId, textHash] of Object.entries(state.embeddedMessages ?? {})) {
+    for (const [messageId, textHash] of Object.entries(
+      state.embeddedMessagesVersion === 1 ? (state.embeddedMessages ?? {}) : {},
+    )) {
       this.#embeddedMessages.set(messageId, textHash);
     }
     this.#lastStepBoundary = undefined;

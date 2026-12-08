@@ -5,9 +5,17 @@ import { creatorLanguagePolicy, internalCreativeIdentifier } from '../agents/cre
 
 export const suggestedRepliesSchema = z.object({
   replies: z
-    .array(z.string().trim().min(1).max(80))
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1)
+        .max(80)
+        .describe('用户点击后原样发送的文字，必须是字符串，不是含 label/description 的对象'),
+    )
     .min(1)
     .max(3)
+    .describe('字符串数组，例如 {"replies":["展开人物关系","换一个结局"]}。不要使用 ask_user 的选项对象格式')
     .superRefine((replies, ctx) => {
       if (new Set(replies).size !== replies.length)
         ctx.addIssue({ code: 'custom', message: 'Replies must be distinct' });

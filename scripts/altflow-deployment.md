@@ -75,6 +75,8 @@ Turbo 的 `globalEnv` 包含此开关，使其传入子任务并参与缓存键�
 
 ## 停止等待和内存上限
 
+Agent 收到停止信号时主动断开会话订阅，让正在生成内容的请求继续完成，再关闭存储。会话订阅只接收后续消息，主动断开不会取消后台任务。新订阅在停机阶段返回 503，由客户端重连。
+
 `deploy-altflow-agent.sh` 停旧容器时默认等待 120 秒，可用 `ALTFLOW_AGENT_STOP_TIMEOUT` 调整。追踪库（`data/observability.duckdb`）关闭时要合并日志，等待过短会被强杀在半途，留下下次打不开的日志文件。
 
 容器默认带 `--memory 6g`，可用 `ALTFLOW_AGENT_MEMORY_LIMIT` 调整。超出部分先用宿主机 swap。追踪库合并大日志时的内存用量不受 `ALTFLOW_TRACE_MEMORY_LIMIT` 约束，上限设得过低会让容器在合并时被杀。
@@ -88,3 +90,34 @@ Turbo 的 `globalEnv` 包含此开关，使其传入子任务并参与缓存键�
 运行期间应用还会定期对追踪库执行普通 `CHECKPOINT`（不是 `FORCE CHECKPOINT`），把日志（WAL）合并回主文件，避免日志只在启动前压缩和备份清理时才合并而持续增长。上一次还没结束时不会重复执行；失败只记一条警告（仅含错误消息），下个周期重试。
 
 - `ALTFLOW_TRACE_CHECKPOINT_MINUTES`：合并间隔，单位分钟，默认 `5`。设为 `0` 关闭；取值非法时回退默认值。
+
+## 共享 PostgreSQL
+
+ECS 的 `/apps/altflow/.env` 配置 `ALTFLOW_DATABASE_URL`（旧名 `ALTFLOW_CONTENT_DATABASE_URL` 同样有效）后，线程、记忆、skill、知识库、向量和各自写的状态库都在 PostgreSQL，容器启动不再各自播种。连接串带密码，只写在服务器 `.env`，不进云效、镜像或仓库。RDS 白名单需包含这台 ECS 的内网 IP。
+
+`deploy-altflow-agent.sh` 在拉取新镜像后、停止旧容器前，用新镜像执行 `node --import tsx scripts/publish-content.mjs`（`--entrypoint node`，不触发容器入口脚本），把镜像里的 skill 与知识库写入库。发布失败则中止，旧容器保持运行。未配置 PostgreSQL 地址时跳过这一步。
+
+只改 skill 或知识库、不发新镜像时，在 ECS 上用当前镜像执行同一条命令：
+
+```bash
+docker run --rm --network host --user 1000:1000 --entrypoint node --env-file /apps/altflow/.env <当前镜像> --import tsx scripts/publish-content.mjs
+```
+
+旧的 OSS 内容包发布和定时拉取已移除。云数据库是技能和知识库的共享来源；运行实例直接读取已发布版本，不再配置 `ALTFLOW_CONTENT_PREFIX` 或 `ALTFLOW_CONTENT_SYNC_MINUTES`。用户文件和备份继续使用各自的 OSS 存储。
+
+### 一次性迁移旧数据
+
+先带 PostgreSQL 配置部署并让服务启动一次（建表），再把旧的本地 SQLite 数据复制进库。脚本幂等，已存在的行保留并计为冲突；先加 `--dry-run` 看各表行数：
+
+```bash
+docker run --rm --network host --user 1000:1000 --entrypoint node --env-file /apps/altflow/.env \
+  --volume /var/lib/altflow:/var/lib/altflow:ro <镜像> --import tsx scripts/migrate-to-postgres.mjs --from /var/lib/altflow
+```
+
+迁移完成前不要让新旧副本同时接流量：旧副本写本地文件，新副本写 PostgreSQL。
+
+`bash scripts/test-deploy-rollback.sh` 覆盖共享库发布成功、发布失败（旧容器不被停止）和未配置共享库三种情况。
+
+## 持久化应用日志
+
+日志页读取 `/var/lib/altflow/data/observability.duckdb` 的 `log_events`，调用追踪读取同一数据库的 `span_events`。该目录挂载在容器外，替换容器不会删除历史记录。`docker logs altflow-agent` 只包含当前容器的标准输出，不能用它判断历史日志是否存在。

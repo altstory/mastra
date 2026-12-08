@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { Client } from '@libsql/client';
+import type { SqlClient } from '../sql-client';
 import { createSignal, type Agent } from '@mastra/core/agent';
 import {
   MASTRA_NORMALIZED_USER_KEY,
@@ -24,6 +24,7 @@ import {
   creatorUsage,
   creatorAllowance,
   grantCreatorAllowance,
+  trackCreatorBackground,
   type CreatorMeter,
 } from '../creator-meter';
 import { creatorFileId as fileId } from '../creator-file-id';
@@ -95,6 +96,9 @@ const messageSchema = z
     );
   });
 
+const HEARTBEAT_MS = 3000;
+const LEASE_MS = 15000;
+
 export async function creatorGatewayRoutes({
   accounts,
   agent,
@@ -103,16 +107,14 @@ export async function creatorGatewayRoutes({
   files,
   documents = new OfficeReader(files),
   subagents,
-  discardRun,
 }: {
   accounts: ReturnType<typeof createAltFlowAuth>;
   agent: Agent;
-  db: Client;
+  db: SqlClient;
   catalog: ModelHubGateway;
   files: ConversationFiles;
   documents?: OfficeReader;
   subagents?: SubagentRuntime;
-  discardRun?: (runId: string) => Promise<void>;
 }) {
   await db.execute(`CREATE TABLE IF NOT EXISTS creator_gateway_receipts (
     id TEXT PRIMARY KEY, thread TEXT NOT NULL, resource TEXT NOT NULL,
@@ -212,6 +214,70 @@ export async function creatorGatewayRoutes({
     );
   };
 
+  const expiredAnswer = '（该提问已失效，用户没有通过卡片作答，请以用户接下来的消息为准。）';
+  const settledStates = new Set(['cancelled', 'interrupted', 'completed', 'rejected']);
+  const questionTools = new Set(['ask_user', 'submit_plan']);
+  // A question whose run can no longer resume must not stay pending in the thread: the composer would keep
+  // routing every reply to an answer that is refused. Closing the call lets the next message go out as a turn.
+  const closeQuestions = async (
+    memory: NonNullable<Awaited<ReturnType<Agent['getMemory']>>>,
+    thread: string,
+    resource: string,
+    matches: (call: { toolCallId: string; toolName: string }) => boolean,
+  ) => {
+    for (let page = 0; page < 3; page++) {
+      const { messages, hasMore } = await memory.recall({
+        threadId: thread,
+        resourceId: resource,
+        page,
+        perPage: 50,
+        hideSignals: [],
+        orderBy: { field: 'createdAt', direction: 'DESC' },
+      });
+      for (const message of messages) {
+        const isOpen = (part: (typeof message.content.parts)[number]) =>
+          part.type === 'tool-invocation' && part.toolInvocation.state === 'call' && matches(part.toolInvocation);
+        if (!message.content.parts.some(isOpen)) continue;
+        const parts = message.content.parts.map(part =>
+          part.type === 'tool-invocation' && isOpen(part)
+            ? { ...part, toolInvocation: { ...part.toolInvocation, state: 'result' as const, result: expiredAnswer } }
+            : part,
+        );
+        await memory.updateMessages({ messages: [{ id: message.id, content: { ...message.content, parts } }] });
+      }
+      if (!hasMore) return;
+    }
+  };
+  const expireQuestion = (
+    memory: NonNullable<Awaited<ReturnType<Agent['getMemory']>>>,
+    thread: string,
+    resource: string,
+    toolCallId: string,
+  ) => closeQuestions(memory, thread, resource, call => call.toolCallId === toolCallId);
+  // Runs when a thread is opened or an operation settles: with no live run left to answer, every still-open
+  // question in the thread is unanswerable, and any receipt still waiting on one is over.
+  const closeOrphanQuestions = async (
+    claims: NonNullable<Awaited<ReturnType<typeof accounts.verifyCreatorGateway>>>,
+    thread: string,
+    resource: string,
+  ) => {
+    try {
+      if (agent.getActiveThreadRunId({ threadId: thread, resourceId: resource })) {
+        const { runs } = await agent.listSuspendedRuns({ threadId: thread, resourceId: resource });
+        if (!runs.length) return;
+      }
+      const { runs } = await agent.listSuspendedRuns({ threadId: thread, resourceId: resource });
+      if (runs.some(run => run.toolCalls.some(call => questionTools.has(call.toolName ?? '')))) return;
+      const memory = await agent.getMemory({ requestContext: scopedContext(claims, resource) });
+      if (!memory) return;
+      await closeQuestions(memory, thread, resource, call => questionTools.has(call.toolName));
+      await db.execute({
+        sql: "UPDATE creator_gateway_receipts SET state='cancelled',updated_ms=? WHERE thread=? AND resource=? AND state='suspended'",
+        args: [Date.now(), thread, resource],
+      });
+    } catch {}
+  };
+
   const meters = new Map<string, CreatorMeter>();
   const operationMeter = (
     operationId: string,
@@ -247,9 +313,19 @@ export async function creatorGatewayRoutes({
       consumeStream: () => Promise<void>;
       finishReason: PromiseLike<string | undefined>;
     },
+    settled?: () => Promise<void>,
   ) => {
     const watcher = Symbol();
     outputWatchers.set(id, watcher);
+    const heartbeat = setInterval(() => {
+      void db
+        .execute({
+          sql: "UPDATE creator_gateway_receipts SET updated_ms=? WHERE id=? AND state='accepted'",
+          args: [Date.now(), id],
+        })
+        .catch(() => {});
+    }, HEARTBEAT_MS);
+    heartbeat.unref();
     void output
       .consumeStream()
       .then(() => output.finishReason)
@@ -282,6 +358,7 @@ export async function creatorGatewayRoutes({
               : 'completed',
         );
         meters.delete(id);
+        await settled?.();
       })
       .catch(async () => {
         if (outputWatchers.get(id) !== watcher) return;
@@ -291,9 +368,11 @@ export async function creatorGatewayRoutes({
         if (outputWatchers.get(id) !== watcher) return;
         await setState(id, 'interrupted');
         meters.delete(id);
+        await settled?.();
       })
       .catch(() => {})
       .finally(() => {
+        clearInterval(heartbeat);
         if (outputWatchers.get(id) === watcher) outputWatchers.delete(id);
       });
   };
@@ -351,6 +430,7 @@ export async function creatorGatewayRoutes({
       const existing = await memory.getThreadById({ threadId: thread });
       if (existing && existing.resourceId !== resource)
         return Response.json({ error: 'Thread unavailable' }, { status: 404 });
+      if (existing) await closeOrphanQuestions(claims, thread, resource);
       if (!existing) {
         try {
           await memory.createThread({
@@ -459,17 +539,25 @@ export async function creatorGatewayRoutes({
         const snapshot = await subagents.snapshot(actor, address.data.child, address.data.page);
         return Response.json(
           projectConversation({
-            children: snapshot.children.map(({ id, name, description, state, startedAt, finishedAt }) => ({
-              id,
-              name,
-              description,
-              state,
-              startedAt,
-              finishedAt,
-            })),
+            children: snapshot.children.map(
+              ({ id, name, description, state, startedAt, finishedAt, elapsedMs, totalTokens }) => ({
+                id,
+                name,
+                description,
+                state,
+                startedAt,
+                finishedAt,
+                elapsedMs,
+                totalTokens,
+              }),
+            ),
             messages: snapshot.messages
-              .filter(message => message.role === 'assistant')
-              .map(({ id, text, tools, createdAt }) => ({ id, text, tools, createdAt })),
+              .filter(
+                message =>
+                  message.role === 'assistant' ||
+                  (message.role === 'user' && message.content.metadata?.creatorDirectChildPrompt === true),
+              )
+              .map(({ id, role, text, tools, createdAt }) => ({ id, role, text, tools, createdAt })),
             hasMore: snapshot.hasMore,
             page: snapshot.page,
           }),
@@ -478,6 +566,66 @@ export async function creatorGatewayRoutes({
         if (error instanceof SubagentError && error.code === 'UNAUTHORIZED') return new Response(null, { status: 404 });
         throw error;
       }
+    }),
+    route('subagents', 'POST', async ({ request, claims, thread, resource }) => {
+      if (!subagents || !claims.operationId) return new Response(null, { status: 409 });
+      const input = z
+        .object({
+          child: z.string().min(1).max(500),
+          runId: z.string().min(1).max(256),
+          action: z.enum(['prompt', 'interrupt']),
+          prompt: z.string().trim().min(1).max(20000).optional(),
+        })
+        .strict()
+        .safeParse(await request.json());
+      if (!input.success || (input.data.action === 'prompt' && !input.data.prompt))
+        return new Response(null, { status: 400 });
+      const row = await lookup(claims.operationId, thread, resource);
+      const meter = meters.get(claims.operationId);
+      if (
+        !meter ||
+        row?.state !== 'accepted' ||
+        row.run_id !== input.data.runId ||
+        agent.getActiveThreadRunId({ threadId: thread, resourceId: resource }) !== input.data.runId
+      )
+        return new Response(null, { status: 409 });
+      return creatorMeterContext.run(meter, () => {
+        const action = (async () => {
+          try {
+            const actor = await subagents.actor(scopedContext(claims, resource), thread);
+            const snapshot = await subagents.snapshot(actor, input.data.child);
+            if (!snapshot.children.some(child => child.id === input.data.child))
+              return new Response(null, { status: 404 });
+            if (meter.controller?.signal.aborted) return new Response(null, { status: 409 });
+            if (input.data.action === 'prompt')
+              await subagents.promptChild(actor, input.data.child, input.data.prompt!);
+            else await subagents.interrupt(actor, input.data.child);
+            return Response.json({ accepted: true });
+          } catch (error) {
+            if (error instanceof SubagentError)
+              return new Response(null, { status: error.code === 'UNAUTHORIZED' ? 404 : 409 });
+            throw error;
+          }
+        })();
+        trackCreatorBackground(action);
+        return action;
+      });
+    }),
+    route('files/changes', 'GET', async ({ request, claims, thread }) => {
+      const query = z
+        .object({
+          turn: z.string().min(1).max(200).optional(),
+          path: z.string().min(1).max(1024).optional(),
+        })
+        .refine(value => Boolean(value.turn) === Boolean(value.path))
+        .safeParse(Object.fromEntries(new URL(request.url).searchParams));
+      if (!query.success) return new Response(null, { status: 400 });
+      const { turn, path } = query.data;
+      return files.run({ owner: claims.userId, root: thread }, async () =>
+        Response.json(
+          turn && path ? await files.turnDiff(claims.userId, turn, path) : await files.turnChanges(claims.userId),
+        ),
+      );
     }),
     route('files', 'GET', async ({ claims, thread }) => {
       const entries = await files.run({ owner: claims.userId, root: thread }, () => files.list(claims.userId));
@@ -588,14 +736,14 @@ export async function creatorGatewayRoutes({
       const row = await lookup(claims.operationId, thread, resource);
       if (!row) return new Response(null, { status: 404 });
       let state = String(row.state);
-      if (state === 'dispatching' && row.boot_id !== bootId) {
+      if (state === 'dispatching' && row.boot_id !== bootId && Number(row.updated_ms) < Date.now() - LEASE_MS) {
         state = 'interrupted';
         await setState(claims.operationId, state);
       }
       if (
         state === 'accepted' &&
         !outputWatchers.has(claims.operationId) &&
-        Number(row.updated_ms) < Date.now() - 5000
+        Number(row.updated_ms) < Date.now() - LEASE_MS
       ) {
         const running = agent.getActiveThreadRunId({ threadId: thread, resourceId: resource });
         const { runs } = await agent.listSuspendedRuns({ threadId: thread, resourceId: resource });
@@ -609,6 +757,8 @@ export async function creatorGatewayRoutes({
           if (state !== 'accepted') await setState(claims.operationId, state);
         }
       }
+      if (['interrupted', 'cancelled', 'suspended'].includes(state))
+        await closeOrphanQuestions(claims, thread, resource);
       const title =
         state === 'completed'
           ? await (async () => {
@@ -643,8 +793,21 @@ export async function creatorGatewayRoutes({
         .safeParse(await request.json());
       if (!operationId || !tokenBudget || !parsed.success) return new Response(null, { status: 400 });
       const row = await lookup(operationId, thread, resource);
-      if (!row?.run_id) return new Response(null, { status: 409 });
       const { toolCallId, approved, resumeData } = parsed.data;
+      const gone = async () => {
+        if (row?.state === 'suspended') {
+          const expired = await db.execute({
+            sql: "UPDATE creator_gateway_receipts SET state='cancelled',updated_ms=? WHERE id=? AND state='suspended'",
+            args: [Date.now(), operationId],
+          });
+          if (expired.rowsAffected === 1) meters.delete(operationId);
+        }
+        const memory = await agent.getMemory({ requestContext: scopedContext(claims, resource) });
+        if (memory) await expireQuestion(memory, thread, resource, toolCallId).catch(() => {});
+        return new Response(null, { status: 410 });
+      };
+      if (!row?.run_id)
+        return row && settledStates.has(String(row.state)) ? gone() : new Response(null, { status: 409 });
       const digest = createHash('sha256')
         .update(JSON.stringify([approved, resumeData]))
         .digest('hex');
@@ -655,10 +818,14 @@ export async function creatorGatewayRoutes({
         })
       ).rows[0];
       if (prior?.receipt && prior.answer_hash === digest) return Response.json(JSON.parse(String(prior.receipt)));
-      if (prior || !['accepted', 'suspended'].includes(String(row.state))) return new Response(null, { status: 409 });
+      if (prior) return new Response(null, { status: 409 });
+      if (settledStates.has(String(row.state))) return gone();
+      if (!['accepted', 'suspended'].includes(String(row.state))) return new Response(null, { status: 409 });
       const runId = String(row.run_id);
       const { runs } = await agent.listSuspendedRuns({ threadId: thread, resourceId: resource });
-      const tool = runs.find(run => run.runId === runId)?.toolCalls.find(item => item.toolCallId === toolCallId);
+      const suspended = runs.find(run => run.runId === runId);
+      if (!suspended && row.state === 'suspended') return gone();
+      const tool = suspended?.toolCalls.find(item => item.toolCallId === toolCallId);
       if (!tool || !['ask_user', 'submit_plan'].includes(tool.toolName ?? ''))
         return new Response(null, { status: 409 });
       let answer = resumeData;
@@ -751,7 +918,7 @@ export async function creatorGatewayRoutes({
           }
           throw error;
         });
-      watchOutput(operationId, output);
+      watchOutput(operationId, output, () => closeOrphanQuestions(claims, thread, resource));
       const result = { accepted: true, runId, toolCallId };
       await db.execute({
         sql: 'UPDATE creator_gateway_approvals SET receipt=? WHERE operation_id=? AND tool_call_id=?',
@@ -763,7 +930,10 @@ export async function creatorGatewayRoutes({
       if (!claims.operationId) return new Response(null, { status: 400 });
       const row = await lookup(claims.operationId, thread, resource);
       if (!row) return new Response(null, { status: 404 });
-      if (row.state === 'cancelled') return new Response(null, { status: 204 });
+      if (row.state === 'cancelled') {
+        if (row.run_id) await agent.__abortRunAcknowledged(String(row.run_id));
+        return new Response(null, { status: 204 });
+      }
       if (row.state !== 'suspended' || !row.run_id) return new Response(null, { status: 409 });
       const claimed = await db.execute({
         sql: "UPDATE creator_gateway_receipts SET state='cancelled',updated_ms=? WHERE id=? AND state='suspended'",
@@ -771,7 +941,7 @@ export async function creatorGatewayRoutes({
       });
       if (claimed.rowsAffected !== 1) return new Response(null, { status: 409 });
       meters.delete(claims.operationId);
-      await discardRun?.(String(row.run_id)).catch(() => {});
+      await agent.__abortRunAcknowledged(String(row.run_id));
       return new Response(null, { status: 204 });
     }),
     route('seal', 'POST', async ({ claims, thread, resource }) => {
@@ -914,9 +1084,26 @@ export async function creatorGatewayRoutes({
         });
         if (!claim.rowsAffected) return steerResponse(await lookupSteer(steerId));
 
+        const undelivered = async () => {
+          let current = await lookup(operationId, thread, resource);
+          if (current?.state === 'accepted' && (await awaitingUser(thread, resource, expectedRunId))) {
+            await db.execute({
+              sql: "UPDATE creator_gateway_receipts SET state='suspended',updated_ms=? WHERE id=? AND state='accepted'",
+              args: [Date.now(), operationId],
+            });
+            current = await lookup(operationId, thread, resource);
+          }
+          return {
+            accepted: false,
+            error: current?.state === 'suspended' ? 'Creator run awaiting user' : 'Creator run ended',
+          };
+        };
         const receipt = await (async () => {
+          const current = await lookup(operationId, thread, resource);
+          if (current?.state !== 'accepted') return undelivered();
+          if (await awaitingUser(thread, resource, expectedRunId)) return undelivered();
           if (agent.getActiveThreadRunId({ resourceId: resource, threadId: thread }) !== expectedRunId)
-            return { accepted: false, error: 'Creator run ended' };
+            return undelivered();
           const admission = await agent.sendSignal(signal, {
             runId: expectedRunId,
             resourceId: resource,
@@ -927,7 +1114,7 @@ export async function creatorGatewayRoutes({
           }).accepted;
           return admission.action === 'deliver' && admission.runId === expectedRunId
             ? { accepted: true, runId: expectedRunId, signal: { id: steerId } }
-            : { accepted: false, error: 'Creator run ended' };
+            : undelivered();
         })();
         await db.execute({
           sql: 'UPDATE creator_gateway_steers SET receipt=? WHERE operation_id=? AND id=?',
@@ -968,7 +1155,7 @@ export async function creatorGatewayRoutes({
         sql: "UPDATE creator_gateway_receipts SET state='accepted',run_id=?,receipt=?,updated_ms=? WHERE id=?",
         args: [admission.runId, JSON.stringify(receipt), Date.now(), operationId],
       });
-      watchOutput(operationId, admission.output);
+      watchOutput(operationId, admission.output, () => closeOrphanQuestions(claims, thread, resource));
       return Response.json(receipt);
     }),
   ];

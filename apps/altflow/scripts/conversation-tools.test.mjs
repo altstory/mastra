@@ -120,8 +120,8 @@ test('agent mutations store first and last snapshots on the authenticated conver
   const changes = await reopened.turnChanges('alice', thread);
   assert.equal(changes.length, 1);
   assert.deepEqual(
-    { ...changes[0], turn: undefined },
-    { turn: undefined, path: '/draft.md', name: 'draft.md', kind: 'modified', hasDiff: true },
+    { ...changes[0], turn: undefined, version: undefined },
+    { turn: undefined, version: undefined, path: '/draft.md', name: 'draft.md', kind: 'modified', hasDiff: true },
   );
   assert.deepEqual(await reopened.turnDiff('alice', thread, changes[0].turn, '/draft.md'), {
     before: 'before',

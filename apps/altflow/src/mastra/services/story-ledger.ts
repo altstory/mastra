@@ -1,5 +1,5 @@
-import { createClient } from '@libsql/client';
-import type { Client } from '@libsql/client';
+import { createSqlClient } from '../sql-client';
+import type { SqlClient } from '../sql-client';
 import { z } from 'zod';
 
 export const LEDGER_ENTRY_LIMIT = 200;
@@ -54,9 +54,9 @@ export interface LedgerRemoval {
 export class StoryLedgerConflict extends Error {}
 
 export class StoryLedgerStore {
-  private db: Client;
+  private db: SqlClient;
   constructor(url: string) {
-    this.db = createClient({ url });
+    this.db = createSqlClient({ url });
   }
   async init() {
     await this.db.execute(`CREATE TABLE IF NOT EXISTS story_ledger (

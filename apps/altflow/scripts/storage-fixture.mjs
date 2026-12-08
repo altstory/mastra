@@ -9,6 +9,7 @@ export async function setup(t, quota = 512 * 1024 * 1024) {
   const objects = new Map();
   let failWrites = false,
     failDeletes = false;
+  let beforeRead;
   const server = createServer(async (req, res) => {
     const key = req.url;
     if (req.method === 'PUT') {
@@ -31,8 +32,10 @@ export async function setup(t, quota = 512 * 1024 * 1024) {
       objects.delete(key);
       res.writeHead(204);
       res.end();
-    } else if (objects.has(key)) res.end(objects.get(key));
-    else {
+    } else if (objects.has(key)) {
+      await beforeRead?.(key);
+      res.end(objects.get(key));
+    } else {
       res.writeHead(404);
       res.end('<Error><Code>NoSuchKey</Code></Error>');
     }
@@ -60,6 +63,9 @@ export async function setup(t, quota = 512 * 1024 * 1024) {
       return store;
     },
     objects,
+    beforeRead: handler => {
+      beforeRead = handler;
+    },
     failWrites: () => {
       failWrites = true;
     },

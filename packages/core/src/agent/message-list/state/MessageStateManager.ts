@@ -378,4 +378,6 @@ export interface SerializedMessageListState {
    * embedded text. Absent when nothing was embedded, and in snapshots written before it existed.
    */
   embeddedMessages?: Record<string, string>;
+  /** Distinguishes JSON-safe cache keys from older keys normalized by storage. */
+  embeddedMessagesVersion?: 1;
 }

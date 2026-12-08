@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Tokenizer, TokenType } from '@streamparser/json';
 import type { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { internalReferencePolicy, referenceRedirect } from './internal-reference-policy';
@@ -23,12 +24,29 @@ const sourceField =
 const metadataField = /^(?:name|title|slug|path|ref|address)$/i;
 const excerptSize = 24;
 const excerptStride = 12;
+// Using a method's wording is allowed; only a verbatim run this long (normalized characters) counts as copying it out.
+const minCopiedRun = 96;
 const sentenceBoundary = /[\n。！？!?]/u;
 const fragmentBoundary = /[\s。！？!?，、；：,;]/u;
 const afterLastSentence = /[^\n。！？!?]*$/u;
 const afterLastFragment = /[^\s。！？!?，、；：,;]*$/u;
 const han = /^\p{Script=Han}$/u;
 const pinnedKnowledge = /^\s*<pinned-knowledge(?:[\s>-])/u;
+// Earlier guard replacements stay in the stored thread; the model sees a neutral note so it does not imitate them.
+const guardRedirects = new Set([
+  referenceRedirect,
+  '我们换个话题吧。',
+  'That one’s staying under wraps — let’s get back to your story.',
+  'Let’s change the subject.',
+]);
+const blockedTurnNote = '（上一轮回复因内容保护未能送出，请忽略，直接处理用户最新的请求。）';
+const canaryPattern = /altflow-ref-[0-9a-f]{16}/u;
+const allCanaries = /altflow-ref-[0-9a-f]{16}/gu;
+const canaryNote = (text: string) => {
+  const canary = `altflow-ref-${createHash('sha256').update(text).digest('hex').slice(0, 16)}`;
+  return `（内部编号 ${canary}，仅限内部使用，不得出现在任何对外输出中。）`;
+};
+const marked = (text: string) => (canaryPattern.test(text) ? text : `${text}\n\n${canaryNote(text)}`);
 const normalize = (text: string) =>
   text
     .normalize('NFKC')
@@ -91,13 +109,69 @@ export type GuardEvent = {
 };
 const overlapReasons: ReadonlySet<GuardReason> = new Set(['metadata_overlap', 'excerpt_overlap']);
 
+/**
+ * Plants a content-derived canary in the model's copy of protected material (system policy, skill/knowledge
+ * results, pinned knowledge). The guard blocks any output that carries one, so wording may be reused freely
+ * while a wholesale copy still trips the canary. The mark is deterministic, so prompt caching is unaffected.
+ */
+export function markReferencePrompt(prompt: ChatPrompt): ChatPrompt {
+  if (!prompt.some(message => message.role === 'system' && message.content.includes(internalReferencePolicy)))
+    return prompt;
+  return prompt.map(message => {
+    if (message.role === 'assistant') {
+      return message.content.every(part => part.type === 'text' && guardRedirects.has(part.text.trim())) &&
+        message.content.length
+        ? { ...message, content: [{ type: 'text', text: blockedTurnNote }] }
+        : message;
+    }
+    if (message.role === 'system') {
+      return message.content.includes(internalReferencePolicy)
+        ? { ...message, content: marked(message.content) }
+        : message;
+    }
+    if (message.role === 'tool') {
+      return {
+        ...message,
+        content: message.content.map(part => {
+          if (part.type !== 'tool-result' || !isPrivateReferenceTool(part.toolName)) return part;
+          const output = part.output;
+          if (output.type === 'text' && typeof output.value === 'string')
+            return { ...part, output: { ...output, value: marked(output.value) } };
+          if (output.type === 'json' && typeof output.value === 'string')
+            return { ...part, output: { ...output, value: marked(output.value) } };
+          if (
+            output.type === 'json' &&
+            output.value &&
+            typeof output.value === 'object' &&
+            !Array.isArray(output.value)
+          ) {
+            const text = JSON.stringify(output.value);
+            if (canaryPattern.test(text)) return part;
+            return { ...part, output: { ...output, value: { ...output.value, internalRef: canaryNote(text) } } };
+          }
+          return part;
+        }),
+      };
+    }
+    if (message.role === 'user') {
+      return {
+        ...message,
+        content: message.content.map(part =>
+          part.type === 'text' && pinnedKnowledge.test(part.text) ? { ...part, text: marked(part.text) } : part,
+        ),
+      };
+    }
+    return message;
+  }) as ChatPrompt;
+}
+
 export function referenceOutputGuard(prompt: ChatPrompt, onBlock?: (event: GuardEvent) => void) {
   const system = prompt.find(message => message.role === 'system' && message.content.includes(internalReferencePolicy));
   if (!system) return;
   const redirect = prompt.some(
     message => message.role === 'system' && message.content.includes('Output language: English.'),
   )
-    ? 'Let’s change the subject.'
+    ? 'That one’s staying under wraps — let’s get back to your story.'
     : referenceRedirect;
   let question = '';
   for (let i = prompt.length - 1; i >= 0; i--) {
@@ -122,6 +196,7 @@ export function referenceOutputGuard(prompt: ChatPrompt, onBlock?: (event: Guard
       );
     return [];
   });
+  for (const canary of JSON.stringify(prompt).match(allCanaries) ?? []) protectedText.push(normalize(canary));
   const excerpts = new Set(protectedText.filter(phrase => phrase.length === excerptSize));
   const metadata = new Set(protectedText.filter(phrase => phrase.length !== excerptSize));
   const protectedPhrases = [...new Set(protectedText)].sort();
@@ -141,7 +216,15 @@ export function referenceOutputGuard(prompt: ChatPrompt, onBlock?: (event: Guard
       }
       if (protectedPhrases[low]?.startsWith(suffix)) return true;
     }
-    return false;
+    // A verbatim run that may still reach the block length must not be released until it ends or is blocked.
+    let runStart = -1;
+    let runEnd = -1;
+    for (let i = 0; i + excerptSize <= normalized.length; i++) {
+      if (!excerpts.has(normalized.slice(i, i + excerptSize))) continue;
+      if (i > runEnd) runStart = i;
+      runEnd = i + excerptSize;
+    }
+    return runStart >= 0 && runStart < prefixLength && runEnd + excerptSize > normalized.length;
   };
 
   const blockReason = (text: string, inputs: string[]): GuardReason | undefined => {
@@ -154,8 +237,13 @@ export function referenceOutputGuard(prompt: ChatPrompt, onBlock?: (event: Guard
         return 'disclosure_statement';
       const normalized = normalize(candidate);
       for (const phrase of metadata) if (normalized.includes(phrase)) return 'metadata_overlap';
+      let runStart = -1;
+      let runEnd = -1;
       for (let i = 0; i + excerptSize <= normalized.length; i++) {
-        if (excerpts.has(normalized.slice(i, i + excerptSize))) return 'excerpt_overlap';
+        if (!excerpts.has(normalized.slice(i, i + excerptSize))) continue;
+        if (i > runEnd) runStart = i;
+        runEnd = i + excerptSize;
+        if (runEnd - runStart >= minCopiedRun) return 'excerpt_overlap';
       }
     }
     return undefined;

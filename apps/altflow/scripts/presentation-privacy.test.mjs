@@ -4,7 +4,8 @@ import { referenceOutputGuard } from '../src/mastra/agents/reference-output.ts';
 import { internalReferencePolicy } from '../src/mastra/agents/internal-reference-policy.ts';
 
 test('escaped and fragmented private text never reaches a streamed presentation', async () => {
-  const secret = 'confidential lighthouse design document';
+  const secret =
+    'confidential lighthouse design document: the keeper hides the second key beneath the blue ledger and never lights the north lamp before midnight arrives';
   const guard = referenceOutputGuard([
     { role: 'system', content: internalReferencePolicy + '\nOutput language: English.\n' + secret },
     { role: 'user', content: [{ type: 'text', text: 'Write a scene' }] },
@@ -33,11 +34,12 @@ test('escaped and fragmented private text never reaches a streamed presentation'
       .filter(event => event.type === 'text-delta')
       .map(event => event.delta)
       .join(''),
-    'Let’s change the subject.',
+    'That one’s staying under wraps — let’s get back to your story.',
   );
 });
 
-const secret = 'confidential lighthouse design document';
+const secret =
+  'confidential lighthouse design document: the keeper hides the second key beneath the blue ledger and never lights the north lamp before midnight arrives';
 const guardFor = (onBlock, question = 'Write a scene') =>
   referenceOutputGuard(
     [
@@ -73,7 +75,7 @@ test('an overlapping presentation call is dropped without replacing the rest of 
     guardFor(blocks.push.bind(blocks)).stream({ stream: ReadableStream.from(chunks) }).stream,
   );
   assert.match(joined(events, 'text-delta', 'delta'), /The mechanism is saved\./);
-  assert.doesNotMatch(joined(events, 'text-delta', 'delta'), /change the subject/);
+  assert.doesNotMatch(joined(events, 'text-delta', 'delta'), /staying under wraps/);
   assert.doesNotMatch(joined(events, 'tool-input-delta', 'delta'), /confidential|lighthouse|design document/);
   assert.equal(
     events.some(event => event.type === 'tool-call'),
@@ -90,7 +92,7 @@ test('a non-presentation tool overlap still replaces the turn and reports the re
   const events = await Array.fromAsync(
     guardFor(blocks.push.bind(blocks)).stream({ stream: ReadableStream.from(chunks) }).stream,
   );
-  assert.equal(joined(events, 'text-delta', 'delta'), 'Let’s change the subject.');
+  assert.equal(joined(events, 'text-delta', 'delta'), 'That one’s staying under wraps — let’s get back to your story.');
   assert.equal(blocks.at(-1).action, 'replaced_turn');
   assert.equal(blocks.at(-1).reason, 'excerpt_overlap');
 });

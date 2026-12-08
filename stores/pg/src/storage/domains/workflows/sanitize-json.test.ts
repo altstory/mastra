@@ -53,8 +53,13 @@ describe('PostgreSQL JSON serialization', () => {
     expect(toPgJson(JSON.rawJSON('3'))).toBe(JSON.stringify(JSON.rawJSON('3')));
   });
 
-  it('rejects keys that collide after repair rather than silently overwriting values', () => {
-    expect(() => toPgJson({ ab: 1, 'a\0b': 2 })).toThrow('JSON keys collide');
+  it('keeps both values when keys collide after repair instead of overwriting or failing the write', () => {
+    expect(JSON.parse(toPgJson({ ab: 1, 'a\0b': 2 }))).toEqual({ ab: 1, 'ab\uFFFD1': 2 });
+    expect(JSON.parse(toPgJson({ ab: 1, 'a\0b': 2, 'a\0\0b': 3 }))).toEqual({
+      ab: 1,
+      'ab\uFFFD1': 2,
+      'ab\uFFFD2': 3,
+    });
   });
 
   it('preserves native behavior for top-level values without JSON output', () => {

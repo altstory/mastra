@@ -1,5 +1,5 @@
-import { createClient } from '@libsql/client';
-import type { Client } from '@libsql/client';
+import { createSqlClient } from '../sql-client';
+import type { SqlClient } from '../sql-client';
 import { z } from 'zod';
 
 const address = {
@@ -52,9 +52,9 @@ export interface CreativeMemoryEntry {
 }
 
 export class CreativeMemoryStore {
-  private db: Client;
+  private db: SqlClient;
   constructor(url: string) {
-    this.db = createClient({ url });
+    this.db = createSqlClient({ url });
   }
   async init() {
     await this.db.execute(`CREATE TABLE IF NOT EXISTS creative_memory (
