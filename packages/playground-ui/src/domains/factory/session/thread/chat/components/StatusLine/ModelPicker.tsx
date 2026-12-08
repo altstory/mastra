@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import type { ModelPack, ModelSelectionRequest } from '@internal/factory-contract';
 import type { ReactNode } from 'react';
 import type { ChatSessionContextApi } from '../../context/ChatSessionContext';
@@ -6,9 +5,9 @@ import { useSessionHost } from '../../context/SessionHostContext';
 import { useChatConnection } from '../../context/useChatConnection';
 import { useChatModelCatalog, useChatModelFactoryId } from '../../context/useChatModelCatalog';
 import { useChatModels } from '../../context/useChatModels';
-
 import { useChatSessionContext } from '../../context/useChatSessionContext';
 import { useOptionalChatThinking } from '../../context/useChatThinking';
+
 import { useModelCredential } from '../../hooks/useModelCredential';
 import { sessionDefaultsAnchor } from '../../services/sessionSettings';
 import { ModelCredential } from './ModelCredential';
@@ -32,6 +31,8 @@ import { toast } from '@/ds/components/Toaster';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ds/components/Tooltip';
 import { IconArrowsRepeatRightLeft } from '@/ds/icons/central/IconArrowsRepeatRightLeft';
 import { IconKey2 } from '@/ds/icons/central/IconKey2';
+import { t as studioT } from '@/lib/i18n';
+
 import { formatModelName } from '@/utils/model';
 
 function canSwitchModel({
@@ -170,12 +171,12 @@ function ModelMenu({
         factoryId
           ? {
               // Only organization credentials feed this list, so a personal connection would not show up in it.
-              label: organizationScoped ? 'Add an organization credential' : 'Connect a provider',
+              label: organizationScoped ? studioT('Add an organization credential') : studioT('Connect a provider'),
               render: <LinkComponent href={links.settings('models', sessionDefaultsAnchor(modelScope))} returnHere />,
             }
           : undefined
       }
-      reset={canReset ? { label: 'Reset to your default', onClick: modelSwitch.resetToDefault } : undefined}
+      reset={canReset ? { label: studioT('Reset to your default'), onClick: modelSwitch.resetToDefault } : undefined}
       busy={locked}
       unavailableReason={unavailableReason}
       side={side}
@@ -226,16 +227,16 @@ export function ModelPicker() {
 
   if (!activeModelId && (isLoading || status === 'connecting')) {
     return (
-      <div role="status" aria-label="Loading model" className="flex items-center gap-1.5">
-        <Skeleton className="size-4 rounded-full motion-reduce:before:animate-none" />
-        <Skeleton data-composer-line-hidden className="h-3.5 w-20 motion-reduce:before:animate-none" />
+      <div role="status" aria-label={studioT('Loading model')} className="flex items-center gap-1.5">
+        <Skeleton shape="circle" tone="subtle" className="size-4" />
+        <Skeleton data-composer-line-hidden tone="subtle" className="h-3.5 w-20" />
       </div>
     );
   }
   if (!activeModelId && error) {
     return (
-      <span className="text-destructive-foreground" aria-label="Model unavailable" title={error.message}>
-        Model unavailable
+      <span className="text-destructive-foreground" aria-label={studioT('Model unavailable')} title={error.message}>
+        {studioT('Model unavailable')}
       </span>
     );
   }
@@ -260,7 +261,7 @@ export function ModelPicker() {
       {fallbackNotice && (
         <Tooltip>
           <TooltipTrigger render={<span role="img" aria-label={fallbackNotice} className="flex shrink-0" />}>
-            <IconArrowsRepeatRightLeft aria-hidden className="size-icon-sm text-warning-foreground" />
+            <IconArrowsRepeatRightLeft aria-hidden tone="warning" className="size-icon-sm" />
           </TooltipTrigger>
           <TooltipContent>{fallbackNotice}</TooltipContent>
         </Tooltip>
@@ -291,7 +292,7 @@ export function ModelPicker() {
       <span className="text-destructive-foreground" aria-label={unavailableLabel} title={modelsError.message}>
         <Metadata>
           <Metadata.Item>{label}</Metadata.Item>
-          <Metadata.Item>model list unavailable</Metadata.Item>
+          <Metadata.Item>{studioT('model list unavailable')}</Metadata.Item>
         </Metadata>
       </span>
     );
@@ -304,7 +305,7 @@ export function ModelPicker() {
             <Metadata.Item>{label}</Metadata.Item>
             <Metadata.Item>
               <LinkComponent href={links.settings('models')} className="underline underline-offset-2">
-                needs an organization credential
+                {studioT('needs an organization credential')}
               </LinkComponent>
             </Metadata.Item>
           </Metadata>
@@ -316,7 +317,7 @@ export function ModelPicker() {
         <ModelCredential />
         <span
           className={notConfigured ? 'text-destructive-foreground' : 'text-muted-foreground'}
-          aria-label={notConfigured ? `${label} is not configured` : undefined}
+          aria-label={notConfigured ? studioT('{value0} is not configured', { value0: label }) : undefined}
           title={activeModelId}
         >
           <Metadata>
@@ -345,7 +346,7 @@ export function ChangeModelAction() {
   if (!modelSwitch.switchable || !modelSwitch.models?.length) return null;
   return (
     <ModelMenu modelSwitch={modelSwitch} side="bottom" align="start">
-      Change model
+      {studioT('Change model')}
     </ModelMenu>
   );
 }

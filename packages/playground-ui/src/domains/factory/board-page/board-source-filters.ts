@@ -1,8 +1,9 @@
 import { pickedBoardSources, PULL_REQUEST_SOURCE_FILTER } from '@internal/factory-contract';
 import type { SourceFilters } from '@mastra/client-js';
-
 import { CARD_SOURCES } from '../board';
 import type { CardSourcePresentation } from '../board';
+
+import { t as studioT } from '@/lib/i18n';
 
 type SourceGlyph = CardSourcePresentation['Icon'];
 
@@ -49,19 +50,24 @@ export const BOARD_SOURCE_OPTIONS = [
     Icon: CARD_SOURCES['incidentio-follow-up'].Icon,
     color: '#F2555A',
   },
-  { value: 'vanta', label: 'Vanta', Icon: CARD_SOURCES['vanta-vulnerability'].Icon, color: '#7B4DFF' },
+  { value: 'vanta', label: studioT('Vanta'), Icon: CARD_SOURCES['vanta-vulnerability'].Icon, color: '#7B4DFF' },
   {
     value: 'platform',
-    label: 'Mastra Alerts',
+    label: studioT('Mastra Alerts'),
     Icon: CARD_SOURCES['platform-alert'].Icon,
     color: '#E5484D',
   },
-  { value: 'detail', label: 'Detail', Icon: CARD_SOURCES['detail-finding'].Icon, color: 'var(--muted-foreground)' },
-  { value: 'manual', label: 'Manual', Icon: CARD_SOURCES.manual.Icon, color: 'var(--muted-foreground)' },
+  {
+    value: 'detail',
+    label: studioT('Detail'),
+    Icon: CARD_SOURCES['detail-finding'].Icon,
+    color: 'var(--muted-foreground)',
+  },
+  { value: 'manual', label: studioT('Manual'), Icon: CARD_SOURCES.manual.Icon, color: 'var(--muted-foreground)' },
   // Not a provider: any card carrying a pull or merge request, its own or attached to its issue.
   {
     value: PULL_REQUEST_SOURCE_FILTER,
-    label: 'Pull requests',
+    label: studioT('Pull requests'),
     Icon: CARD_SOURCES['github-pr'].Icon,
     color: 'var(--muted-foreground)',
   },

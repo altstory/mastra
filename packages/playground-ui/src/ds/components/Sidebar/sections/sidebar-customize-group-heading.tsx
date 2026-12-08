@@ -5,6 +5,7 @@ import { Txt } from '@/ds/components/Txt';
 import { IconChevronDownMedium } from '@/ds/icons/central/IconChevronDownMedium';
 import { IconChevronTopMedium } from '@/ds/icons/central/IconChevronTopMedium';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
+import { t as studioT } from '@/lib/i18n';
 
 /** A group's name, editable for groups people added, and its controls when the sidebar can be rearranged. */
 export function SidebarCustomizeGroupHeading({
@@ -34,8 +35,8 @@ export function SidebarCustomizeGroupHeading({
       {group.custom ? (
         <Input
           size="sm"
-          aria-label="Group name"
-          placeholder="Untitled group"
+          aria-label={studioT('Group name')}
+          placeholder={studioT('Untitled group')}
           defaultValue={group.title}
           autoFocus={focusName}
           onFocus={event => {
@@ -54,7 +55,7 @@ export function SidebarCustomizeGroupHeading({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={`Move ${label} up`}
+            aria-label={studioT('Move {value0} up', { value0: label })}
             disabled={isFirst}
             onClick={() => onMove(-1)}
           >
@@ -63,7 +64,7 @@ export function SidebarCustomizeGroupHeading({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={`Move ${label} down`}
+            aria-label={studioT('Move {value0} down', { value0: label })}
             disabled={isLast}
             onClick={() => onMove(1)}
           >
@@ -73,8 +74,12 @@ export function SidebarCustomizeGroupHeading({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={`Delete ${label}`}
-              tooltip={group.links.length ? 'Delete group; its links go back to their groups' : 'Delete group'}
+              aria-label={studioT('Delete {value0}', { value0: label })}
+              tooltip={
+                group.links.length
+                  ? studioT('Delete group; its links go back to their groups')
+                  : studioT('Delete group')
+              }
               onClick={onRemove}
             >
               <IconCrossMedium />

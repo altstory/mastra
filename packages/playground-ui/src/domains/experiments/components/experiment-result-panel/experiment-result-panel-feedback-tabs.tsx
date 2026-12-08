@@ -1,10 +1,10 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import type { ReactNode } from 'react';
 import { useExperimentResultPanel } from './experiment-result-panel-context';
 import { DataPanel } from '@/ds/components/DataPanel';
 import { Tab, TabContent, TabList, Tabs } from '@/ds/components/Tabs';
+import { t as studioT } from '@/lib/i18n';
 
 export interface ExperimentResultPanelFeedbackTabsProps {
   /** The feedback on the result's trace, e.g. the host's feedback thread keyed by `traceId`. */
@@ -24,7 +24,7 @@ export function ExperimentResultPanelFeedbackTabs({
   const { result } = useExperimentResultPanel();
   if (!result.traceId) return children;
   return (
-    <Tabs<'details' | 'feedback'> defaultTab="details" className="grid h-full min-h-0 grid-rows-[auto_1fr]">
+    <Tabs<'details' | 'feedback'> defaultTab="details" layout="fill" className="h-full min-h-0">
       <DataPanel.Header>
         <TabList variant="pill-ghost" size="sm">
           <Tab value="details">{studioT('Details')}</Tab>

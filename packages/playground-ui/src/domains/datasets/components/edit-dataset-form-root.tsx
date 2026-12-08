@@ -1,5 +1,4 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { useReducer } from 'react';
 import { EditDatasetFormContext } from './edit-dataset-form-context';
@@ -16,6 +15,7 @@ import { Input } from '@/ds/components/Input';
 import { Notice } from '@/ds/components/Notice';
 import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
+import { t as studioT } from '@/lib/i18n';
 import { toast } from '@/utils/toast';
 
 /** Edits a dataset's name, description, default scorers and schemas. */

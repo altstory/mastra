@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { DONE_SOUND_OPTIONS } from './done-sound';
 import type { DoneSound } from './done-sound';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/ds/components/Select';
-
 import { Txt } from '@/ds/components/Txt';
+
 import { IconVolumeFull } from '@/ds/icons/central/IconVolumeFull';
 import { IconVolumeOff } from '@/ds/icons/central/IconVolumeOff';
 import { focusRing } from '@/ds/primitives/transitions';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 const AUDIBLE_SOUNDS = DONE_SOUND_OPTIONS.filter(option => option.value !== 'none');
@@ -28,7 +29,7 @@ export function SoundPicker({ value, onChange }: { value: DoneSound; onChange: (
         aria-checked={!muted}
         aria-label={studioT('Play a sound')}
         className={cn(
-          '-mr-6 flex h-7 items-center rounded-full bg-fill py-1 pr-8 pl-2.5 text-muted-foreground',
+          '-mr-6 flex h-7 items-center rounded-full bg-fill py-1 pr-8 pl-2 text-muted-foreground',
           'transition-colors duration-150 motion-reduce:transition-none',
           'hover:text-foreground',
           focusRing,
@@ -53,12 +54,8 @@ export function SoundPicker({ value, onChange }: { value: DoneSound; onChange: (
         <SelectTrigger
           size="sm"
           aria-label={studioT('Completion sound')}
-          className={cn(
-            'relative z-10 w-32 bg-card',
-            // Opaque even when muted: the mute button is tucked underneath.
-            'disabled:opacity-100',
-            muted && 'text-subtle-foreground hover:bg-card hover:text-subtle-foreground [&_svg]:opacity-25',
-          )}
+          // Above the mute button tucked underneath it. Its fill is opaque in both states on a settings card.
+          className="relative z-10 w-32"
         >
           {AUDIBLE_SOUNDS.find(option => option.value === lastAudible)?.label}
         </SelectTrigger>

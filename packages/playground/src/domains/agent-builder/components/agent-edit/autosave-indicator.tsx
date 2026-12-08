@@ -18,31 +18,23 @@ export const AutosaveIndicator = ({ status, lastError, onRetry }: AutosaveIndica
   useLocale();
   if (status === 'saving') {
     return (
-      <Txt
-        as="span"
-        variant="caption"
-        tone="muted"
-        className="flex items-center gap-1.5"
-        data-testid="agent-builder-autosave-saving"
-      >
+      <span className="flex items-center gap-1.5" data-testid="agent-builder-autosave-saving">
         <Spinner size="sm" />
-        {studioT('Saving…')}
-      </Txt>
+        <Txt as="span" variant="caption" tone="muted">
+          {studioT('Saving…')}
+        </Txt>
+      </span>
     );
   }
 
   if (status === 'saved') {
     return (
-      <Txt
-        as="span"
-        variant="caption"
-        tone="muted"
-        className="flex items-center gap-1.5"
-        data-testid="agent-builder-autosave-saved"
-      >
-        <IconCheckmark2Medium className="size-icon-sm" />
-        {studioT('Saved')}
-      </Txt>
+      <span className="flex items-center gap-1.5" data-testid="agent-builder-autosave-saved">
+        <IconCheckmark2Medium tone="muted" className="size-icon-sm" />
+        <Txt as="span" variant="caption" tone="muted">
+          {studioT('Saved')}
+        </Txt>
+      </span>
     );
   }
 

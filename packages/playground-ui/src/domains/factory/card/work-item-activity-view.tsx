@@ -7,6 +7,8 @@ import { SYSTEM_ACTOR_NAME } from './audit-presentation';
 import type { BoardInfo } from './board-flow';
 import { ASSIGNED_ACTION, CREATED_ACTION } from './work-item-activity';
 import type { WorkItemActivity as WorkItemActivityData } from './work-item-activity';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 const timestampFormatter = new Intl.DateTimeFormat(undefined, {
@@ -64,7 +66,10 @@ function RejectedMove({ event, board }: { event: AuditEvent; board: BoardInfo | 
   const text = `Move to ${phase?.name ?? phase?.title ?? to ?? 'another phase'} rejected${reason ? `: ${reason}` : ''}`;
   const rationale = agentRationale(event);
   return (
-    <span className="min-w-0 truncate" title={rationale ? `${text}\n\nWhy it was asked: ${rationale}` : text}>
+    <span
+      className="min-w-0 truncate"
+      title={rationale ? studioT('{value0} Why it was asked: {value1}', { value0: text, value1: rationale }) : text}
+    >
       {text}
     </span>
   );
@@ -109,7 +114,10 @@ function activityEntry(
     label: (
       <span className={cn('block', isCreated ? 'normal-case' : 'truncate first-letter:uppercase')}>
         {isCreated ? (
-          <time dateTime={event.occurredAt}>Created at: {timestampFormatter.format(new Date(event.occurredAt))}</time>
+          <time dateTime={event.occurredAt}>
+            {studioT('Created at:')}
+            {timestampFormatter.format(new Date(event.occurredAt))}
+          </time>
         ) : event.action === 'factory.work_item.transition_rejected' ? (
           <RejectedMove event={event} board={board} />
         ) : event.action === 'factory.work_item.needs_attention' ? (

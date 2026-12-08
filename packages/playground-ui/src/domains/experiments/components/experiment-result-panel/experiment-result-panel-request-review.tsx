@@ -1,10 +1,10 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { useExperimentResultPanel } from './experiment-result-panel-context';
 import { Button } from '@/ds/components/Button';
 import { IconClipboard2 } from '@/ds/icons/central/IconClipboard2';
 import { usePendingAction } from '@/hooks/use-pending-action';
+import { t as studioT } from '@/lib/i18n';
 import { toast } from '@/utils/toast';
 
 export interface ExperimentResultPanelRequestReviewProps {
@@ -17,7 +17,11 @@ export function ExperimentResultPanelRequestReview({ onRequestReview }: Experime
   const { result } = useExperimentResultPanel();
   const request = usePendingAction(onRequestReview, {
     onError: error =>
-      toast.error(`Failed to request review: ${error instanceof Error ? error.message : 'Unknown error'}`),
+      toast.error(
+        studioT('Failed to request review: {value0}', {
+          value0: error instanceof Error ? error.message : 'Unknown error',
+        }),
+      ),
   });
   if (result.status === 'needs-review' || result.status === 'complete') return null;
   return (

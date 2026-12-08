@@ -2,14 +2,15 @@ import type { ReactNode } from 'react';
 import { useContext } from 'react';
 import { TranscriptLoading } from '../components/TranscriptLoading';
 import { isSessionNotFound } from '../services/sessionErrors';
-
 import { ChatThreadMessagesContext } from './ChatThreadMessagesContext';
 import type { ChatThreadMessagesApi } from './ChatThreadMessagesContext';
+
 import { useChatMessagePreparation } from './useChatMessagePreparation';
 import { useChatSessionContext } from './useChatSessionContext';
 import { SkeletonRows } from '@/domains/factory';
 import { Button } from '@/ds/components/Button';
 import { Notice } from '@/ds/components/Notice';
+import { t as studioT } from '@/lib/i18n';
 
 /** Limits delayed thread-history feedback to the transcript content region. */
 export function ChatMessageBoundary({
@@ -44,13 +45,13 @@ function ChatMessageFeedback({ error }: { error: Error }) {
     <div className="flex flex-col items-stretch gap-4">
       <Notice variant="destructive">
         {notFound
-          ? 'This session was not found or is private to another user.'
-          : `Failed to prepare the workspace: ${error.message}`}
+          ? studioT('This session was not found or is private to another user.')
+          : studioT('Failed to prepare the workspace: {value0}', { value0: error.message })}
       </Notice>
       {retrySession && (
         <div>
           <Button variant="default" onClick={retrySession}>
-            Retry
+            {studioT('Retry')}
           </Button>
         </div>
       )}
@@ -62,7 +63,7 @@ function ChatMessageFallback({ threadId, isPending, error }: ChatThreadMessagesA
   if (threadId && isPending) {
     return (
       <div className="flex flex-col gap-4">
-        <SkeletonRows label="Loading messages" rows={6} />
+        <SkeletonRows label={studioT('Loading messages')} rows={6} />
       </div>
     );
   }
@@ -71,7 +72,9 @@ function ChatMessageFallback({ threadId, isPending, error }: ChatThreadMessagesA
     const errorMessage = error instanceof Error ? error.message : undefined;
     return (
       <Notice variant="destructive">
-        {errorMessage ? `Failed to load messages: ${errorMessage}` : 'Failed to load messages.'}
+        {errorMessage
+          ? studioT('Failed to load messages: {value0}', { value0: errorMessage })
+          : studioT('Failed to load messages.')}
       </Notice>
     );
   }

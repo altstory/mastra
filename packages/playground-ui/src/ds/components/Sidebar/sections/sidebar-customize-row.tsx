@@ -7,6 +7,8 @@ import { Button } from '@/ds/components/Button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ds/components/Select';
 import { Txt } from '@/ds/components/Txt';
 import { IconDotGrid2x3 } from '@/ds/icons/central/IconDotGrid2x3';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 /** Keyboard moves from the grip. Past a group's first or last row they cross into the next group. */
@@ -48,16 +50,17 @@ export function SidebarCustomizeRow({
       data-customize-row
       data-index={index}
       // On a narrow screen the select wraps under the name rather than squeezing it out.
-      className={cn('flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1 py-0.5', dimmed && 'opacity-40')}
+      className={cn('flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 py-0.5', dimmed && 'opacity-40')}
     >
       {gripProps ? (
         <Button
           ref={gripRef}
           variant="ghost"
           size="icon-sm"
-          aria-label={`Move ${link.name}`}
-          tooltip="Drag, or press ↑ ↓"
-          className="-ml-1.5 shrink-0 cursor-grab active:cursor-grabbing"
+          aria-label={studioT('Move {value0}', { value0: link.name })}
+          tooltip={studioT('Drag, or press ↑ ↓')}
+          grip
+          className="-ml-1.5 shrink-0"
           {...gripProps}
           onKeyDown={event => {
             const move = { ArrowUp: moves.up, ArrowDown: moves.down }[event.key];
@@ -85,7 +88,7 @@ export function SidebarCustomizeRow({
           size="sm"
           variant="ghost"
           className="ml-auto w-40 shrink-0 sm:w-44"
-          aria-label={`${link.name} placement`}
+          aria-label={studioT('{value0} placement', { value0: link.name })}
         >
           <SelectValue />
         </SelectTrigger>

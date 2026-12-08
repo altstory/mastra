@@ -1,5 +1,4 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { Button, CreateButton } from '@/ds/components/Button';
 import { ButtonsGroup } from '@/ds/components/ButtonsGroup';
@@ -7,6 +6,7 @@ import { DropdownMenu } from '@/ds/components/DropdownMenu';
 import { IconArrowOutOfBox } from '@/ds/icons/central/IconArrowOutOfBox';
 import { IconChevronDownMedium } from '@/ds/icons/central/IconChevronDownMedium';
 import { IconFileText } from '@/ds/icons/central/IconFileText';
+import { t as studioT } from '@/lib/i18n';
 
 export interface DatasetItemsAddActions {
   onAdd: () => void;

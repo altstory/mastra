@@ -31,7 +31,8 @@ export const Instructions = ({ editable = true, fallbackPrompt }: InstructionsPr
         editable={editable}
         placeholder={studioT('You are a helpful assistant')}
         showCopyButton={false}
-        className="min-h-0 w-full rounded-none border-0 bg-transparent p-0 [&_.cm-editor]:h-full [&_.cm-scroller]:overflow-y-auto"
+        variant="embedded"
+        className="min-h-0 w-full"
       />
     </div>
   );

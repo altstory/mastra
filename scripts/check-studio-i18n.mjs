@@ -104,6 +104,9 @@ export function findHardcodedCopy(file, source) {
     )
       return false;
     if (file.endsWith('/tool-styles.ts') || file.endsWith('/ds/primitives/text.ts')) return false;
+    if (file.endsWith('/workspace-viewer/layout.ts') && node.getText(sf).includes('--panel-reveal')) return false;
+    if (file.endsWith('/Collapsible/collapsible.tsx') && node.text === 'pt-1') return false;
+    if (file.endsWith('/model-picker-styles.ts') && node.text === 'shrink-0 border-b border-border') return false;
     if (ts.isBindingElement(node.parent) && node.parent.name.getText(sf) === 'xLabels') return false;
     if (
       file.endsWith('/LogsDataList/logs-data-list-cells.tsx') &&

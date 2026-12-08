@@ -1,22 +1,38 @@
-import { usePromptBlockVersions } from '@mastra/react/hooks/prompt-blocks';
+import type { PromptBlockVersionResponse } from '@mastra/client-js';
+import type { PromptBlockVersionTriggerProps } from './prompt-block-version-trigger-props';
 import { Badge } from '@/ds/components/Badge';
 import { Combobox } from '@/ds/components/Combobox';
-import type { ComboboxProps } from '@/ds/components/Combobox';
-import { t as studioT, useLocale } from '@/lib/i18n';
+import { t as studioT } from '@/lib/i18n';
+
 import { formatDate } from '@/utils/date-format';
 
-export interface PromptBlockVersionComboboxProps {
-  blockId: string;
+export interface PromptBlockVersionComboboxProps extends PromptBlockVersionTriggerProps {
+  /** The block's versions, newest first. */
+  versions: PromptBlockVersionResponse[];
+  /** The picked version's id; empty for the latest. */
   value?: string;
   onValueChange?: (value: string) => void;
-  className?: string;
   disabled?: boolean;
-  variant?: ComboboxProps['variant'];
+  /** The published version, marked as such; newer versions are marked as drafts. */
   activeVersionId?: string;
 }
 
+interface VersionBadgeProps {
+  version: PromptBlockVersionResponse;
+  activeVersionNumber?: number;
+  activeVersionId?: string;
+}
+
+function VersionBadge({ version, activeVersionNumber, activeVersionId }: VersionBadgeProps) {
+  if (version.id === activeVersionId) return <Badge variant="success">{studioT('Published')}</Badge>;
+  if (activeVersionNumber !== undefined && version.versionNumber > activeVersionNumber) {
+    return <Badge variant="info">{studioT('Draft')}</Badge>;
+  }
+  return null;
+}
+
 export function PromptBlockVersionCombobox({
-  blockId,
+  versions,
   value,
   onValueChange,
   className,
@@ -24,47 +40,31 @@ export function PromptBlockVersionCombobox({
   variant,
   activeVersionId,
 }: PromptBlockVersionComboboxProps) {
-  useLocale();
-  const { data, isLoading } = usePromptBlockVersions({
-    blockId,
-    params: { orderBy: { direction: 'DESC' } },
-    queryOptions: { enabled: !!blockId },
-  });
-
-  const versions = data?.versions ?? [];
-
-  const activeVersion = activeVersionId ? versions.find(v => v.id === activeVersionId) : undefined;
-  const activeVersionNumber = activeVersion?.versionNumber;
+  const activeVersionNumber = versions.find(version => version.id === activeVersionId)?.versionNumber;
 
   const options = [
     { label: studioT('Latest'), value: '' },
-    ...versions.map(version => {
-      const isPublished = version.id === activeVersionId;
-      const isDraft = activeVersionNumber !== undefined && version.versionNumber > activeVersionNumber;
-
-      return {
-        label: studioT('v{value0}', { value0: version.versionNumber }),
-        value: version.id,
-        description: formatDate(version.createdAt, 'date-time') ?? '',
-        end: isPublished ? (
-          <Badge variant="success">{studioT('Published')}</Badge>
-        ) : isDraft ? (
-          <Badge variant="info">{studioT('Draft')}</Badge>
-        ) : undefined,
-      };
-    }),
+    ...versions.map(version => ({
+      label: studioT('v{value0}', { value0: version.versionNumber }),
+      value: version.id,
+      description: formatDate(version.createdAt, 'date-time') ?? '',
+      end: (
+        <VersionBadge version={version} activeVersionNumber={activeVersionNumber} activeVersionId={activeVersionId} />
+      ),
+    })),
   ];
 
   return (
     <Combobox
+      aria-label={studioT('Version')}
       options={options}
       value={value}
       onValueChange={onValueChange}
-      placeholder={isLoading ? studioT('Loading versions...') : studioT('Versions')}
+      placeholder={studioT('Versions')}
       searchPlaceholder={studioT('Search versions')}
       emptyText={studioT('No versions found.')}
       className={className}
-      disabled={disabled || isLoading}
+      disabled={disabled}
       variant={variant}
     />
   );

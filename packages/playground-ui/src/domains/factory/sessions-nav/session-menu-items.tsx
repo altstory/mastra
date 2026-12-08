@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-
 import { ContextMenu } from '@/ds/components/ContextMenu';
 import { DropdownMenu } from '@/ds/components/DropdownMenu';
+
 import { useMaybeSidebar } from '@/ds/components/Sidebar';
 import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
@@ -10,6 +10,7 @@ import { IconPin } from '@/ds/icons/central/IconPin';
 import { IconSquareArrowTopRight } from '@/ds/icons/central/IconSquareArrowTopRight';
 import { IconUnpin } from '@/ds/icons/central/IconUnpin';
 import { TrashIcon } from '@/ds/icons/TrashIcon';
+import { t as studioT } from '@/lib/i18n';
 
 export type SessionMenuKind = 'context' | 'dropdown';
 
@@ -51,7 +52,7 @@ export function SessionMenuItems({
     <>
       <Menu.Item render={<Link href={url} target="_blank" rel="noopener noreferrer" />}>
         <IconSquareArrowTopRight />
-        Open in new tab
+        {studioT('Open in new tab')}
       </Menu.Item>
       {linkItems?.(menu)}
       <Menu.Separator />
@@ -59,30 +60,30 @@ export function SessionMenuItems({
         <>
           <Menu.Item disabled={answeringApproval} onClick={() => onAnswerApproval('approve')}>
             <IconCheckmark2Medium />
-            Approve
+            {studioT('Approve')}
           </Menu.Item>
           <Menu.Item disabled={answeringApproval} onClick={() => onAnswerApproval('decline')}>
             <IconCrossMedium />
-            Decline
+            {studioT('Decline')}
           </Menu.Item>
           <Menu.Separator />
         </>
       ) : null}
       <Menu.Item onClick={() => onPinChange(!pinned)}>
         {pinned ? <IconUnpin /> : <IconPin />}
-        {pinned ? 'Unpin' : 'Pin session'}
+        {pinned ? studioT('Unpin') : studioT('Pin session')}
       </Menu.Item>
       {onRename ? (
         <Menu.Item onClick={onRename}>
           <IconPencil />
-          Rename
+          {studioT('Rename')}
         </Menu.Item>
       ) : null}
       {extraItems?.(menu)}
       {onDelete ? (
         <Menu.Item variant="destructive" onClick={onDelete}>
           <TrashIcon />
-          Delete
+          {studioT('Delete')}
         </Menu.Item>
       ) : null}
     </>

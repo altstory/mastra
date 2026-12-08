@@ -147,18 +147,16 @@ export function MCPClientList() {
         </Section.Header>
 
         {mcpClients.length === 0 && (
-          <div className="rounded-xl border border-dashed border-border-strong py-5 text-center">
-            <EmptyState
-              className="py-4!"
-              titleSlot={studioT('No MCP clients configured yet.')}
-              descriptionSlot={studioT('Add one to get started.')}
-              actionSlot={
-                <Button size="sm" onClick={() => setIsCreateOpen(true)} icon={<IconPlusMedium />}>
-                  {studioT('Add MCP client')}
-                </Button>
-              }
-            />
-          </div>
+          <EmptyState
+            framed
+            titleSlot={studioT('No MCP clients configured yet.')}
+            descriptionSlot={studioT('Add one to get started.')}
+            actionSlot={
+              <Button size="sm" onClick={() => setIsCreateOpen(true)} icon={<IconPlusMedium />}>
+                {studioT('Add MCP client')}
+              </Button>
+            }
+          />
         )}
 
         {mcpClients.length > 0 && (
@@ -169,7 +167,8 @@ export function MCPClientList() {
               return (
                 <Entity
                   key={mcpClient.id ?? `pending-${index}`}
-                  className="items-center bg-nested"
+                  surface="nested"
+                  align="center"
                   onClick={() => setViewIndex(index)}
                 >
                   <div

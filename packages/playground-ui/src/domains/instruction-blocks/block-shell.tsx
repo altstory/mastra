@@ -5,6 +5,8 @@ import { IconDotGrid2x3 } from '@/ds/icons/central/IconDotGrid2x3';
 import { Icon } from '@/ds/icons/Icon';
 import { controlStateColorTransition } from '@/ds/primitives/transitions';
 import { quietTextHover } from '@/ds/primitives/typography';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 const revealed =
@@ -43,7 +45,7 @@ export function BlockShell({
       {!readOnly && (
         <div
           {...dragHandleProps}
-          aria-label={`Drag ${label}`}
+          aria-label={studioT('Drag {value0}', { value0: label })}
           className={cn(
             'absolute top-2 left-1 flex size-6 cursor-grab items-center justify-center rounded-md active:cursor-grabbing',
             quietTextHover,
@@ -57,7 +59,7 @@ export function BlockShell({
                 <IconDotGrid2x3 />
               </Icon>
             </TooltipTrigger>
-            <TooltipContent side="left">Drag to reorder</TooltipContent>
+            <TooltipContent side="left">{studioT('Drag to reorder')}</TooltipContent>
           </Tooltip>
         </div>
       )}

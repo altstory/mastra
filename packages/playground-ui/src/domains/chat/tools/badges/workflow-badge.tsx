@@ -5,8 +5,8 @@ import { BackgroundTaskMetadataDialogTrigger } from './background-task-metadata-
 import type { MessageMetadata } from '@/domains/chat';
 import { LoadingBadge } from '@/domains/chat/components/loading-badge';
 import { NetworkChoiceMetadataDialogTrigger } from '@/domains/chat/components/network-choice-metadata-dialog';
-
 import { SectionLabel } from '@/domains/chat/components/section-label';
+
 import { awaitsToolApproval } from '@/domains/chat/tools/badges/awaits-tool-approval';
 import type { ToolApprovalRequest } from '@/domains/chat/tools/badges/tool-approval-badge';
 import { ToolApprovalBadge } from '@/domains/chat/tools/badges/tool-approval-badge';
@@ -72,9 +72,7 @@ export const WorkflowBadge = ({
 
   let suspendPayloadSlot =
     typeof suspendPayload === 'string' ? (
-      <ToolCallMono copyText={suspendPayload} className="text-muted-foreground">
-        {suspendPayload}
-      </ToolCallMono>
+      <ToolCallMono copyText={suspendPayload}>{suspendPayload}</ToolCallMono>
     ) : (
       <CodeEditor data={suspendPayload} data-testid="tool-suspend-payload" />
     );

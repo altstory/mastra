@@ -1,12 +1,13 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-
 import { GrowIn } from '../canvas-frame';
+
 import { AddConditionButton, FLOW_CELL, FLOW_CELL_SELECTED, ValueChip, Wire } from '../flow-parts';
 import { pinParentHeight } from '../pin-parent-height';
 import { ConditionLogic } from './condition-logic';
 import { Txt } from '@/ds/components/Txt';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 /**
@@ -124,7 +125,7 @@ export function ConditionCellList({
               className={cn(FLOW_CELL, holds(node, selected) && FLOW_CELL_SELECTED)}
             >
               {/* Eases to the cell's new height as a condition opens for editing or closes, instead of jumping. */}
-              <div className="-m-1 overflow-hidden transition-[height] duration-normal ease-out-custom motion-reduce:h-auto!">
+              <div className="-m-1 overflow-hidden transition-[height] duration-normal ease-out-custom">
                 <div ref={pinParentHeight} className="flex flex-col gap-1 p-1">
                   <ConditionCellItem node={node} entering={entering} />
                 </div>
@@ -197,7 +198,7 @@ function JoinWire({
 function ConditionCellGroupChild({ node, entering }: { node: ConditionCellNode; entering: string | undefined }) {
   if (!isCellGroup(node)) return <ConditionCellItem node={node} entering={entering} />;
   return (
-    <div className="flex flex-col gap-1 border-l border-border-strong pl-2.5">
+    <div className="flex flex-col gap-1 border-l border-border-strong pl-2">
       <ConditionCellItem node={node} entering={entering} />
     </div>
   );

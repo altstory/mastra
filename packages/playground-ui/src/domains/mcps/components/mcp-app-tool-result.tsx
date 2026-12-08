@@ -6,6 +6,7 @@ import { useMcpAppHostContext } from '../context/mcp-app-host-context-value';
 import type { McpAppModelContextParams, McpAppRef } from '../context/mcp-app-host-context-value';
 import { useMcpAppToolCall } from '../hooks/use-mcp-app-tool-call';
 import { McpAppViewer } from './mcp-app-viewer';
+import { CardInset } from '@/ds/components/Card';
 import { Txt } from '@/ds/components/Txt';
 import { t as studioT, useLocale } from '@/lib/i18n';
 
@@ -67,9 +68,11 @@ export function McpAppToolResult({
 
   if (isLoading || !html) {
     return (
-      <Txt as="p" variant="body" tone="muted" className="rounded-md bg-nested p-4">
-        {studioT('Loading MCP App UI…')}
-      </Txt>
+      <CardInset>
+        <Txt as="p" variant="body" tone="muted">
+          {studioT('Loading MCP App UI…')}
+        </Txt>
+      </CardInset>
     );
   }
 

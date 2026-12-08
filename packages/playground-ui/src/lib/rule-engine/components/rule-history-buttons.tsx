@@ -1,6 +1,9 @@
 import { Button } from '@/ds/components/Button';
 import { Kbd } from '@/ds/components/Kbd/kbd';
 import { IconArrowUndoUp } from '@/ds/icons/central/IconArrowUndoUp';
+import { RedoIcon } from '@/ds/icons/RedoIcon';
+import { t as studioT } from '@/lib/i18n';
+
 import { isMacPlatform } from '@/lib/platform';
 
 /**
@@ -26,11 +29,12 @@ export function HistoryButtons({
         data-rule-action="undo"
         size="icon-sm"
         variant="ghost"
-        aria-label="Undo"
+        aria-label={studioT('Undo')}
         aria-keyshortcuts="Meta+Z Control+Z"
         tooltip={
           <span className="flex items-center gap-2">
-            Undo <Kbd>{mac ? '⌘Z' : 'Ctrl+Z'}</Kbd>
+            {studioT('Undo')}
+            <Kbd>{mac ? studioT('⌘Z') : studioT('Ctrl+Z')}</Kbd>
           </span>
         }
         aria-disabled={!canUndo || undefined}
@@ -43,17 +47,18 @@ export function HistoryButtons({
         data-rule-action="redo"
         size="icon-sm"
         variant="ghost"
-        aria-label="Redo"
+        aria-label={studioT('Redo')}
         aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y"
         tooltip={
           <span className="flex items-center gap-2">
-            Redo <Kbd>{mac ? '⇧⌘Z' : 'Ctrl+Shift+Z'}</Kbd>
+            {studioT('Redo')}
+            <Kbd>{mac ? studioT('⇧⌘Z') : studioT('Ctrl+Shift+Z')}</Kbd>
           </span>
         }
         aria-disabled={!canRedo || undefined}
         onClick={onRedo}
       >
-        <IconArrowUndoUp className="-scale-x-100" />
+        <RedoIcon />
       </Button>
     </div>
   );

@@ -1,5 +1,4 @@
 import { CreateButton } from '@mastra/playground-ui/components/Button';
-import { SessionExpired } from '@mastra/playground-ui/domains/auth/components/session-expired';
 import {
   CreateDatasetDialog,
   DatasetsList,
@@ -11,6 +10,7 @@ import {
   getDatasetTagOptions,
   NoDatasetsInfo,
 } from '@mastra/playground-ui/domains/datasets';
+import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 import type { ListSort } from '@mastra/playground-ui/sort/sort-by';
 import { useUrlSort } from '@mastra/playground-ui/sort/use-url-sort';
 import { useAllExperiments, useDatasetMutations, useInfiniteDatasets } from '@mastra/react/hooks/datasets';
@@ -18,11 +18,11 @@ import type { DatasetsOrderBy } from '@mastra/react/hooks/datasets';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { PageBreadcrumbs } from '@/components/ui/page-breadcrumbs';
+import { StudioSessionExpired } from '@/domains/auth/components/studio-session-expired';
 import { DatasetExperimentsCell } from '@/domains/datasets/components/datasets-list/dataset-experiments-cell';
 import { useDatasetsFilters } from '@/domains/datasets/hooks/use-datasets-filters';
 import { navCrumb } from '@/domains/navigation/crumbs';
 import { useTargetFilterFields } from '@/domains/shared/hooks/use-target-filter-fields';
-import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 
 const crumbs = [navCrumb('/datasets')];
 
@@ -77,7 +77,7 @@ function DatasetsPageContent({ onCreateClick }: { onCreateClick: () => void }) {
       <DatasetsPageLayout breadcrumbs={breadcrumbs}>
         <DatasetsPageError
           error={datasets.error}
-          sessionExpired={<SessionExpired variant="fill" />}
+          sessionExpired={<StudioSessionExpired variant="fill" />}
           onRetry={() => void datasets.refetch()}
         />
       </DatasetsPageLayout>
@@ -89,7 +89,7 @@ function DatasetsPageContent({ onCreateClick }: { onCreateClick: () => void }) {
       <DatasetsPageLayout breadcrumbs={breadcrumbs} headerActions={createButton} toolbar={toolbar}>
         <DatasetsPageError
           error={experiments.error}
-          sessionExpired={<SessionExpired variant="fill" />}
+          sessionExpired={<StudioSessionExpired variant="fill" />}
           onRetry={() => void experiments.refetch()}
         />
       </DatasetsPageLayout>

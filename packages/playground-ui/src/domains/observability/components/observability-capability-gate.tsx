@@ -3,6 +3,7 @@ import { Button } from '@/ds/components/Button';
 import { EmptyState } from '@/ds/components/EmptyState';
 import { Spinner } from '@/ds/components/Spinner';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 export type ObservabilityCapabilityGateProps = {
   /** The store declares the capability the page needs. */
@@ -44,9 +45,9 @@ export function ObservabilityCapabilityGateSkeleton({ heading }: ObservabilityCa
     <>
       <h1 className="sr-only">{heading}</h1>
       <div className="flex h-full items-center justify-center gap-2">
-        <Spinner aria-label="Loading storage capabilities" />
+        <Spinner aria-label={studioT('Loading storage capabilities')} />
         <Txt as="span" variant="caption" tone="muted">
-          Loading storage capabilities
+          {studioT('Loading storage capabilities')}
         </Txt>
       </div>
     </>
@@ -69,11 +70,11 @@ export function ObservabilityCapabilityGateError({ heading, onRetry }: Observabi
       <EmptyState
         variant="fill"
         tone="error"
-        titleSlot="Could not load storage capabilities"
-        descriptionSlot="The server didn't say which features its observability storage supports."
+        titleSlot={studioT('Could not load storage capabilities')}
+        descriptionSlot={studioT("The server didn't say which features its observability storage supports.")}
         actionSlot={
           <Button type="button" variant="default" onClick={onRetry}>
-            Try again
+            {studioT('Try again')}
           </Button>
         }
       />

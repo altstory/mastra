@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import type { CustomProviderInfo } from '@mastra/client-js';
 import { useState } from 'react';
 import { ConnectedRow, CustomEndpointIcon } from '../../provider-rows';
@@ -8,23 +7,24 @@ import { DropdownMenu } from '@/ds/components/DropdownMenu';
 import type { StatusPresentation } from '@/ds/components/StatusIndicators';
 import { toast } from '@/ds/components/Toaster';
 import { IconDotGrid1x3Horizontal } from '@/ds/icons/central/IconDotGrid1x3Horizontal';
-
 import { IconPencil } from '@/ds/icons/central/IconPencil';
 import { IconPlay } from '@/ds/icons/central/IconPlay';
+
 import { TrashIcon } from '@/ds/icons/TrashIcon';
+import { t as studioT } from '@/lib/i18n';
 
 const REMOVING_STATUS: StatusPresentation = {
   get label() {
     return studioT('Removing…');
   },
   tone: 'progress',
-  description: 'Deleting the custom endpoint',
+  description: studioT('Deleting the custom endpoint'),
 };
 
 const TESTING_STATUS: StatusPresentation = {
-  label: 'Testing…',
+  label: studioT('Testing…'),
   tone: 'progress',
-  description: 'Calling the endpoint to list its models',
+  description: studioT('Calling the endpoint to list its models'),
 };
 
 /** "N models", counting the models configured on the endpoint. */
@@ -37,26 +37,26 @@ function modelCount(provider: CustomProviderInfo): string {
 function endpointStatus(provider: CustomProviderInfo): StatusPresentation {
   if (provider.urlProblem) {
     return {
-      label: 'URL not allowed',
+      label: studioT('URL not allowed'),
       tone: 'error',
-      description: `${provider.urlProblem} Edit it to use its models.`,
+      description: studioT('{value0} Edit it to use its models.', { value0: provider.urlProblem }),
     };
   }
   if (!provider.lastCheck) {
     return {
-      label: 'Not verified',
+      label: studioT('Not verified'),
       tone: 'neutral',
-      description: 'No connection test since these settings were saved',
+      description: studioT('No connection test since these settings were saved'),
     };
   }
   if (!provider.lastCheck.ok) {
     return {
-      label: 'Check failed',
+      label: studioT('Check failed'),
       tone: 'error',
-      description: provider.lastCheck.message ?? 'The last connection test failed',
+      description: provider.lastCheck.message ?? studioT('The last connection test failed'),
     };
   }
-  return { label: modelCount(provider), tone: 'success', description: 'Passed the last connection test' };
+  return { label: modelCount(provider), tone: 'success', description: studioT('Passed the last connection test') };
 }
 
 type RowAction = 'removing' | 'testing';
@@ -122,9 +122,20 @@ export function CustomProviderRow({
         const { check } = await actions.check({ previousId: provider.id, scope: provider.scope });
         if (check.models.ok) {
           const count = check.models.models.length;
-          toast.success(`${provider.name} answered and lists ${count} model${count === 1 ? '' : 's'}.`);
+          toast.success(
+            studioT('{value0} answered and lists {value1} model{value2}.', {
+              value0: provider.name,
+              value1: count,
+              value2: count === 1 ? '' : 's',
+            }),
+          );
         } else {
-          toast.error(`${provider.name} failed the connection test. ${check.models.failure.message}`);
+          toast.error(
+            studioT('{value0} failed the connection test. {value1}', {
+              value0: provider.name,
+              value1: check.models.failure.message,
+            }),
+          );
         }
       },
       "Couldn't test the endpoint.",
@@ -152,7 +163,7 @@ export function CustomProviderRow({
         />
         <DropdownMenu.Content align="end">
           <DropdownMenu.Item onClick={test} disabled={Boolean(provider.urlProblem)}>
-            <IconPlay /> Test connection
+            <IconPlay /> {studioT('Test connection')}
           </DropdownMenu.Item>
           <DropdownMenu.Item onClick={onEdit}>
             <IconPencil />

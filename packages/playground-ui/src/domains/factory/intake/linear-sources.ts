@@ -1,4 +1,5 @@
 import type { SourcePickerGroup } from './intake-source-picker';
+import { t as studioT } from '@/lib/i18n';
 
 export interface LinearProjectTeam {
   id: string;
@@ -79,7 +80,9 @@ export function groupLinearSourcesByTeam(
     const group: SourcePickerGroup = {
       id: teamId,
       label: teamName,
-      items: team ? [{ id: linearTeamSourceId(team), label: `All issues in ${teamName}` }] : [],
+      items: team
+        ? [{ id: linearTeamSourceId(team), label: studioT('All issues in {value0}', { value0: teamName }) }]
+        : [],
     };
     byTeam.set(teamId, group);
     return group;
@@ -109,7 +112,7 @@ export function groupLinearSourcesByTeam(
   if (orphans.length) {
     groups.push({
       id: 'no-team',
-      label: 'No team',
+      label: studioT('No team'),
       items: orphans.map(project => ({ id: project.id, label: project.name })),
     });
   }

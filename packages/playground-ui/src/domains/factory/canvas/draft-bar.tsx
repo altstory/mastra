@@ -35,15 +35,17 @@ export function DraftBar({
           variant="warning"
           title={studioT('Someone else changed this board')}
           action={<Notice.Button onClick={onReload}>{studioT('Reload')}</Notice.Button>}
-          className="w-full bg-card shadow-overlay"
+          floating
+          className="w-full"
         >
           <Notice.Message>{studioT('Reload to see their version. Your unsaved changes will be lost.')}</Notice.Message>
         </Notice>
       )}
       {error && !stale && (
-        <Notice variant="destructive" role="alert" className="w-full bg-card shadow-overlay">
+        <Notice variant="destructive" role="alert" floating className="w-full">
           <Notice.Message>
-            {studioT('The board was not saved.')} {error}
+            {studioT('The board was not saved.')}
+            {error}
           </Notice.Message>
         </Notice>
       )}

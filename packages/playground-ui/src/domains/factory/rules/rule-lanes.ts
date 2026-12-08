@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import { kindsTakenWhole, STATUS_EVENTS } from '@internal/factory-contract';
 import type { IntakeRouteInfo } from '@mastra/client-js';
 import {
@@ -15,8 +14,8 @@ import {
   RotateCcw,
   Zap,
 } from 'lucide-react';
-
 import type { LucideIcon } from 'lucide-react';
+import { t as studioT } from '@/lib/i18n';
 
 /** An event a rule can trigger on. */
 export type RuleEvent = IntakeRouteInfo['on'][number];
@@ -38,7 +37,7 @@ export const LANE_SECTIONS: readonly { title: string; events: readonly RuleEvent
     },
     events: LANE_EVENTS.filter(event => ARRIVAL_LANES.includes(event)),
   },
-  { title: 'Cards on this board', events: LANE_EVENTS.filter(event => !ARRIVAL_LANES.includes(event)) },
+  { title: studioT('Cards on this board'), events: LANE_EVENTS.filter(event => !ARRIVAL_LANES.includes(event)) },
 ];
 
 /** The pre-rename event: stored rules on it take new issues and card-less pull requests, so they show in both arrival lanes. */
@@ -57,68 +56,69 @@ interface LaneText {
 
 const LANE_TEXT: Record<string, LaneText> = {
   [LEGACY_OPENED_EVENT]: {
-    label: 'Issue or pull request opened (legacy)',
-    description: 'Takes new issues, and pull requests with no card yet.',
+    label: studioT('Issue or pull request opened (legacy)'),
+    description: studioT('Takes new issues, and pull requests with no card yet.'),
     icon: Inbox,
   },
   'work_item.opened': {
-    label: 'Issue opened',
-    description: 'A new issue, incident or alert arrives from a connected source.',
+    label: studioT('Issue opened'),
+    description: studioT('A new issue, incident or alert arrives from a connected source.'),
     icon: Inbox,
   },
   'work_item.reopened': {
-    label: 'Issue reopened',
-    description: 'The card’s issue is opened again.',
+    label: studioT('Issue reopened'),
+    description: studioT('The card’s issue is opened again.'),
     icon: RotateCcw,
   },
   'work_item.updated': {
-    label: 'Issue labels or assignees change',
-    description: 'Someone adds or removes a label or an assignee on the card’s issue.',
+    label: studioT('Issue labels or assignees change'),
+    description: studioT('Someone adds or removes a label or an assignee on the card’s issue.'),
     icon: PencilLine,
   },
   'work_item.closed': {
-    label: 'Issue closed',
-    description: 'The card’s issue is closed.',
+    label: studioT('Issue closed'),
+    description: studioT('The card’s issue is closed.'),
     icon: CircleCheck,
   },
   'pull_request.opened': {
     get label() {
       return studioT('Pull request opened');
     },
-    description:
+    description: studioT(
       'A GitHub pull request or GitLab merge request arrives. It joins the card of the issue it closes, or gets a card of its own.',
+    ),
     icon: GitPullRequest,
   },
   'pull_request.reopened': {
-    label: 'Pull request reopened',
-    description: 'A closed pull request is opened again.',
+    label: studioT('Pull request reopened'),
+    description: studioT('A closed pull request is opened again.'),
     icon: GitPullRequestArrow,
     githubOnly: true,
   },
   'pull_request.updated': {
-    label: 'Pull request labels or assignees change',
-    description: 'Someone adds or removes a label or an assignee on a pull request.',
+    label: studioT('Pull request labels or assignees change'),
+    description: studioT('Someone adds or removes a label or an assignee on a pull request.'),
     icon: PencilLine,
   },
   'pull_request.synchronized': {
-    label: 'Pull request gets new commits',
-    description: 'Someone pushes to the card’s pull request.',
+    label: studioT('Pull request gets new commits'),
+    description: studioT('Someone pushes to the card’s pull request.'),
     icon: GitCommitHorizontal,
   },
   'pull_request.review_requested': {
-    label: 'Review requested',
-    description: 'A reviewer is requested on the card’s pull request.',
+    label: studioT('Review requested'),
+    description: studioT('A reviewer is requested on the card’s pull request.'),
     icon: Eye,
     githubOnly: true,
   },
   'pull_request.merged': {
-    label: 'Pull request merged',
-    description: 'The card’s pull request is merged.',
+    label: studioT('Pull request merged'),
+    description: studioT('The card’s pull request is merged.'),
     icon: GitMerge,
   },
   'pull_request.closed': {
-    label: 'Pull request closed unmerged',
-    description: 'The card’s pull request is closed without merging.',
+    label: studioT('Pull request closed unmerged'),
+    description: studioT('The card’s pull request is closed without merging.'),
     icon: GitPullRequestClosed,
   },
 };
@@ -179,10 +179,7 @@ export function newItemRules(rules: readonly IntakeRouteInfo[]): { count: number
   const reached = new Set<string>();
   let catchesAll = true;
   for (const event of ARRIVAL_LANES) {
-    // A rule joining a pull request to its issue's card files nothing new.
-    const lane = laneRules(rules, event).filter(
-      rule => rule.enabled && !rule.target.joinClosedIssue && !movesCardsOnly(rule, event),
-    );
+    const lane = laneRules(rules, event).filter(rule => rule.enabled && !movesCardsOnly(rule, event));
     const catchAll = catchAllIndex(lane, event);
     if (catchAll === -1) catchesAll = false;
     for (const rule of catchAll === -1 ? lane : lane.slice(0, catchAll + 1)) reached.add(rule.id);
@@ -201,7 +198,6 @@ export function catchAllIndex(lane: readonly IntakeRouteInfo[], event: RuleEvent
   return lane.findIndex(
     rule =>
       rule.enabled &&
-      !rule.target.joinClosedIssue &&
       rule.problems.length === 0 &&
       (kind === undefined ? rule.when === null : kindsTakenWhole(rule).includes(kind)),
   );

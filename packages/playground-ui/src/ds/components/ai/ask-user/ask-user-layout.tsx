@@ -10,8 +10,8 @@ import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
 import { IconQuestionmarkCircle } from '@/ds/icons/central/IconQuestionmarkCircle';
 import { Icon } from '@/ds/icons/Icon';
 import { raisedSurfaceStyle } from '@/ds/primitives/raised-surface';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export const AskUserContainer = ({ className, ...props }: ComponentProps<'div'>) => (
@@ -83,7 +83,7 @@ export const AskUserOptionRow = ({
     <FieldLabel
       // state-layer's wash only stops at :disabled/aria-disabled, and a <label> is neither
       aria-disabled={disabled || undefined}
-      className={cn('flex items-start gap-2.5 rounded-lg state-layer px-3 py-2 data-disabled:opacity-50', className)}
+      className={cn('flex items-start gap-2 rounded-lg state-layer px-3 py-2 data-disabled:opacity-50', className)}
       {...props}
     >
       {control}

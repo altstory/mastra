@@ -1,9 +1,8 @@
-import { t as studioT } from '@/lib/i18n';
 import { useCallback, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-
 import { useThreadTrace } from './thread-trace-context';
 import { ThreadTraceRowContext } from './thread-trace-row-context';
+
 import type { ThreadTraceRowContextValue } from './thread-trace-row-context';
 import { TranscriptDivider } from '@/ds/components/ai/transcript-divider';
 import { Card } from '@/ds/components/Card';
@@ -15,6 +14,8 @@ import { IconChatBubble7Plus } from '@/ds/icons/central/IconChatBubble7Plus';
 import { Icon } from '@/ds/icons/Icon';
 import { ScorersIcon } from '@/ds/icons/ScorersIcon';
 import { useMeasuredAutoHeight } from '@/hooks/use-measured-auto-height';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export const THREAD_TRACE_MESSAGES_TAB = 'messages';
@@ -160,15 +161,16 @@ export function ThreadTraceRow({
     <ThreadTraceRowContext.Provider value={contextValue}>
       {/* Registers the row with the scroller so prepends of older turns keep the reading position.
           Rows measure their own columns, so they stay rendered off screen. */}
-      <MessageScrollerItem messageId={traceId} className="[content-visibility:visible]">
+      <MessageScrollerItem messageId={traceId} renderOffscreen>
         {/* The row is the tabs root, so the tab list in the divider drives the messages column. */}
         <Tabs<string>
           defaultTab={activeTab}
           value={activeTab}
           onValueChange={changeTab}
           data-slot="thread-trace-row"
-          // `overflow-visible` overrides the tabs root scroll box so the messages column stays sticky.
-          className={cn('group flex flex-col overflow-visible pb-4', className)}
+          // Flowing, not the tabs root's scroll box, so the messages column stays sticky.
+          layout="flow"
+          className={cn('group', className)}
           data-trace-id={traceId}
           data-active={isActive || undefined}
         >
@@ -194,7 +196,7 @@ export function ThreadTraceRow({
               <span className="h-px flex-1 bg-border" />
             </div>
           </div>
-          <div data-slot="thread-trace-row-body" className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div data-slot="thread-trace-row-body" className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] pb-4">
             <div
               data-slot="thread-trace-messages"
               className="relative min-w-0 overflow-x-clip px-4"
@@ -208,22 +210,18 @@ export function ThreadTraceRow({
                 data-testid="trace-row-messages"
               >
                 {views.map(view => (
-                  <TabContent
-                    key={view.value}
-                    value={view.value}
-                    flush={view.flush}
-                    className={cn('overflow-x-hidden', !view.flush && 'min-h-0 py-3')}
-                  >
-                    {view.content}
+                  <TabContent key={view.value} value={view.value} flush={view.flush}>
+                    {view.flush ? view.content : <div className="pb-3">{view.content}</div>}
                   </TabContent>
                 ))}
               </div>
             </div>
             <Card
               elevation="raised"
+              clip
               data-slot="thread-trace-details"
               className={cn(
-                'mx-4 min-w-0 overflow-hidden',
+                'mx-4 min-w-0',
                 // While collapsed the messages column alone sets the row height: `h-0` keeps this cell
                 // out of the grid's row sizing and `min-h-full` stretches it back to the row afterwards.
                 !isExpanded && 'h-0 min-h-full',
@@ -232,7 +230,7 @@ export function ThreadTraceRow({
               {detailsHeader && (
                 // Measured: its height is taken out of the span tree budget so the card never overshoots the messages.
                 <div ref={detailsHeaderBox.ref} data-slot="thread-trace-details-header">
-                  <DataPanel.Header className="border-b border-border">{detailsHeader}</DataPanel.Header>
+                  <DataPanel.Header divided>{detailsHeader}</DataPanel.Header>
                 </div>
               )}
               {spans}

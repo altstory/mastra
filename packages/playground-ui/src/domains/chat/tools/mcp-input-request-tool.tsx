@@ -16,6 +16,7 @@ import { IconSquareArrowTopRight } from '@/ds/icons/central/IconSquareArrowTopRi
 import { DynamicForm } from '@/lib/form/dynamic-form';
 import { jsonSchemaToZodRuntime } from '@/lib/form/json-schema-to-zod-runtime';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { Trans } from '@/lib/i18n/trans';
 
 export interface McpInputRequestToolProps {
@@ -153,39 +154,41 @@ export function McpInputRequestTool({
         {payload.serverName} {' ' + studioT('needs input to continue') + ' '}
         {payload.toolName}
       </AskUserLabel>
-      <AskUserBody className="flex flex-col gap-4">
-        {notice && <Notice variant="info">{notice}</Notice>}
-        {tooLarge ? (
-          <>
-            <Txt tone="muted">
-              <Trans id="{part0} sent more than Altflow can show here." values={{ part0: payload.serverName }} />
-            </Txt>
-            {!readOnly && (
-              <div className="flex gap-2">
-                <Button type="button" variant="ghost" disabled={isSubmitting || answers.size > 0} onClick={cancelAll}>
-                  {studioT('Cancel')}
-                </Button>
-              </div>
-            )}
-          </>
-        ) : (
-          Object.entries(payload.requests).map(([key, request]) => (
-            <InputRequest
-              key={key}
-              requestKey={key}
-              request={request}
-              answered={answers.get(key)?.action}
-              disabled={readOnly || isSubmitting || answers.has(key)}
-              readOnly={readOnly}
-              onAnswer={response => answer(key, response)}
-            />
-          ))
-        )}
-        {error && (
-          <Notice variant="destructive" role="alert">
-            {error}
-          </Notice>
-        )}
+      <AskUserBody>
+        <div className="flex flex-col gap-4">
+          {notice && <Notice variant="info">{notice}</Notice>}
+          {tooLarge ? (
+            <>
+              <Txt tone="muted">
+                {payload.serverName} {studioT('sent more than Studio can show here.')}
+              </Txt>
+              {!readOnly && (
+                <div className="flex gap-2">
+                  <Button type="button" variant="ghost" disabled={isSubmitting || answers.size > 0} onClick={cancelAll}>
+                    {studioT('Cancel')}
+                  </Button>
+                </div>
+              )}
+            </>
+          ) : (
+            Object.entries(payload.requests).map(([key, request]) => (
+              <InputRequest
+                key={key}
+                requestKey={key}
+                request={request}
+                answered={answers.get(key)?.action}
+                disabled={readOnly || isSubmitting || answers.has(key)}
+                readOnly={readOnly}
+                onAnswer={response => answer(key, response)}
+              />
+            ))
+          )}
+          {error && (
+            <Notice variant="destructive" role="alert">
+              {error}
+            </Notice>
+          )}
+        </div>
       </AskUserBody>
     </AskUserContainer>
   );

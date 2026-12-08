@@ -25,9 +25,9 @@ import {
   intakeRouteFacts,
 } from '..';
 import type { RuleTargetBoard, RuleEvent } from '..';
-
 import { useBoardSettingsHost } from './board-settings-host';
 import type { CanvasFocus } from './canvas-focus';
+
 import { boardRulesOf, ruleLines, ruleNotes, triggerFallback } from './canvas-model';
 import type { RuleSkips } from './canvas-model';
 import { ConditionCells } from './condition-cells';
@@ -38,6 +38,7 @@ import type { RuleEdit } from './rule-draft';
 import { CHANGED_FIRST, DELETED_FIRST } from './use-rule-writes';
 import type { RuleWrites } from './use-rule-writes';
 import { toast } from '@/ds/components/Toaster';
+import { t as studioT } from '@/lib/i18n';
 
 /** What the rule panel reads around its rule, from the host. Each part is optional: the panel draws what it has. */
 export interface RuleSurroundings {
@@ -223,7 +224,7 @@ export function RuleEditor({
       conditions={
         <ConditionCells
           key={`${resets}:${current.base?.revision ?? 'new'}`}
-          label="Conditions"
+          label={studioT('Conditions')}
           rule={current.when}
           facts={intakeRouteFacts(current.on)}
           options={{ ...phaseOptions(board), 'source.repository': sources }}
@@ -255,12 +256,11 @@ export function RuleEditor({
           orders: own.map(line => ({
             event: line.event,
             label: laneText(line.event).label,
-            after: isOpenedLane(line.event) && order?.evaluator === 'intake-order' ? before : [],
+            after: isOpenedLane(line.event) ? before : [],
             fallback: triggerFallback(line.event, {
               boardKey: board.id,
               boardRules,
               order: order?.boards,
-              evaluator: order?.evaluator,
               phaseName: key => phaseName(board, key ?? null),
               flow: board.flow,
             }),

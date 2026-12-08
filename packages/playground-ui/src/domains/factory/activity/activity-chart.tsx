@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react';
 import { ActivityField, FIELD_HEIGHT } from './activity-field';
-
 import { countsLabel, slotWhen } from './activity-format';
 import { ACTIVITY_KIND_ORDER, ACTIVITY_PERIOD_LABELS } from './activity-model';
+
 import type { Activity, ActivityCounts, ActivityPeriod, RunsState } from './activity-model';
 import { ActivityReveal } from './activity-reveal';
 import { ActivitySlotCard } from './activity-slot-card';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 interface HoveredSlot {
   index: number;
@@ -54,11 +55,12 @@ export function ActivityChart({
     <div ref={frame} className="relative">
       <ActivityReveal id={id} open={open} className="-mx-1.5">
         <div className="px-1.5 pb-1.5">
-          <div className="rounded-card bg-card p-3.5 shadow-raised sm:p-4 dark:bg-muted">
+          <div className="rounded-card bg-card p-4 shadow-raised dark:bg-muted">
             {quiet ? (
               <div className="flex items-center justify-center" style={{ height: FIELD_HEIGHT }}>
                 <Txt as="p" variant="body-sm" tone="muted" className="m-0">
-                  Nothing came in, ran or shipped {ACTIVITY_PERIOD_LABELS[period].toLowerCase()}.
+                  {studioT('Nothing came in, ran or shipped')}
+                  {ACTIVITY_PERIOD_LABELS[period].toLowerCase()}.
                 </Txt>
               </div>
             ) : (

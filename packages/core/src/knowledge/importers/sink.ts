@@ -17,17 +17,21 @@ import {
   MAX_KNOWLEDGE_PAGE_LINK_REF_LENGTH,
 } from '../../storage/domains/knowledge/pages';
 import type { KnowledgePage, KnowledgeProvenance } from '../../storage/domains/knowledge/pages';
+import type { KnowledgeItemLinkTargets } from '../links';
 import {
   KnowledgeLinkRefreshIncompleteError,
   KnowledgeLinkRepairUnsupportedError,
   MAX_KNOWLEDGE_LINK_REFRESH_SOURCES,
   MAX_KNOWLEDGE_LINK_REPAIR_SOURCES,
   canRepairKnowledgeLinksInBatch,
+  mergeKnowledgeItemLinkTargets,
+  repairKnowledgeItemLinks,
   repairKnowledgeLinks,
   knowledgeSubtree,
   refreshKnowledgeLinksTo,
   syncKnowledgePageBodyLinks,
 } from '../links';
+import { ensureKnowledgePagePath, knowledgeImportKey, knowledgePagePathProblem } from '../page-path';
 import {
   ImportOverlay,
   importChainPaths,
@@ -104,6 +108,16 @@ export interface KnowledgeImportSinkResult {
   pathsUnsupported?: true;
   /** How many linking pages' links this flush re-resolved in batches, its settle slice included; absent when none. */
   linksRepaired?: number;
+  /** Timeline items whose links this flush re-resolved. */
+  itemsRepaired?: number;
+  /**
+   * Set when the timeline items waiting for their links to be re-resolved changed: the host saves
+   * it under {@link KNOWLEDGE_IMPORT_ITEM_LINKS_PENDING_KEY} with the flush's other state, '' once
+   * none wait.
+   */
+  itemLinksPending?: string;
+  /** Items to add to those waiting, when the flush had no host state to merge them into itself. */
+  itemLinksAdded?: KnowledgeItemLinkTargets;
 }
 
 /** Bounds for one settle slice (O3 §C, §C′): a slice never drains everything. */
@@ -150,6 +164,14 @@ export const KNOWLEDGE_IMPORT_SETTLE_SEEN_KEY = 'mastra:settle:seen';
  * settle slice rewrites some from their bodies as they are then, until none are left.
  */
 const KNOWLEDGE_IMPORT_LINKS_PENDING_KEY = 'mastra:links:pending';
+
+/**
+ * Host state key holding what timeline items waiting for their links are looked up by
+ * ({@link KnowledgeItemLinkTargets}, as JSON): a batched flush leaves them to its settle slice,
+ * and what a slice doesn't reach waits for the next. The host writes it with the flush's other
+ * state, so a flush spends no statement on it.
+ */
+export const KNOWLEDGE_IMPORT_ITEM_LINKS_PENDING_KEY = 'mastra:item-links:pending';
 
 /** An unresolved link as the node map lists it, with its label. */
 const encodeLink = (link: KnowledgeImporterNodeLink) => JSON.stringify([link.sourceId, link.rel]);
@@ -210,15 +232,6 @@ export function parseKnowledgeImportTarget(target: string): { scope: string; pat
     throw new TypeError(`Importer target "${target}" must be <scope>#<path> with non-empty keys.`);
   }
   return { scope, path };
-}
-
-/**
- * A reversible page key for a source ID: `/`, `#`, `%`, `:` and `~` become `~` and two hex digits,
- * and an empty ID is `~`. As Platform's sink, so imported paths match.
- */
-export function knowledgeImportKey(sourceId: string): string {
-  if (!sourceId) return '~';
-  return sourceId.replace(/[/#%:~]/g, char => `~${char.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
 const LINK_MARKER_OPEN = '\uE000';
@@ -304,17 +317,7 @@ export function knowledgeImportItemProblem(item: KnowledgeImportDeclaration, tar
   if (path === undefined) return null;
   if (item.parent != null || item.fallbackParent !== undefined)
     return 'path is not allowed with parent or fallbackParent';
-  if (path.length === 0) return 'path must have at least one segment';
-  if (path.some(segment => !segment.trim())) return 'path segments must not be empty or blank';
-  if (path.some(segment => segment.includes('\n'))) return 'path segments must not contain a newline';
-  // The encoded key, which can be three times the segment.
-  if (path.some(segment => knowledgeImportKey(segment).length > MAX_KNOWLEDGE_PAGE_LINK_REF_LENGTH)) {
-    return `path segment keys must be at most ${MAX_KNOWLEDGE_PAGE_LINK_REF_LENGTH} characters`;
-  }
-  if (targetDepth + path.length > MAX_KNOWLEDGE_PAGE_DEPTH) {
-    return `path would sit more than ${MAX_KNOWLEDGE_PAGE_DEPTH} levels below the scope`;
-  }
-  return null;
+  return knowledgePagePathProblem(path, targetDepth);
 }
 
 /** Core errors that mean "this op can't land here", by name: an adapter may carry its own core copy. */
@@ -431,22 +434,41 @@ export async function applyKnowledgeImportFlush(input: KnowledgeImportSinkInput)
   let linkBudget = MAX_KNOWLEDGE_LINK_REPAIR_SOURCES;
   // How many linking pages wait for later slices, once this flush deferred some; 0 until then.
   let linksDeferred = 0;
+  // What timeline items linking this flush's pages are looked up by, left to the settle slice.
+  let itemTargets: KnowledgeItemLinkTargets = { refs: [], toPageIds: [] };
   /**
    * Link-index work for a written page: a sync of its body links, then maybe a refresh of the links to
    * it. Run now, or after the batched write in one repair when deciding over the working copy.
    */
-  const links = async (sync: KnowledgePage | null, refresh?: { pages: KnowledgePage[]; withDescendants?: boolean }) => {
+  const links = async (
+    sync: KnowledgePage | null,
+    refresh?: { pages: KnowledgePage[]; withDescendants?: boolean; formerNames?: string[] },
+  ) => {
     if (overlay) {
       if (sync) overlay.deferLinks({ sync });
       for (const page of refresh?.pages ?? []) {
-        overlay.deferLinks({ refresh: page, withDescendants: !!refresh!.withDescendants });
+        overlay.deferLinks({
+          refresh: page,
+          withDescendants: !!refresh!.withDescendants,
+          formerNames: refresh!.formerNames,
+        });
       }
       return;
     }
     await syncLinks(async () => {
       if (sync) await syncKnowledgePageBodyLinks(storage, sync);
-      if (refresh) {
-        await refreshKnowledgeLinksTo(storage, refresh.pages, { withDescendants: refresh.withDescendants });
+      if (!refresh) return;
+      try {
+        await refreshKnowledgeLinksTo(storage, refresh.pages, {
+          withDescendants: refresh.withDescendants,
+          formerNames: refresh.formerNames,
+        });
+      } catch (error) {
+        // Items past the refresh's one chunk wait for the settle slice, as in a batched flush.
+        if (error instanceof KnowledgeLinkRefreshIncompleteError && error.items) {
+          itemTargets = mergeKnowledgeItemLinkTargets(itemTargets, error.items);
+        }
+        throw error;
       }
     });
   };
@@ -740,45 +762,40 @@ export async function applyKnowledgeImportFlush(input: KnowledgeImportSinkInput)
       parentSourceId = holder?.bindingId === binding.id ? holder.sourceId : null;
       holderOf = null;
     };
-    const relative: string[] = [];
-    for (const segment of path.slice(0, -1)) {
-      const key = knowledgeImportKey(segment);
-      relative.push(key);
-      const keys = [...at.keys, key];
-      const found = await storage.getPageByPath({ scopeId: scope.id, path: keys, read: 'all' });
-      if (found) {
-        await storage.lockPages([found.id]);
-        const fresh = await storage.getPage({ id: found.id, read: 'all' });
-        if (!live(fresh) || fresh.parentId !== at.page.id || fresh.key !== key) {
-          throw new KnowledgeImportRefusalError('conflict');
-        }
-        holderOf = fresh;
-        at = { page: fresh, keys };
-        continue;
-      }
-      await readHolder();
-      const sourceId = KNOWLEDGE_IMPORT_PATH_STUB_PREFIX + relative.join('/');
-      const page = await storage.createPage({ parentId: at.page.id, key, name: segment, body: '', provenance });
-      await importers.saveNode({
-        bindingId: binding.id,
-        sourceId,
-        pageId: page.id,
-        kind: null,
-        parentSourceId,
-        aliases: [],
-        unresolvedLinks: [],
-        links: [],
-        linkSection: null,
-        template: null,
-        stub: false,
-        adopted: false,
-        unsettled: false,
-      });
-      await links(page, { pages: [page] });
-      madeFolders.push({ sourceId, page, keys });
-      parentSourceId = sourceId;
-      at = { page, keys };
-    }
+    at = await ensureKnowledgePagePath(storage, {
+      scopeId: scope.id,
+      from: at,
+      segments: path.slice(0, -1),
+      read: 'all',
+      changed: () => new KnowledgeImportRefusalError('conflict'),
+      found: page => {
+        holderOf = page;
+      },
+      create: async (parent, key, segment, keys) => {
+        await readHolder();
+        const sourceId = KNOWLEDGE_IMPORT_PATH_STUB_PREFIX + keys.slice(anchor!.keys.length).join('/');
+        const page = await storage.createPage({ parentId: parent.id, key, name: segment, body: '', provenance });
+        await importers.saveNode({
+          bindingId: binding.id,
+          sourceId,
+          pageId: page.id,
+          kind: null,
+          parentSourceId,
+          aliases: [],
+          unresolvedLinks: [],
+          links: [],
+          linkSection: null,
+          template: null,
+          stub: false,
+          adopted: false,
+          unsettled: false,
+        });
+        await links(page, { pages: [page] });
+        madeFolders.push({ sourceId, page, keys });
+        parentSourceId = sourceId;
+        return page;
+      },
+    });
     await readHolder();
     return { destination: at, parentSourceId };
   };
@@ -1099,6 +1116,7 @@ export async function applyKnowledgeImportFlush(input: KnowledgeImportSinkInput)
     let change: KnowledgeImporterChangeKind | 'unchanged';
     let moved = false;
     let renamed = false;
+    let formerName: string | undefined;
     let relinked: Relinked[] = [];
     let rewrote = false;
     let adopted = existing?.adopted ?? false;
@@ -1215,6 +1233,7 @@ export async function applyKnowledgeImportFlush(input: KnowledgeImportSinkInput)
         (fields.body === undefined || fields.body === (page.body ?? ''));
       if (!same) {
         renamed = fields.name !== page.name;
+        if (renamed) formerName = page.name;
         page = await storage.updatePage({ id: page.id, expectedVersion: page.version, ...fields, provenance });
       }
       change = !same || rewrote ? 'updated' : moved ? 'moved' : 'unchanged';
@@ -1240,7 +1259,9 @@ export async function applyKnowledgeImportFlush(input: KnowledgeImportSinkInput)
     if (change !== 'unchanged' || existing?.stub) {
       await links(
         page,
-        change === 'created' || renamed || moved ? { pages: [page], withDescendants: moved } : undefined,
+        change === 'created' || renamed || moved
+          ? { pages: [page], withDescendants: moved, formerNames: formerName === undefined ? [] : [formerName] }
+          : undefined,
       );
     }
     return { page, change, moved, relinked };
@@ -1411,6 +1432,29 @@ export async function applyKnowledgeImportFlush(input: KnowledgeImportSinkInput)
       settled: settled.settled + links.settled,
       ...(left ? { linksPending: left } : {}),
     };
+  }
+  // Timeline items linking what changed: the settle slice re-resolves what its budget covers,
+  // after the slice's nodes; what's left, or all of them in a flush without a slice, waits.
+  const hasTargets = itemTargets.refs.length > 0 || itemTargets.toPageIds.length > 0;
+  if (!input.settle?.state) {
+    // Without the host's state at hand, the host adds these to what it saved.
+    if (hasTargets) result.itemLinksAdded = itemTargets;
+  } else {
+    const saved = input.settle.state[KNOWLEDGE_IMPORT_ITEM_LINKS_PENDING_KEY] ?? '';
+    let waiting = saved ? mergeKnowledgeItemLinkTargets(JSON.parse(saved), itemTargets) : itemTargets;
+    if (waiting.current || waiting.refs.length || waiting.toPageIds.length) {
+      input.settle.onStart?.();
+      // Each item costs a read and a write, so a slice re-resolves at most one chunk's worth.
+      const repaired = await repairKnowledgeItemLinks(input.storage, waiting, {
+        limit: MAX_KNOWLEDGE_LINK_REFRESH_SOURCES,
+        until: input.settle.until,
+      });
+      waiting = repaired.left;
+      result.itemsRepaired = repaired.repaired;
+    }
+    const pending = waiting.current || waiting.refs.length || waiting.toPageIds.length ? JSON.stringify(waiting) : '';
+    if (pending !== saved) result.itemLinksPending = pending;
+    if (pending && result.settle) result.settle.pending = true;
   }
   // Every batched repair takes the pages it re-resolves from the flush's link budget.
   if (linkBudget < MAX_KNOWLEDGE_LINK_REPAIR_SOURCES)
@@ -1638,12 +1682,14 @@ export async function applyKnowledgeImportFlush(input: KnowledgeImportSinkInput)
     const deferredBefore = deferredLinkers;
     const linkBudgetBefore = linkBudget;
     const linksDeferredBefore = linksDeferred;
+    const itemTargetsBefore = itemTargets;
     const reset = () => {
       const copy = structuredClone(before);
       Object.assign(result, copy);
       deferredLinkers = deferredBefore;
       linkBudget = linkBudgetBefore;
       linksDeferred = linksDeferredBefore;
+      itemTargets = itemTargetsBefore;
     };
     const missing: ImportOverlayMissing = emptyImportOverlayMissing();
     let locked = new Set<string>();
@@ -1718,12 +1764,15 @@ export async function applyKnowledgeImportFlush(input: KnowledgeImportSinkInput)
               {
                 synced: working.links.flatMap(work => ('sync' in work ? [work.sync] : [])),
                 refreshed: working.links.flatMap(work =>
-                  'refresh' in work ? [{ page: work.refresh, withDescendants: work.withDescendants }] : [],
+                  'refresh' in work
+                    ? [{ page: work.refresh, withDescendants: work.withDescendants, formerNames: work.formerNames }]
+                    : [],
                 ),
               },
               { limit: linkBudget },
             );
             linkBudget -= repaired.rewritten;
+            itemTargets = mergeKnowledgeItemLinkTargets(itemTargets, repaired.items);
             if (repaired.deferred.length) {
               linksDeferred = await deferLinkRepairs(real.importers, repaired.deferred);
             }

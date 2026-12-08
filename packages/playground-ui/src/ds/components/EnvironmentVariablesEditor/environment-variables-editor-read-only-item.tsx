@@ -2,8 +2,8 @@ import { use, useState } from 'react';
 import type { ReactNode } from 'react';
 import { EnvironmentVariablesEditorReadOnlyListContext } from './environment-variables-editor-context';
 import type { EnvironmentVariablesEditorReadOnlyItemProps } from './environment-variables-editor.types';
-
 import { Button } from '@/ds/components/Button';
+
 import { DataList } from '@/ds/components/DataList/data-list';
 import { Txt } from '@/ds/components/Txt';
 import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
@@ -12,8 +12,8 @@ import { IconEyeOpen } from '@/ds/icons/central/IconEyeOpen';
 import { IconEyeSlash } from '@/ds/icons/central/IconEyeSlash';
 import { IconSquareBehindSquare1 } from '@/ds/icons/central/IconSquareBehindSquare1';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export function EnvironmentVariablesEditorReadOnlyItem({
@@ -88,7 +88,7 @@ export function EnvironmentVariablesEditorReadOnlyItem({
                 variant="meta"
                 tone="muted"
                 font="mono"
-                className={cn('block min-w-0 flex-1 truncate', canCopyValue && 'pr-7')}
+                className={cn('block min-w-0 flex-1 truncate', canCopyValue && 'pr-control-sm')}
               >
                 {displayedValue}
               </Txt>

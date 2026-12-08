@@ -8,9 +8,10 @@ import { Badge } from '@/ds/components/Badge';
 import { DisclosureChevron } from '@/ds/components/DisclosureChevron';
 import { SegmentedName } from '@/ds/components/SegmentedName';
 import { Txt } from '@/ds/components/Txt';
+import { controlIconOnly, controlIconState } from '@/ds/primitives/control-icon';
 import { focusRing, focusRingInset } from '@/ds/primitives/transitions';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 type TimelineNameColProps = {
@@ -106,11 +107,12 @@ export function TimelineNameCol({
                   span.matchedInPayloadOnly ? studioT('Matches your search in this span’s details') : undefined
                 }
                 as="span"
-                variant="body-sm"
+                variant="label"
+                truncate
                 data-highlight={span.matchedInPayloadOnly ? undefined : ''}
                 data-highlight-indirect={span.matchedInPayloadOnly ? '' : undefined}
-
-                className="min-w-0 truncate font-[450]"
+                title={span.matchedInPayloadOnly ? studioT('Matches your search in this span’s details') : undefined}
+                className="min-w-0"
               >
                 {kind ? <SegmentedName parts={[kind, value]} /> : span.name}
               </Txt>
@@ -134,8 +136,10 @@ export function TimelineNameCol({
               as="span"
               variant="caption"
               tone="muted"
+              truncate
+              numeric
               style={{ marginTop: SPAN_TREE_META_GAP }}
-              className="truncate pl-2 leading-4 tabular-nums"
+              className="ml-2"
             >
               {meta}
             </Txt>
@@ -155,8 +159,10 @@ export function TimelineNameCol({
             aria-label={toggleLabel}
             aria-expanded={isExpanded}
             className={cn(
-              'flex size-5 cursor-pointer items-center justify-center rounded-md',
-              'hover:bg-fill [&:hover>svg]:opacity-100 [&>svg]:size-icon-md [&>svg]:opacity-50',
+              'flex size-5 cursor-pointer items-center justify-center rounded-md hover:bg-fill [&>svg]:size-icon-md',
+              // The chevron is the toggle's label: muted at rest, full ink on hover, as the design system's controls do.
+              controlIconState,
+              controlIconOnly,
               focusRing,
             )}
           >

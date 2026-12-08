@@ -1,5 +1,4 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { useState } from 'react';
 import type { NewDatasetFields } from '../utils/dataset-item-copy';
@@ -11,6 +10,7 @@ import { Field, FieldLabel } from '@/ds/components/Field';
 import { Form } from '@/ds/components/Form';
 import { Input } from '@/ds/components/Input';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 export type DuplicationAction = ReturnType<typeof useDatasetCopyAction<[NewDatasetFields]>>;
 
@@ -52,7 +52,11 @@ export function DuplicateDatasetForm({
             disabled={duplication.isRunning}
           />
         </Field>
-        <Txt tone="muted">All items from &quot;{source.name}&quot; will be copied to the new dataset</Txt>
+        <Txt tone="muted">
+          {studioT('All items from &quot;')}
+          {source.name}
+          {studioT('&quot; will be copied to the new dataset')}
+        </Txt>
         {duplication.progress && <DatasetCopyProgress progress={duplication.progress} />}
       </DialogBody>
       <DialogFooter>

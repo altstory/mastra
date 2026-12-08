@@ -2,6 +2,7 @@ import { removeTraceMetadataColumn } from '../../trace-list-columns';
 import { useTraceColumnsMenu } from './trace-columns-menu-context';
 import { DropdownMenu } from '@/ds/components/DropdownMenu';
 import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
+import { t as studioT } from '@/lib/i18n';
 
 /**
  * The metadata columns showing, each removed on click, and "Add metadata column" when `canAdd` (the store
@@ -13,7 +14,7 @@ export function TraceColumnsMenuMetadata({ canAdd }: { canAdd: boolean }) {
   return (
     <>
       <DropdownMenu.Separator />
-      <DropdownMenu.Label>Metadata columns</DropdownMenu.Label>
+      <DropdownMenu.Label>{studioT('Metadata columns')}</DropdownMenu.Label>
       {value.metadataKeys.map(key => (
         <DropdownMenu.CheckboxItem
           key={key}
@@ -27,7 +28,7 @@ export function TraceColumnsMenuMetadata({ canAdd }: { canAdd: boolean }) {
       {canAdd && (
         <DropdownMenu.Item onSelect={() => setMetadataDialogOpen(true)}>
           <IconPlusMedium aria-hidden />
-          Add metadata column
+          {studioT('Add metadata column')}
         </DropdownMenu.Item>
       )}
     </>

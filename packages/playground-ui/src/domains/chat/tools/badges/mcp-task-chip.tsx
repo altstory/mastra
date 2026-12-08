@@ -9,6 +9,7 @@ import type { BadgeIndicator, BadgeVariant } from '@/ds/components/Badge';
 import { CopyButton } from '@/ds/components/CopyButton';
 import { Txt } from '@/ds/components/Txt';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { Trans } from '@/lib/i18n/trans';
 
 const STATUS: Record<McpTaskStatus, { label: string; variant: BadgeVariant; indicator?: BadgeIndicator }> = {
@@ -84,7 +85,7 @@ export function McpTaskChip({ task }: { task: McpTaskView }) {
           <Trans id="task {part0}" values={{ part0: label }} />
         </span>
       </Badge>
-      <Txt as="span" variant="meta" font="mono" tone="muted" className="tabular-nums">
+      <Txt as="span" variant="meta" font="mono" tone="muted" numeric>
         {formatElapsed(elapsed)}
       </Txt>
       <CopyButton

@@ -1,5 +1,6 @@
 import { Combobox } from '@mastra/playground-ui/components/Combobox';
 import { Field, FieldLabel } from '@mastra/playground-ui/components/Field';
+import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 import { formatDate } from '@mastra/playground-ui/utils/date-format';
 import { useAgentVersions } from '@mastra/react/hooks/agents';
 import type { FieldPopupContainer } from './experiment-trigger-options';
@@ -30,9 +31,9 @@ export function AgentVersionField({ agentId, version, onVersionChange, container
 
   // "Latest" is the empty value: picking it clears the pin, so no `agentVersion` is sent.
   const options = [
-    { label: 'Latest', value: '' },
+    { label: studioT('Latest'), value: '' },
     ...versions.map(version => ({
-      label: `v${version.versionNumber}`,
+      label: studioT('v{value0}', { value0: version.versionNumber }),
       value: version.id,
       description: describeCreatedAt(version.createdAt),
     })),
@@ -40,14 +41,14 @@ export function AgentVersionField({ agentId, version, onVersionChange, container
 
   return (
     <Field>
-      <FieldLabel>Agent version</FieldLabel>
+      <FieldLabel>{studioT('Agent version')}</FieldLabel>
       <Combobox
         options={options}
         value={version ?? ''}
         onValueChange={next => onVersionChange(next || undefined)}
-        placeholder="Select version"
-        searchPlaceholder="Search versions"
-        emptyText="No versions found."
+        placeholder={studioT('Select version')}
+        searchPlaceholder={studioT('Search versions')}
+        emptyText={studioT('No versions found.')}
         container={container}
         size="md"
       />

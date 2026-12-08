@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import type { ToolCategory } from '@mastra/client-js';
 import {
   getAvailableThinkingLevelsForModel,
@@ -20,6 +19,7 @@ import { useChatSessionActions } from './useChatSessionActions';
 import { useChatSessionContext } from './useChatSessionContext';
 import { useOptionalChatThinking } from './useChatThinking';
 import { useChatTranscript } from './useChatTranscript';
+import { t as studioT } from '@/lib/i18n';
 
 const TOOL_CATEGORIES: ToolCategory[] = ['read', 'edit', 'execute', 'mcp', 'other'];
 
@@ -74,7 +74,7 @@ export function useChatCommandRegistry(prefillComposer: (draft: string) => void)
           {
             name: 'model',
             args: '<id>',
-            description: 'Switch model',
+            description: studioT('Switch model'),
             requiresSession: true,
             execute: async rawArguments => {
               if (!rawArguments) return;
@@ -89,7 +89,7 @@ export function useChatCommandRegistry(prefillComposer: (draft: string) => void)
           {
             name: 'goal',
             args: '<objective>',
-            description: 'Set a goal',
+            description: studioT('Set a goal'),
             requiresSession: true,
             execute: async rawArguments => {
               if (rawArguments) await goal.set(rawArguments);
@@ -97,7 +97,7 @@ export function useChatCommandRegistry(prefillComposer: (draft: string) => void)
           },
           {
             name: 'goal-clear',
-            description: 'Clear the active goal',
+            description: studioT('Clear the active goal'),
             requiresSession: true,
             execute: async () => {
               await goal.clear();
@@ -105,7 +105,7 @@ export function useChatCommandRegistry(prefillComposer: (draft: string) => void)
           },
           {
             name: 'goal-pause',
-            description: 'Pause the active goal',
+            description: studioT('Pause the active goal'),
             requiresSession: true,
             execute: async () => {
               await goal.pause();
@@ -113,7 +113,7 @@ export function useChatCommandRegistry(prefillComposer: (draft: string) => void)
           },
           {
             name: 'goal-resume',
-            description: 'Resume the paused goal',
+            description: studioT('Resume the paused goal'),
             requiresSession: true,
             execute: async () => {
               await goal.resume();
@@ -125,7 +125,7 @@ export function useChatCommandRegistry(prefillComposer: (draft: string) => void)
       ? ([
           {
             name: 'clone',
-            description: 'Copy this thread into a new one',
+            description: studioT('Copy this thread into a new one'),
             requiresSession: true,
             execute: async () => {
               await cloneThread();
@@ -137,7 +137,7 @@ export function useChatCommandRegistry(prefillComposer: (draft: string) => void)
       ? ([
           {
             name: 'permissions',
-            description: 'Show permission rules',
+            description: studioT('Show permission rules'),
             requiresSession: true,
             execute: async () => {
               if (permissions.permissionsLoading) return;
@@ -155,7 +155,7 @@ export function useChatCommandRegistry(prefillComposer: (draft: string) => void)
           },
           {
             name: 'yolo',
-            description: 'Auto-allow all tool categories',
+            description: studioT('Auto-allow all tool categories'),
             requiresSession: true,
             execute: async () => {
               for (const category of TOOL_CATEGORIES) {
@@ -168,7 +168,7 @@ export function useChatCommandRegistry(prefillComposer: (draft: string) => void)
       : []),
     {
       name: 'cost',
-      description: 'Show token usage',
+      description: studioT('Show token usage'),
       requiresSession: false,
       execute: async () => {
         pushNotice(
@@ -231,13 +231,13 @@ export function useChatCommandRegistry(prefillComposer: (draft: string) => void)
       : []),
     {
       name: 'om',
-      description: 'Show observational-memory phase',
+      description: studioT('Show observational-memory phase'),
       requiresSession: false,
       execute: async () => pushNotice(`Observational memory phase: ${omPhase}`),
     },
     {
       name: 'settings',
-      description: 'Show session state',
+      description: studioT('Show session state'),
       requiresSession: false,
       execute: async () => {
         pushNotice(
@@ -253,13 +253,13 @@ export function useChatCommandRegistry(prefillComposer: (draft: string) => void)
     },
     {
       name: 'connect',
-      description: 'Connect a model provider',
+      description: studioT('Connect a model provider'),
       requiresSession: false,
       execute: async () => openSessionDefaults(),
     },
     {
       name: 'login',
-      description: 'Sign in with a provider account',
+      description: studioT('Sign in with a provider account'),
       requiresSession: false,
       execute: async () => openSessionDefaults(),
     },
@@ -268,7 +268,7 @@ export function useChatCommandRegistry(prefillComposer: (draft: string) => void)
           {
             name: 'follow-up',
             args: '<message>',
-            description: 'Queue a follow-up message',
+            description: studioT('Queue a follow-up message'),
             requiresSession: true,
             execute: async rawArguments => {
               if (rawArguments) {
@@ -281,7 +281,7 @@ export function useChatCommandRegistry(prefillComposer: (draft: string) => void)
       : []),
     {
       name: 'abort',
-      description: 'Abort the current run',
+      description: studioT('Abort the current run'),
       requiresSession: true,
       execute: async () => {
         await actions.abort();
@@ -291,7 +291,7 @@ export function useChatCommandRegistry(prefillComposer: (draft: string) => void)
 
   const helpCommand: SlashCommand = {
     name: 'help',
-    description: 'Show the command list',
+    description: studioT('Show the command list'),
     requiresSession: false,
     execute: async () => {
       const commands = [...commandsWithoutHelp, helpCommand];

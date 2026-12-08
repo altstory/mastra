@@ -29,7 +29,7 @@ function AnalysisSkeletons() {
 export function SignalsFrameLoadingSkeleton() {
   useLocale();
   return (
-    <section aria-label={studioT('Loading snapshot flow')} className="space-y-5" role="status">
+    <section aria-label={studioT('Loading snapshot flow')} className="space-y-6" role="status">
       <span className="sr-only">{studioT('Loading snapshot flow')}</span>
       <AnalysisSkeletons />
     </section>
@@ -41,7 +41,7 @@ export function SignalsLoadingSkeleton() {
   return (
     <div
       aria-label={studioT('Loading trace intelligence')}
-      className="space-y-5 p-4 lg:p-6"
+      className="space-y-6 p-4 lg:p-6"
       data-testid="signals-loading-skeleton"
       role="status"
     >

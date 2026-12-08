@@ -1,8 +1,9 @@
 import type { ClipboardEvent, DragEvent } from 'react';
 import type { PendingImage } from '../context/ComposerImagesContext';
-
 import { useComposerImagesState } from '../context/useComposerImagesState';
 import { toast } from '@/ds/components/Toaster';
+
+import { t as studioT } from '@/lib/i18n';
 
 let pendingImageSequence = 0;
 
@@ -50,7 +51,7 @@ export function useComposerImages({ disabled }: { disabled: boolean }) {
       ),
     );
     const additions = read.flatMap(result => (result.status === 'fulfilled' ? [result.value] : []));
-    if (additions.length < read.length) toast.error("Couldn't read an image. Try attaching it again.");
+    if (additions.length < read.length) toast.error(studioT("Couldn't read an image. Try attaching it again."));
     if (additions.length > 0) setImages(current => [...current, ...additions]);
   };
 

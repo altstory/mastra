@@ -470,7 +470,7 @@ export function DatasetReview({
               value={status}
               onValueChange={value => onStatusChange(value === 'completed' ? 'completed' : 'review')}
             >
-              <SelectTrigger aria-label={studioT('Status')} size="md" className="whitespace-nowrap">
+              <SelectTrigger aria-label={studioT('Status')} size="md">
                 <SelectValue placeholder={studioT('Select an option')} />
               </SelectTrigger>
               <SelectContent>
@@ -486,7 +486,7 @@ export function DatasetReview({
                 value={activeTagFilter ?? ALL_TAGS}
                 onValueChange={value => setActiveTagFilter(value === ALL_TAGS ? null : value)}
               >
-                <SelectTrigger aria-label={studioT('Tags')} size="md" className="whitespace-nowrap">
+                <SelectTrigger aria-label={studioT('Tags')} size="md">
                   <SelectValue placeholder={studioT('Select an option')} />
                 </SelectTrigger>
                 <SelectContent>
@@ -600,7 +600,7 @@ export function DatasetReview({
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
-            <Field className="gap-1">
+            <Field>
               <FieldLabel>{studioT('Model')}</FieldLabel>
               <ModelField
                 value={{ provider: analyzeProvider, model: analyzeModel }}
@@ -616,10 +616,10 @@ export function DatasetReview({
                 }}
               />
             </Txt>
-            <Field className="gap-1">
+            <Field>
               <FieldLabel>{studioT('Instructions (optional)')}</FieldLabel>
               <Textarea
-                className="text-caption"
+                size="sm"
                 value={analyzePrompt}
                 onChange={e => setAnalyzePrompt(e.target.value)}
                 placeholder={studioT('E.g., Focus on safety issues and factual errors')}
@@ -665,7 +665,7 @@ export function DatasetReview({
                       }
                     />
                     <div className="min-w-0 flex-1">
-                      <Txt variant="meta" tone="muted" className="block truncate">
+                      <Txt variant="meta" tone="muted" truncate className="block">
                         {item
                           ? typeof item.input === 'string'
                             ? item.input.slice(0, 100)
@@ -693,7 +693,7 @@ export function DatasetReview({
                         ))}
                       </div>
                       {proposal.reason && (
-                        <Txt variant="meta" tone="muted" className="mt-1 block italic">
+                        <Txt variant="meta" tone="muted" className="mt-1 block">
                           {proposal.reason}
                         </Txt>
                       )}

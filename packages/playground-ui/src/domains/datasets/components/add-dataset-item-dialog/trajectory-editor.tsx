@@ -21,6 +21,7 @@ import { IconArrowUp } from '@/ds/icons/central/IconArrowUp';
 import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
 import { TrashIcon } from '@/ds/icons/TrashIcon';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { Trans } from '@/lib/i18n/trans';
 
 const ORDERING_HINTS = {
@@ -225,23 +226,20 @@ function TrajectoryStepItem({
       </div>
 
       {details.length > 0 && (
-        <Txt as="p" variant="caption" tone="muted" className="pl-8">
+        <Txt as="p" variant="caption" tone="muted" className="ml-8">
           <Trans id="Also expects the recorded {part0}" values={{ part0: details.join(', ') }} />
         </Txt>
       )}
 
       {isToolStepType(step.stepType) && (
         <Collapsible>
-          <CollapsibleTrigger
-            aria-label={studioT('{value0} expected args', { value0: label })}
-            className="flex items-center gap-1.5 rounded-sm pl-8"
-          >
+          <CollapsibleTrigger aria-label={studioT('{value0} expected args', { value0: label })} className="ml-8">
             <DisclosureChevron direction="right" />
             <Txt as="span" variant="caption" tone="muted">
               {studioT('Expected args')}
             </Txt>
           </CollapsibleTrigger>
-          <CollapsibleContent className="pt-2 pl-8">
+          <CollapsibleContent gap="field" className="ml-8">
             <CodeEditor
               value={step.toolArgs}
               onChange={toolArgs => onChange({ toolArgs })}

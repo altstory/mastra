@@ -1,7 +1,7 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { DataPanel } from '@/ds/components/DataPanel';
+import { t as studioT } from '@/lib/i18n';
 
 export interface ExperimentResultPanelNavProps {
   onPrevious?: () => void;

@@ -2,6 +2,7 @@ import { describeSpanError } from '@mastra/core/observability';
 import type { SpanRecord } from '../types';
 import { asCoreSpan } from './span-payload/span-payload-registry';
 import { TraceErrorSummary } from './trace-error-summary';
+import { t as studioT } from '@/lib/i18n';
 
 export interface TraceErrorPreviewProps {
   /** The stored preview of the error, as the list row carries it. */
@@ -33,7 +34,7 @@ export function TraceErrorDetailsError({ errorPreview }: TraceErrorPreviewProps)
 /** The stored preview while the host loads the span record behind it. */
 export function TraceErrorDetailsSkeleton({ errorPreview }: TraceErrorPreviewProps) {
   return (
-    <div role="status" aria-label="Loading the full error">
+    <div role="status" aria-label={studioT('Loading the full error')}>
       <TraceErrorSummary name="Error" message={errorPreview} notice="Loading the full error…" />
     </div>
   );

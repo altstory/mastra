@@ -143,14 +143,9 @@ export function AddConnectionDialog({ providers, open, onOpenChange }: AddConnec
 
         {!attempt ? (
           <DialogBody layout="fill" flush>
-            <Command className="bg-transparent" loop label={studioT('Search providers')}>
+            <Command loop label={studioT('Search providers')}>
               <CommandInput aria-label={studioT('Search providers')} placeholder={studioT('Search providers')} />
-              <CommandList
-                scrollArea
-                scrollAreaMask
-                scrollAreaClassName="h-[min(26rem,calc(100dvh-16rem))]"
-                className="px-2 py-2"
-              >
+              <CommandList inset scrollArea scrollAreaMask scrollAreaClassName="h-[min(26rem,calc(100dvh-16rem))]">
                 <CommandEmpty>{studioT('No providers match your search.')}</CommandEmpty>
                 {providers.map(provider => (
                   <CommandItem
@@ -159,7 +154,7 @@ export function AddConnectionDialog({ providers, open, onOpenChange }: AddConnec
                     onSelect={() => startConnect(provider)}
                   >
                     <ProviderLogo logoUrl={provider.logoUrl} />
-                    <Txt as="span" variant="body-sm" tone="ink" className="min-w-0 truncate">
+                    <Txt as="span" variant="body-sm" tone="ink" truncate className="min-w-0">
                       {provider.displayName ?? provider.id}
                     </Txt>
                   </CommandItem>

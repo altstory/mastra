@@ -1,10 +1,11 @@
-import { t as studioT } from '@/lib/i18n';
 import { startCompletion } from '@codemirror/autocomplete';
 import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
 import type { DecorationSet, EditorView, ViewUpdate } from '@codemirror/view';
 import { lineHoldsBlocks } from './blocks';
 import { renderOnce } from './static-markup';
 import { controlStateColorTransition } from '@/ds/primitives/transitions';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 function openSlashMenu(view: EditorView) {
@@ -35,7 +36,7 @@ const renderCueText = () =>
         </svg>
         <span className="sr-only">/</span>
       </kbd>{' '}
-      for blocks
+      {studioT('for blocks')}
     </>,
   );
 

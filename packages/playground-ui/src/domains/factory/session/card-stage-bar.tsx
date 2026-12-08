@@ -8,6 +8,7 @@ import { IconChevronDownMedium } from '@/ds/icons/central/IconChevronDownMedium'
 import { IconChevronLeftMedium } from '@/ds/icons/central/IconChevronLeftMedium';
 import { IconChevronRightMedium } from '@/ds/icons/central/IconChevronRightMedium';
 import { useClock } from '@/hooks/use-clock';
+import { t as studioT } from '@/lib/i18n';
 
 export interface CardStagePhase {
   id: string;
@@ -56,8 +57,12 @@ export function CardStageBar({
         key={phase.id}
         value={phase.id}
         closeOnClick
-        aria-label={own ? `${phase.name}, current stage` : `Move to ${phase.name}`}
-        className="items-start"
+        aria-label={
+          own
+            ? studioT('{value0}, current stage', { value0: phase.name })
+            : studioT('Move to {value0}', { value0: phase.name })
+        }
+        multiline
         disabled={!own && phase.blockedReason !== undefined}
       >
         {icon(phase)}
@@ -74,13 +79,13 @@ export function CardStageBar({
   };
 
   return (
-    <div role="group" aria-label="Card stage" className={headerCapsuleClass}>
+    <div role="group" aria-label={studioT('Card stage')} className={headerCapsuleClass}>
       {previous ? <NeighbourButton direction="previous" phase={previous} disabled={moving} onMove={onMove} /> : null}
       <DropdownMenu>
         <DropdownMenu.Trigger
           variant="subtle"
           size="sm"
-          aria-label={`Change stage from ${current.name}`}
+          aria-label={studioT('Change stage from {value0}', { value0: current.name })}
           disabled={moving}
           className="min-w-0"
         >
@@ -144,14 +149,14 @@ function NeighbourButton({
 /** Read-only stage pill for cards the viewer can't move. */
 export function CardStageSummary({ phase, note }: { phase: CardStagePhase; note?: string }) {
   return (
-    <div role="group" aria-label="Card stage" className={headerCapsuleClass}>
+    <div role="group" aria-label={studioT('Card stage')} className={headerCapsuleClass}>
       <span className="flex min-w-0 items-center gap-1.5 px-2 py-1">
         <BoardStageIcon stage={phase.id} kind={phase.kind} decorative />
-        <Txt as="span" variant="label" className="truncate">
+        <Txt as="span" variant="label" truncate>
           {phase.name}
         </Txt>
         {note ? (
-          <Txt as="span" variant="meta" tone="muted" className="truncate">
+          <Txt as="span" variant="meta" tone="muted" truncate>
             {note}
           </Txt>
         ) : null}

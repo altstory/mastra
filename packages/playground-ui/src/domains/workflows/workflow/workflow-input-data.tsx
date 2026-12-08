@@ -3,8 +3,8 @@ import { useRef, useState } from 'react';
 import type { ZodSchema } from 'zod';
 import { createProcessorInput, parseProcessorDraft } from './input/processor-input';
 import type { ProcessorDraft } from './input/processor-input';
-
 import { WorkflowJsonInput } from './input/workflow-json-input';
+
 import { WorkflowProcessorInput } from './input/workflow-processor-input';
 import { WorkflowInputTypeToggle } from './workflow-input-type-toggle';
 import type { WorkflowInputType } from './workflow-input-type-toggle';
@@ -17,8 +17,8 @@ import { Icon } from '@/ds/icons/Icon';
 import { DynamicForm } from '@/lib/form';
 import { getFormShapeError, parseJsonDraft, validateJsonDraft } from '@/lib/form/json-draft';
 import type { JsonDraftValue } from '@/lib/form/json-draft';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 export interface WorkflowInputDataProps {
@@ -42,7 +42,9 @@ export interface WorkflowInputDataProps {
 }
 
 type InputDraft =
-  { type: 'json'; value: string } | { type: 'form'; value: unknown } | { type: 'simple'; value: ProcessorDraft };
+  | { type: 'json'; value: string }
+  | { type: 'form'; value: unknown }
+  | { type: 'simple'; value: ProcessorDraft };
 
 const defaultSubmitIcon = (
   <Icon>
@@ -132,7 +134,7 @@ export const WorkflowInputData = ({
   const body = (
     <>
       {!hideInputTypeLabel && (
-        <div className="flex justify-between gap-3 px-5 py-3">
+        <div className="flex justify-between gap-3 px-4 py-3">
           <Txt as="p" variant="caption" tone="muted">
             {inputTypeLabel}
           </Txt>
@@ -140,7 +142,7 @@ export const WorkflowInputData = ({
         </div>
       )}
 
-      <div className="px-5">
+      <div className="px-4">
         {toggleSitsAboveInput && <div className="pb-4">{inputTypeToggle}</div>}
 
         <div
@@ -218,12 +220,14 @@ export const WorkflowInputData = ({
 
   return (
     <Collapsible defaultOpen>
-      <CollapsibleTrigger className="flex w-full items-center gap-2 pb-3 text-left">
-        <DisclosureChevron direction="right" className="size-4 text-muted-foreground" />
+      <CollapsibleTrigger>
+        <DisclosureChevron direction="right" tone="muted" className="size-4" />
         {headingSlot ?? defaultHeading}
       </CollapsibleTrigger>
 
-      <CollapsibleContent keepMounted>{body}</CollapsibleContent>
+      <CollapsibleContent keepMounted gap="list">
+        {body}
+      </CollapsibleContent>
     </Collapsible>
   );
 };

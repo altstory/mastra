@@ -1,7 +1,5 @@
-import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 import type { GetObservabilityCapabilitiesResponse } from '@mastra/client-js';
 import { ActionRow } from '@mastra/playground-ui/components/ActionRow';
-import { SessionExpired } from '@mastra/playground-ui/domains/auth/components/session-expired';
 import { useObservabilityListFilters } from '@mastra/playground-ui/domains/observability/hooks/use-observability-list-filters';
 import {
   readThreadSelection,
@@ -12,6 +10,7 @@ import { useThreadsFilterBarFields } from '@mastra/playground-ui/domains/threads
 import { useThreadsListRequest } from '@mastra/playground-ui/domains/threads/hooks/use-threads-list-request';
 import { ColumnsMenuSkeleton } from '@mastra/playground-ui/domains/traces/components/columns-menu';
 import { useTraceColumnPreferences } from '@mastra/playground-ui/domains/traces/hooks/use-trace-column-preferences';
+import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 import { useFeedbackAvailable } from '@mastra/react/hooks/capabilities';
 import {
   useEntityNames,
@@ -21,6 +20,7 @@ import {
   useTraceColumnsSupport,
 } from '@mastra/react/hooks/traces';
 import { useNavigate, useSearchParams } from 'react-router';
+import { StudioSessionExpired } from '@/domains/auth/components/studio-session-expired';
 import { TraceFeedbackTab } from '@/domains/traces/components/trace-feedback-tab';
 import { TraceThreadPanel } from '@/domains/traces/components/trace-thread-panel';
 import { traceScoreLink } from '@/lib/app-routing';
@@ -101,7 +101,7 @@ export function ThreadsExplorerPage({ capabilities }: { capabilities: GetObserva
           fallback={
             list.isError &&
             !list.isFetchNextPageError && (
-              <ThreadsExplorer.ListError sessionExpired={<SessionExpired />} error={list.error} />
+              <ThreadsExplorer.ListError sessionExpired={<StudioSessionExpired />} error={list.error} />
             )
           }
         >

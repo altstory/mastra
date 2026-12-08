@@ -1,5 +1,4 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { useDatasetItemDraft } from '../hooks/use-dataset-item-draft';
 import type { ItemFieldError } from '../utils/item-fields';
@@ -12,6 +11,7 @@ import { Form } from '@/ds/components/Form';
 import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
 import { usePendingAction } from '@/hooks/use-pending-action';
+import { t as studioT } from '@/lib/i18n';
 import { toast } from '@/utils/toast';
 
 type SaveAsValues = { input: string; groundTruth: string; trajectory: string; toolMocks: string };

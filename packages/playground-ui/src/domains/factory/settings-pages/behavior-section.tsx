@@ -4,14 +4,15 @@ import type {
   PermissionRules,
   ToolCategory,
 } from '@mastra/client-js';
-
 import { SettingsSubsection } from '../preferences/settings-subsection';
-
 import { useFactorySettingsSlice } from './factory-settings-host';
 
 import { SegmentedControl, SegmentedControlItem } from '@/ds/components/SegmentedControl';
+
 import { Switch } from '@/ds/components/Switch';
+
 import { SettingsContainer, SettingsRow } from '@/ds/new/settings';
+import { t as studioT } from '@/lib/i18n';
 
 /** What the Behavior section reads: session settings (notifications live in Preferences) and tool permissions, plus how to change them. */
 export interface FactorySettingsBehavior {
@@ -27,21 +28,23 @@ export function BehaviorSection() {
     <>
       <SettingsSubsection
         scope="factory"
-        title="General"
-        description="Shared by everyone working in this Factory. Auto-approve and smart editing reset when the server restarts."
+        title={studioT('General')}
+        description={studioT(
+          'Shared by everyone working in this Factory. Auto-approve and smart editing reset when the server restarts.',
+        )}
       >
         <SettingsContainer>
-          <SettingsRow label="Auto-approve tools" description="Run tool calls without asking.">
+          <SettingsRow label={studioT('Auto-approve tools')} description={studioT('Run tool calls without asking.')}>
             <Toggle
-              ariaLabel="Auto-approve tools"
+              ariaLabel={studioT('Auto-approve tools')}
               checked={!!settings?.yolo}
               disabled={!settings}
               onChange={v => onBehaviorChange({ yolo: v })}
             />
           </SettingsRow>
-          <SettingsRow label="Smart editing" description="Use AST-aware edits when available.">
+          <SettingsRow label={studioT('Smart editing')} description={studioT('Use AST-aware edits when available.')}>
             <Toggle
-              ariaLabel="Smart editing"
+              ariaLabel={studioT('Smart editing')}
               checked={!!settings?.smartEditing}
               disabled={!settings}
               onChange={v => onBehaviorChange({ smartEditing: v })}
@@ -55,11 +58,11 @@ export function BehaviorSection() {
 }
 
 const TOOL_CATEGORIES: { value: ToolCategory; label: string; hint: string }[] = [
-  { value: 'read', label: 'Read', hint: 'View files and inspect the workspace.' },
-  { value: 'edit', label: 'Edit', hint: 'Create, change or delete files.' },
-  { value: 'execute', label: 'Execute', hint: 'Run shell commands.' },
+  { value: 'read', label: studioT('Read'), hint: 'View files and inspect the workspace.' },
+  { value: 'edit', label: studioT('Edit'), hint: 'Create, change or delete files.' },
+  { value: 'execute', label: studioT('Execute'), hint: 'Run shell commands.' },
   { value: 'mcp', label: 'MCP', hint: 'Call tools from MCP servers.' },
-  { value: 'other', label: 'Other', hint: 'Anything not covered above.' },
+  { value: 'other', label: studioT('Other'), hint: 'Anything not covered above.' },
 ];
 function PermissionsSection({
   permissions,
@@ -68,8 +71,10 @@ function PermissionsSection({
   return (
     <SettingsSubsection
       scope="factory"
-      title="Tool permissions"
-      description="Whether agents run each kind of tool without asking, ask first, or never run it. Auto-approve sets them all to Allow. Shared by everyone in this Factory, and reset when the server restarts."
+      title={studioT('Tool permissions')}
+      description={studioT(
+        'Whether agents run each kind of tool without asking, ask first, or never run it. Auto-approve sets them all to Allow. Shared by everyone in this Factory, and reset when the server restarts.',
+      )}
     >
       <SettingsContainer>
         {TOOL_CATEGORIES.map(({ value, label, hint }) => (
@@ -99,10 +104,15 @@ function PermissionPolicyControl({
   onChange: (policy: PermissionPolicy) => void;
 }) {
   return (
-    <SegmentedControl aria-label={`${category} permission`} value={policy} disabled={disabled} onValueChange={onChange}>
-      <SegmentedControlItem value="allow">Allow</SegmentedControlItem>
-      <SegmentedControlItem value="ask">Ask</SegmentedControlItem>
-      <SegmentedControlItem value="deny">Deny</SegmentedControlItem>
+    <SegmentedControl
+      aria-label={studioT('{value0} permission', { value0: category })}
+      value={policy}
+      disabled={disabled}
+      onValueChange={onChange}
+    >
+      <SegmentedControlItem value="allow">{studioT('Allow')}</SegmentedControlItem>
+      <SegmentedControlItem value="ask">{studioT('Ask')}</SegmentedControlItem>
+      <SegmentedControlItem value="deny">{studioT('Deny')}</SegmentedControlItem>
     </SegmentedControl>
   );
 }

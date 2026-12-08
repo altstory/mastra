@@ -16,8 +16,8 @@ import { IconFolder1 } from '@/ds/icons/central/IconFolder1';
 import { IconFolderAddRight } from '@/ds/icons/central/IconFolderAddRight';
 import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
 import { TrashIcon } from '@/ds/icons/TrashIcon';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 const connectorClass =
@@ -98,7 +98,7 @@ export function FilterBarQuantifierSwitch({ group }: { group: FilterBarGroup }) 
     <>
       <div
         role="radiogroup"
-        aria-label={`Quantifier of ${scope.label}`}
+        aria-label={studioT('Quantifier of {value0}', { value0: scope.label })}
         className="flex h-control-sm items-center gap-0.5 rounded-md border border-border bg-fill-subtle p-0.5"
       >
         {scope.quantifiers.map(q => (
@@ -142,7 +142,7 @@ function FilterBarRelatedMenu({ group, canNest }: { group: FilterBarGroup; canNe
             tooltip={disabled ? reason : undefined}
             disabled={disabled}
           >
-            Related
+            {studioT('Related')}
           </Button>
         }
       />
@@ -290,11 +290,11 @@ export function FilterBarGroupEditor({
             size="sm"
             icon={<IconCircleBanSign />}
             className={group.negated ? 'text-destructive-foreground' : 'text-muted-foreground'}
-            aria-label="Negate group"
+            aria-label={studioT('Negate group')}
             aria-pressed={Boolean(group.negated)}
             onClick={() => ctx.setNegated(group.id, !group.negated)}
           >
-            Not
+            {studioT('Not')}
           </Button>
         )}
         {onRemove && (
@@ -339,7 +339,7 @@ function NestedGroupCard({ group, depth }: { group: FilterBarGroup; depth: numbe
             <IconChainLink3 className="size-icon-sm text-muted-foreground" />
             {group.negated && (
               <Txt as="span" variant="label" className="text-destructive-foreground">
-                not
+                {studioT('not')}
               </Txt>
             )}
             <FilterBarQuantifierSwitch group={group} />
@@ -348,7 +348,7 @@ function NestedGroupCard({ group, depth }: { group: FilterBarGroup; depth: numbe
           <>
             <IconFolder1 className="size-icon-sm text-muted-foreground" />
             <Txt as="span" variant="label" tone="ink">
-              {group.negated ? 'Not group' : studioT('Group')}
+              {group.negated ? studioT('Not group') : studioT('Group')}
             </Txt>
           </>
         )}
@@ -360,7 +360,7 @@ function NestedGroupCard({ group, depth }: { group: FilterBarGroup; depth: numbe
           <Button
             variant="ghost"
             size="icon-sm"
-            tooltip={group.scope ? 'Remove related condition' : studioT('Remove group')}
+            tooltip={group.scope ? studioT('Remove related condition') : studioT('Remove group')}
             disabled={leaving}
             onClick={() => ctx.removeGroup(group.id)}
           >

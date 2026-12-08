@@ -1,4 +1,4 @@
-import { Card } from '@mastra/playground-ui/components/Card';
+import { Card, CardContent } from '@mastra/playground-ui/components/Card';
 import { Tab, TabContent, TabList, Tabs } from '@mastra/playground-ui/components/Tabs';
 
 import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
@@ -27,7 +27,7 @@ export function ToolDrawerContent({
   useLocale();
   return (
     <>
-      <Tabs<ToolDrawerTab> defaultTab="overview" className="grid flex-1 grid-rows-[auto_1fr] gap-4 overflow-visible">
+      <Tabs<ToolDrawerTab> defaultTab="overview" layout="fill" className="flex-1">
         <TabList variant="pill" size="sm">
           <Tab value="overview">{studioT('Overview')}</Tab>
           <Tab
@@ -38,16 +38,20 @@ export function ToolDrawerContent({
             {studioT('Playground')}
           </Tab>
         </TabList>
-        <TabContent value="overview" flush className="content-start gap-6">
-          {description && (
-            <Card className="p-4">
-              <ToolDescription description={description} />
-            </Card>
-          )}
-          {overview}
+        <TabContent value="overview">
+          <div className="flex flex-col gap-6">
+            {description && (
+              <Card>
+                <CardContent>
+                  <ToolDescription description={description} />
+                </CardContent>
+              </Card>
+            )}
+            {overview}
+          </div>
         </TabContent>
         {/* Kept mounted so the form input and last response survive a trip to Overview. */}
-        <TabContent value="playground" flush keepMounted className="h-full">
+        <TabContent value="playground" keepMounted className="h-full">
           {canRun && playground}
         </TabContent>
       </Tabs>

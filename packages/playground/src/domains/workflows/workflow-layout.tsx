@@ -75,7 +75,7 @@ function WorkflowRoute({ children }: { children: React.ReactNode }) {
       <PageLayout variant="page" breadcrumbs={<PageBreadcrumbs crumbs={crumbs} />}>
         <h1 className="sr-only">{workflowId}</h1>
         <div className="flex h-full flex-col items-center justify-center">
-          <Txt variant="body" tone="ink" className="text-center">
+          <Txt variant="body" tone="ink" align="center">
             {studioT('No workflow ID provided')}
           </Txt>
         </div>

@@ -12,8 +12,8 @@ import { Txt } from '@/ds/components/Txt';
 import { IconChainLink3 } from '@/ds/icons/central/IconChainLink3';
 import { IconCodeBrackets } from '@/ds/icons/central/IconCodeBrackets';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export type FilterBarAdvancedChipProps = {
@@ -103,10 +103,10 @@ export function FilterBarAdvancedChip({ group, className }: FilterBarAdvancedChi
           render={<button type="button" />}
           data-filter-bar-segment="field"
           className={editableSegmentClass}
-          title={`Edit ${scopeLabel ?? 'advanced filter'}`}
+          title={studioT('Edit {value0}', { value0: scopeLabel ?? 'advanced filter' })}
         >
           <Icon aria-hidden />
-          {group.negated && <span className="text-destructive-foreground">not</span>}
+          {group.negated && <span className="text-destructive-foreground">{studioT('not')}</span>}
           <span className="truncate">{title}</span>
           {count > 0 && (
             <Txt as="span" variant="column" tone="muted" aria-hidden>

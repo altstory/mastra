@@ -3,6 +3,7 @@ import {
   ObservabilityCapabilityGateError,
   ObservabilityCapabilityGateSkeleton,
 } from '@mastra/playground-ui/domains/observability/components/observability-capability-gate';
+import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 import { useObservabilityCapabilities } from '@mastra/react/hooks/capabilities';
 import { SpansExplorerPage } from './spans-explorer-page';
 import { predatesCapabilities } from '@/domains/observability/predates-capabilities';
@@ -19,8 +20,10 @@ export default function SpansPage() {
     <ObservabilityCapabilityGate
       enabled={!!capabilities?.capabilities.spanQuery}
       heading="Spans"
-      title="Query spans capability not activated"
-      description="Your observability storage does not support span queries. Switch to a store that declares the span-query capability to list spans."
+      title={studioT('Query spans capability not activated')}
+      description={studioT(
+        'Your observability storage does not support span queries. Switch to a store that declares the span-query capability to list spans.',
+      )}
     >
       {capabilities && <SpansExplorerPage capabilities={capabilities} />}
     </ObservabilityCapabilityGate>

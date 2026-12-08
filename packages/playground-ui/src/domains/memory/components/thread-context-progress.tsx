@@ -2,8 +2,8 @@ import { formatCompactTokens } from '@/ds/components/TokenBudget/format-tokens';
 import { toneClass } from '@/ds/components/TokenBudget/tones';
 import type { TokenBudgetTone } from '@/ds/components/TokenBudget/tones';
 import { Txt } from '@/ds/components/Txt';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 interface ThreadContextProgressProps {
@@ -32,10 +32,10 @@ function ProgressBar({
   return (
     <div className={cn('min-w-0 flex-1', toneClass[tone])}>
       <div className="mb-1 flex items-center justify-between gap-2">
-        <Txt as="span" variant="meta" tone="ink" className="uppercase">
+        <Txt as="span" variant="eyebrow" tone="ink">
           {label}
         </Txt>
-        <Txt as="span" variant="meta" tone="muted" className="tabular-nums">
+        <Txt as="span" variant="meta" tone="muted" numeric>
           {formatCompactTokens(value)}/{formatCompactTokens(max)}k
         </Txt>
       </div>

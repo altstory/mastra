@@ -244,32 +244,35 @@ function McpTaskRow({
           <McpTaskStatusBadge status={task.status} />
         </DataList.Cell>
         <DataList.CreatedCell timestamp={task.createdAt} preset="day-time-seconds" />
-        <DataList.Cell className="text-muted-foreground">
+        <DataList.Cell>
           <RelativeTimestamp value={task.lastUpdatedAt} />
         </DataList.Cell>
-        <DataList.Cell className="text-muted-foreground">
+        <DataList.Cell>
           {task.expiresAt ? <RelativeTimestamp value={task.expiresAt} /> : studioT('never')}
         </DataList.Cell>
         <DataList.TextCell>{Object.keys(task.inputRequests ?? {}).length || '—'}</DataList.TextCell>
-        <DataList.TextCell font="mono" className="text-muted-foreground">
-          {shortTaskKey(task.taskKey)}
-        </DataList.TextCell>
+        <DataList.TextCell font="mono">{shortTaskKey(task.taskKey)}</DataList.TextCell>
       </DataList.RowLink>
-      <DataList.Cell className="pr-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="w-full justify-start font-mono"
-          tooltip={studioT("Show only this client's tasks")}
-          aria-label={studioT('Show only tasks from client {value0}', { value0: clientName(task) })}
-          onClick={event => {
-            event.stopPropagation();
-            onFilterClient();
-          }}
-        >
-          {clientName(task)}
-        </Button>
+      <DataList.Cell>
+        <span className="pr-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            align="start"
+            className="w-full"
+            tooltip={studioT("Show only this client's tasks")}
+            aria-label={studioT('Show only tasks from client {value0}', { value0: clientName(task) })}
+            onClick={event => {
+              event.stopPropagation();
+              onFilterClient();
+            }}
+          >
+            <Txt as="span" variant="label" font="mono">
+              {clientName(task)}
+            </Txt>
+          </Button>
+        </span>
       </DataList.Cell>
     </DataList.RowWrapper>
   );
@@ -306,13 +309,14 @@ function FindTaskById({ serverId }: { serverId: string }) {
         placeholder={studioT('MCP task id')}
         aria-label={studioT('MCP task id')}
         aria-invalid={find.isError || undefined}
-        className="w-56 font-mono"
+        font="mono"
+        className="w-56"
       />
       <Button type="submit" size="sm" variant="default" disabled={!taskId.trim()} loading={find.isPending}>
         {studioT('Find')}
       </Button>
       {find.isError && (
-        <Txt variant="caption" role="status" className="text-destructive-foreground">
+        <Txt variant="caption" role="status" tone="destructive">
           {studioT('No task with that id.')}
         </Txt>
       )}

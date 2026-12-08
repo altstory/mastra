@@ -2,8 +2,8 @@ import { EqualNot } from 'lucide-react';
 import * as React from 'react';
 import type { ConditionOperator } from '../types';
 import type { RuleOperatorSelectProps } from './types';
-
 import { OPERATOR_LABELS, OPERATORS } from './types';
+
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ds/components/Select/select';
 import { Icon } from '@/ds/icons';
 import { IconAlignmentLeft } from '@/ds/icons/central/IconAlignmentLeft';
@@ -17,8 +17,8 @@ import { IconListBullets } from '@/ds/icons/central/IconListBullets';
 import { IconMathEquals } from '@/ds/icons/central/IconMathEquals';
 import { IconPageCross } from '@/ds/icons/central/IconPageCross';
 import { IconPageTextSearch } from '@/ds/icons/central/IconPageTextSearch';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 /**
@@ -48,16 +48,14 @@ export const RuleOperatorSelect: React.FC<RuleOperatorSelectProps> = ({ value, o
 
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger size="sm" aria-label="Operator" className={cn('w-fit max-w-full min-w-0', className)}>
+      <SelectTrigger size="sm" aria-label={studioT('Operator')} className={cn('w-fit max-w-full min-w-0', className)}>
         <SelectValue placeholder={studioT('Select operator')} />
       </SelectTrigger>
       <SelectContent>
         {operatorList.map(operator => (
           <SelectItem key={operator} value={operator}>
             <span className="flex items-center gap-2">
-              <Icon size="xs" className="text-muted-foreground">
-                {OPERATOR_ICONS[operator]}
-              </Icon>
+              <Icon size="xs">{OPERATOR_ICONS[operator]}</Icon>
               {OPERATOR_LABELS[operator]}
             </span>
           </SelectItem>

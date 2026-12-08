@@ -1,4 +1,5 @@
 import type { CustomProviderHeaderBody, CustomProviderInfo } from '@mastra/client-js';
+import { t as studioT } from '@/lib/i18n';
 
 export type CustomProviderAuthScheme = CustomProviderInfo['authScheme'];
 
@@ -107,12 +108,17 @@ export function headerDraftProblem(headers: HeaderDraft[]): HeaderProblem | unde
   for (const [index, header] of headers.entries()) {
     if (isBlankHeader(header)) continue;
     const name = header.name.trim();
-    if (!name) return { message: `Enter a name for header ${index + 1}.`, target: { key: header.key, input: 'name' } };
+    if (!name)
+      return {
+        message: studioT('Enter a name for header {value0}.', { value0: index + 1 }),
+        target: { key: header.key, input: 'name' },
+      };
     if (header.value.trim() || keepsSavedSecret(header)) continue;
     const target: HeaderInputTarget = { key: header.key, input: 'value' };
     // The server keeps a saved secret value only while the header stays secret.
-    if (namesSavedSecret(header)) return { message: `Enter a value for ${name} to make it plain.`, target };
-    return { message: `Enter a value for ${name}.`, target };
+    if (namesSavedSecret(header))
+      return { message: studioT('Enter a value for {value0} to make it plain.', { value0: name }), target };
+    return { message: studioT('Enter a value for {value0}.', { value0: name }), target };
   }
   return undefined;
 }

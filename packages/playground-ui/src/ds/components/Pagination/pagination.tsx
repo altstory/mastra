@@ -8,8 +8,8 @@ import { Icon } from '@/ds/icons/Icon';
 import { controlSizeClasses } from '@/ds/primitives/control-size';
 import { raisedControlSurfaceStyle } from '@/ds/primitives/form-element';
 import { focusRing } from '@/ds/primitives/transitions';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export type PaginationProps = ComponentProps<'nav'>;
@@ -41,7 +41,7 @@ export function PaginationItem(props: PaginationItemProps) {
 const paginationLinkClass = cn(
   controlSizeClasses.sm,
   focusRing,
-  'relative inline-flex min-w-control-sm cursor-pointer items-center justify-center gap-1 rounded-full px-2.5 text-muted-foreground tabular-nums',
+  'relative inline-flex min-w-control-sm cursor-pointer items-center justify-center gap-1 rounded-full px-2 text-muted-foreground tabular-nums',
   'aria-disabled:cursor-not-allowed aria-disabled:text-placeholder',
 );
 

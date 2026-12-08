@@ -3,8 +3,8 @@ import { EditorSelection, Prec } from '@codemirror/state';
 import type { ChangeSpec, EditorState, SelectionRange, StateCommand } from '@codemirror/state';
 import { keymap } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
-import { t as studioT } from '@/lib/i18n';
 import { linePrefixEnd } from './blocks';
+import { t as studioT } from '@/lib/i18n';
 
 type Span = { from: number; to: number };
 type InlineFormat = { node: string; marker: string };
@@ -231,17 +231,35 @@ export type FormattingAction = {
 };
 
 export const formattingActions: readonly FormattingAction[] = [
-  { id: 'bold', label: studioT('Bold'), key: 'b', run: toggleInline(bold), isActive: state => isFormatted(state, bold) },
-  { id: 'italic', label: studioT('Italic'), key: 'i', run: toggleInline(italic), isActive: state => isFormatted(state, italic) },
+  {
+    id: 'bold',
+    label: studioT('Bold'),
+    key: 'b',
+    run: toggleInline(bold),
+    isActive: state => isFormatted(state, bold),
+  },
+  {
+    id: 'italic',
+    label: studioT('Italic'),
+    key: 'i',
+    run: toggleInline(italic),
+    isActive: state => isFormatted(state, italic),
+  },
   {
     id: 'strike',
-    label: 'Strikethrough',
+    label: studioT('Strikethrough'),
     key: 's',
     shift: true,
     run: toggleInline(strike),
     isActive: state => isFormatted(state, strike),
   },
-  { id: 'code', label: studioT('Code'), key: 'e', run: toggleInline(code), isActive: state => isFormatted(state, code) },
+  {
+    id: 'code',
+    label: studioT('Code'),
+    key: 'e',
+    run: toggleInline(code),
+    isActive: state => isFormatted(state, code),
+  },
   { id: 'link', label: studioT('Link'), key: 'k', run: toggleLink, isActive: isLinked },
 ];
 

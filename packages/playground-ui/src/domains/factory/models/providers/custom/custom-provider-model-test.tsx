@@ -3,6 +3,7 @@ import { Button } from '@/ds/components/Button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ds/components/Select';
 import { Txt } from '@/ds/components/Txt';
 import { IconSend } from '@/ds/icons/central/IconSend';
+import { t as studioT, useLocale } from '@/lib/i18n';
 
 /** Picks one of the chosen models and sends it a short test message. The result renders below, from the parent. */
 export function CustomProviderModelTest({
@@ -22,11 +23,12 @@ export function CustomProviderModelTest({
   /** Another action of the form is running. */
   disabled: boolean;
 }) {
+  useLocale();
   const labelId = useId();
   return (
     <div className="flex flex-col gap-2">
       <Txt as="span" id={labelId} variant="label" tone="ink">
-        Test a model
+        {studioT('Test a model')}
       </Txt>
       <div className="flex flex-wrap items-center gap-2">
         <Select value={model} onValueChange={onModelChange}>
@@ -42,7 +44,7 @@ export function CustomProviderModelTest({
           </SelectContent>
         </Select>
         <Button icon={<IconSend />} loading={sending} disabled={disabled && !sending} onClick={onSend}>
-          Send test message
+          {studioT('Send test message')}
         </Button>
       </div>
     </div>

@@ -6,6 +6,8 @@ import { Skeleton } from '@/ds/components/Skeleton';
 import { Txt } from '@/ds/components/Txt';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
 import { raisedSurfaceStyle } from '@/ds/primitives/raised-surface';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export interface DetailsCardProps {
@@ -17,7 +19,7 @@ export interface DetailsCardProps {
 export function DetailsCardRoot({ onClose, isLoading, children }: DetailsCardProps) {
   return (
     <aside
-      aria-label="Details"
+      aria-label={studioT('Details')}
       aria-busy={isLoading || undefined}
       className={cn(
         'flex w-75 shrink-0 flex-col self-start overflow-hidden rounded-card',
@@ -27,14 +29,14 @@ export function DetailsCardRoot({ onClose, isLoading, children }: DetailsCardPro
     >
       <div className="flex min-h-10 items-center justify-between border-b border-surface-rim pr-2 pl-4">
         <Txt as="h2" variant="subheading" tone="ink">
-          Details
+          {studioT('Details')}
         </Txt>
         {onClose ? (
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Hide details"
-            tooltip={<ShortcutHint label="Hide details" shortcut={CHAT_LAYOUT_SHORTCUTS.details} />}
+            aria-label={studioT('Hide details')}
+            tooltip={<ShortcutHint label={studioT('Hide details')} shortcut={CHAT_LAYOUT_SHORTCUTS.details} />}
             onClick={onClose}
           >
             <IconCrossMedium />

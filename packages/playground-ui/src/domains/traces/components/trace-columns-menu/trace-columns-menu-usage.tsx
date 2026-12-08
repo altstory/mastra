@@ -3,6 +3,7 @@ import { COLUMN_LABELS } from './column-labels';
 import { useTraceColumnsMenu } from './trace-columns-menu-context';
 import { DropdownMenu } from '@/ds/components/DropdownMenu';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 /** The usage columns (tokens and cost), disabled with the reason when the store can't fill them. */
 export function TraceColumnsMenuUsage({ disabledReason }: { disabledReason?: string }) {
@@ -10,7 +11,7 @@ export function TraceColumnsMenuUsage({ disabledReason }: { disabledReason?: str
   return (
     <>
       <DropdownMenu.Separator />
-      <DropdownMenu.Label>Usage columns</DropdownMenu.Label>
+      <DropdownMenu.Label>{studioT('Usage columns')}</DropdownMenu.Label>
       {TRACE_USAGE_COLUMNS.map(column => (
         <DropdownMenu.CheckboxItem
           key={column}
@@ -22,9 +23,11 @@ export function TraceColumnsMenuUsage({ disabledReason }: { disabledReason?: str
         </DropdownMenu.CheckboxItem>
       ))}
       {disabledReason && (
-        <Txt variant="meta" tone="faint" className="px-2 py-1" role="note">
-          {disabledReason}
-        </Txt>
+        <div className="px-2 py-1">
+          <Txt variant="meta" tone="faint" role="note">
+            {disabledReason}
+          </Txt>
+        </div>
       )}
     </>
   );

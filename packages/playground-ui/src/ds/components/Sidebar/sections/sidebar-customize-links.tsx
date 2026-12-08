@@ -7,6 +7,7 @@ import type { SidebarLinkPlacement } from './sidebar-visibility';
 import type { CustomizeLinkGripProps } from './use-customize-link-move';
 import { Txt } from '@/ds/components/Txt';
 import { SettingsContainer } from '@/ds/new/settings';
+import { t as studioT } from '@/lib/i18n';
 
 /** A group's links in an inset card, with the line a dragged link would land on. */
 export function SidebarCustomizeLinks({
@@ -50,7 +51,7 @@ export function SidebarCustomizeLinks({
         ))}
         {links.length === 0 ? (
           <Txt as="p" variant="body-sm" tone="muted" className="flex min-h-8 items-center">
-            Drag links here.
+            {studioT('Drag links here.')}
           </Txt>
         ) : null}
         {/* After the last row, or under an empty group's hint: the same line either way. */}

@@ -50,9 +50,7 @@ export function TracesSpansSwitch({ current, views = DEFAULT_VIEWS, onViewChange
           {views.map(view => (
             <Tab key={view} value={view}>
               <Icon size="xs">{VIEW_TABS[view].icon}</Icon>
-              <Txt variant="caption" className="text-inherit">
-                {VIEW_TABS[view].label}
-              </Txt>
+              <Txt variant="caption">{VIEW_TABS[view].label}</Txt>
             </Tab>
           ))}
         </TabList>
@@ -66,8 +64,8 @@ export function TracesSpansSwitchSkeleton() {
   useLocale();
   return (
     <div role="status" aria-label={studioT('Loading views')} className="flex min-h-control-md items-center gap-0.5">
-      <Skeleton className="h-control-md w-20 rounded-full" />
-      <Skeleton className="h-control-md w-20 rounded-full" />
+      <Skeleton shape="pill" className="h-control-md w-20" />
+      <Skeleton shape="pill" className="h-control-md w-20" />
     </div>
   );
 }

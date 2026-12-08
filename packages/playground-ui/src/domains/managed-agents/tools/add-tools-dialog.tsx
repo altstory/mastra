@@ -1,6 +1,7 @@
 import { AddToolsForm } from './add-tools-form';
 import type { CatalogTool } from './catalog-tool';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/ds/components/Dialog';
+import { t as studioT } from '@/lib/i18n';
 
 export type { CatalogTool } from './catalog-tool';
 
@@ -16,7 +17,7 @@ export function AddToolsDialog({ open, onOpenChange, catalog, onAdd }: AddToolsD
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md">
         <DialogHeader>
-          <DialogTitle>Add tools</DialogTitle>
+          <DialogTitle>{studioT('Add tools')}</DialogTitle>
         </DialogHeader>
         <AddToolsForm
           catalog={catalog}

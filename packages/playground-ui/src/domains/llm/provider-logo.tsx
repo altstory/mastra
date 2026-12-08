@@ -33,8 +33,8 @@ import { TypesafeIcon } from '@/ds/icons/TypesafeIcon';
 import { UpstageIcon } from '@/ds/icons/UpstageIcon';
 import { XaiIcon } from '@/ds/icons/XaiIcon';
 import { ZaiIcon } from '@/ds/icons/ZaiIcon';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 interface ProviderLogoProps {
@@ -127,9 +127,9 @@ export const ProviderLogo = ({ providerId, className = '', size = 'lg', style }:
     if (fallback) {
       return (
         <Icon
-          size={iconSize}
           // A pixel size sizes the box, and the mark fills it, centered: wide marks (Mastra's is 34x21) keep their shape.
-          className={cn('shrink-0', !iconSize && 'flex items-center justify-center [&>svg]:size-full', className)}
+          size={iconSize ?? 'fill'}
+          className={cn('shrink-0', className)}
           style={{ ...sizeStyle, ...style }}
         >
           {fallback}

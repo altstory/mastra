@@ -1,10 +1,10 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { useExperimentResultPanel } from './experiment-result-panel-context';
 import { Button } from '@/ds/components/Button';
 import { IconCircleCheck } from '@/ds/icons/central/IconCircleCheck';
 import { usePendingAction } from '@/hooks/use-pending-action';
+import { t as studioT } from '@/lib/i18n';
 import { toast } from '@/utils/toast';
 
 export interface ExperimentResultPanelMarkReviewedProps {
@@ -17,7 +17,11 @@ export function ExperimentResultPanelMarkReviewed({ onComplete }: ExperimentResu
   const { result } = useExperimentResultPanel();
   const completion = usePendingAction(onComplete, {
     onError: error =>
-      toast.error(`Failed to mark as reviewed: ${error instanceof Error ? error.message : 'Unknown error'}`),
+      toast.error(
+        studioT('Failed to mark as reviewed: {value0}', {
+          value0: error instanceof Error ? error.message : 'Unknown error',
+        }),
+      ),
   });
   if (result.status !== 'needs-review') return null;
   return (

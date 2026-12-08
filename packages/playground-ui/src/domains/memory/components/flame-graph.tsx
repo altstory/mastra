@@ -14,8 +14,8 @@ import {
 import type { ScatterShapeProps } from 'recharts';
 import { Button } from '../../../ds/components/Button';
 import { Txt } from '../../../ds/components/Txt';
-
 import type { ExtractedOmMarker } from '../lib/extract-markers';
+
 import { tToTimestampMs } from '../lib/replay-selection';
 import { tToTimestamp } from '../lib/timeline';
 import type { TDomain } from '../lib/timeline';
@@ -32,8 +32,8 @@ import {
   toSelectedT,
 } from './flame-graph-data';
 import { IconArrowRotateCounterClockwise } from '@/ds/icons/central/IconArrowRotateCounterClockwise';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { formatDate } from '@/utils/date-format';
 
 export interface ZoomRange {
@@ -69,9 +69,11 @@ function TimeAxis({ domain }: { domain: TDomain }) {
   const ticks = [0, 0.25, 0.5, 0.75, 1];
   return (
     <div className="grid grid-cols-[6rem_1fr] items-center">
-      <Txt variant="meta" tone="muted" className="flex items-center self-stretch border-r border-border pl-3">
-        {studioT('Time')}
-      </Txt>
+      <div className="flex items-center self-stretch border-r border-border pl-3">
+        <Txt variant="meta" tone="muted">
+          {studioT('Time')}
+        </Txt>
+      </div>
       <div className="flex justify-between px-1 py-1.5">
         {ticks.map(t => (
           <Txt tone="muted" key={t} as="span" variant="meta" font="mono">
@@ -108,9 +110,11 @@ function AreaRow({ label, data, dataKey, color, gradientId, domain, zoomDomain, 
 
   return (
     <div className="relative grid grid-cols-[6rem_1fr] items-center border-b border-border hover:z-10">
-      <Txt variant="meta" tone="muted" className="flex items-center self-stretch border-r border-border pl-3">
-        {label}
-      </Txt>
+      <div className="flex items-center self-stretch border-r border-border pl-3">
+        <Txt variant="meta" tone="muted">
+          {label}
+        </Txt>
+      </div>
       <div>
         <ResponsiveContainer width="100%" height={32}>
           <AreaChart data={data} margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
@@ -151,9 +155,11 @@ interface EventRowProps {
 function EventRow({ label, data, color, height = 32, domain, zoomDomain }: EventRowProps) {
   return (
     <div className="relative grid grid-cols-[6rem_1fr] items-center border-b border-border hover:z-10">
-      <Txt variant="meta" tone="muted" className="flex items-center self-stretch border-r border-border pl-3">
-        {label}
-      </Txt>
+      <div className="flex items-center self-stretch border-r border-border pl-3">
+        <Txt variant="meta" tone="muted">
+          {label}
+        </Txt>
+      </div>
       <div>
         <ResponsiveContainer width="100%" height={height}>
           <ScatterChart margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
@@ -212,9 +218,11 @@ function CombinedRow({
 
   return (
     <div className="relative grid grid-cols-[6rem_1fr] items-center border-b border-border hover:z-10">
-      <Txt variant="meta" tone="muted" className="flex items-center self-stretch border-r border-border pl-3">
-        {label}
-      </Txt>
+      <div className="flex items-center self-stretch border-r border-border pl-3">
+        <Txt variant="meta" tone="muted">
+          {label}
+        </Txt>
+      </div>
       <div>
         <ResponsiveContainer width="100%" height={height}>
           <ComposedChart

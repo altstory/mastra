@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 /** One step of a flow: a rounded cell on the panel. */
-export const FLOW_CELL = 'bg-fill-subtle flex min-w-0 flex-col gap-2 rounded-2xl px-3 py-2.5';
+export const FLOW_CELL = 'bg-fill-subtle flex min-w-0 flex-col gap-2 rounded-2xl p-3';
 /** The outline of the step being edited. */
 export const FLOW_CELL_SELECTED = 'ring-foreground ring-1';
 
@@ -41,7 +42,7 @@ export function StaticPill({ children, className }: { children: ReactNode; class
   return (
     <span
       className={cn(
-        'inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-full bg-fill px-2.5 text-body-sm text-foreground',
+        'inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-full bg-fill px-3 text-body-sm text-foreground',
         className,
       )}
     >

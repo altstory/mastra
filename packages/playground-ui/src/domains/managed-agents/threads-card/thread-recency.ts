@@ -1,10 +1,11 @@
+import { t as studioT } from '@/lib/i18n';
 export type ThreadRecencyFilter = 'any' | 'day' | 'week' | 'month';
 
 export const THREAD_RECENCY = [
-  { value: 'any', label: 'Any time' },
-  { value: 'day', label: 'Past 24 hours' },
-  { value: 'week', label: 'Past 7 days' },
-  { value: 'month', label: 'Past 30 days' },
+  { value: 'any', label: studioT('Any time') },
+  { value: 'day', label: studioT('Past 24 hours') },
+  { value: 'week', label: studioT('Past 7 days') },
+  { value: 'month', label: studioT('Past 30 days') },
 ] as const;
 
 const DAYS: Record<Exclude<ThreadRecencyFilter, 'any'>, number> = { day: 1, week: 7, month: 30 };

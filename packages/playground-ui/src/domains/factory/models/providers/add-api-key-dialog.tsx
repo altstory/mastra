@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import type { ProviderInfo } from '@mastra/client-js';
 import { useState } from 'react';
 import { providerDisplayName } from '../model-picker-catalog';
@@ -14,10 +13,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/ds/components/Dialog';
-
 import { Input } from '@/ds/components/Input';
 import { SegmentedControl, SegmentedControlItem } from '@/ds/components/SegmentedControl';
+
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 type KeyScope = 'user' | 'org';
 
@@ -96,19 +96,22 @@ export function AddApiKeyDialog({
     <Dialog open onOpenChange={open => !open && close()} pending={saving}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>API key for {displayName}</DialogTitle>
+          <DialogTitle>
+            {studioT('API key for')}
+            {displayName}
+          </DialogTitle>
           <DialogDescription>
-            The key is stored securely and never displayed again.
+            {studioT('The key is stored securely and never displayed again.')}
             {fixedScope && ` ${SCOPED_KEY_ACCESS[fixedScope]}`}
-            {replacesSignIn && ' Saving replaces the provider sign-in at this scope.'}
+            {replacesSignIn && studioT('Saving replaces the provider sign-in at this scope.')}
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
           <Input
             autoFocus
             type="password"
-            aria-label={`API key for ${displayName}`}
-            placeholder="Paste API key"
+            aria-label={studioT('API key for {value0}', { value0: displayName })}
+            placeholder={studioT('Paste API key')}
             value={keyDraft}
             disabled={saving}
             onChange={event => setKeyDraft(event.target.value)}
@@ -120,33 +123,33 @@ export function AddApiKeyDialog({
           {authEnabled && !fixedScope && (
             <div className="flex items-center justify-between gap-4">
               <Txt as="span" variant="caption" tone="muted">
-                Who can use this key
+                {studioT('Who can use this key')}
               </Txt>
               <SegmentedControl
-                aria-label="API key access"
+                aria-label={studioT('API key access')}
                 value={scope}
                 onValueChange={setChosenScope}
                 disabled={saving}
               >
-                <SegmentedControlItem value="user">Just me</SegmentedControlItem>
+                <SegmentedControlItem value="user">{studioT('Just me')}</SegmentedControlItem>
                 <SegmentedControlItem
                   value="org"
                   disabled={!canWriteOrgKey}
-                  title={canWriteOrgKey ? undefined : 'Only org admins can share a key with everyone'}
+                  title={canWriteOrgKey ? undefined : studioT('Only org admins can share a key with everyone')}
                 >
-                  Everyone in org
+                  {studioT('Everyone in org')}
                 </SegmentedControlItem>
               </SegmentedControl>
             </div>
           )}
           {personalOnlyWarning && (
             <Txt as="p" variant="caption" tone="muted" role="note">
-              Only you will be able to use this key. Ask an org admin to add a shared {displayName} key so teammates can
-              use it too.
+              {studioT('Only you will be able to use this key. Ask an org admin to add a shared')}
+              {displayName} {studioT('key so teammates can use it too.')}
             </Txt>
           )}
           {error && (
-            <Txt as="p" variant="caption" className="text-destructive-foreground" role="alert">
+            <Txt as="p" variant="caption" tone="destructive" role="alert">
               {error}
             </Txt>
           )}

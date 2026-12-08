@@ -1,13 +1,13 @@
 import type { ElementType, ReactNode } from 'react';
-
 import { SettingsSubsection } from '../preferences/settings-subsection';
 import { useFactorySettingsSlice } from './factory-settings-host';
+
 import { Notice } from '@/ds/components/Notice';
 import { Txt } from '@/ds/components/Txt';
-
 import { SettingsContainer, SettingsSkeleton } from '@/ds/new/settings';
-
 import type { LinkComponentProps } from '@/ds/types/link-component';
+
+import { t as studioT } from '@/lib/i18n';
 
 export type SettingsRepositories =
   | { status: 'pending' }
@@ -34,13 +34,17 @@ export interface FactorySettingsRepositories {
 }
 
 export function RepositoriesSection() {
-  const { title = 'Added to this Factory', repositories, LinkComponent } = useFactorySettingsSlice('repositories');
+  const {
+    title = studioT('Added to this Factory'),
+    repositories,
+    LinkComponent,
+  } = useFactorySettingsSlice('repositories');
 
   if (repositories.status === 'pending') {
     return (
       <SettingsSubsection scope="factory" title={title}>
         <SettingsContainer>
-          <SettingsSkeleton variant="item" label="Loading repositories" />
+          <SettingsSkeleton variant="item" label={studioT('Loading repositories')} />
         </SettingsContainer>
       </SettingsSubsection>
     );
@@ -54,14 +58,17 @@ export function RepositoriesSection() {
       <SettingsSubsection
         scope="factory"
         title={title}
-        description={`Repositories agents in ${repositories.ownerName} can edit. Pre-cloned repositories are set up in this order.`}
+        description={studioT(
+          'Repositories agents in {value0} can edit. Pre-cloned repositories are set up in this order.',
+          { value0: repositories.ownerName },
+        )}
       >
         {repositories.panel}
       </SettingsSubsection>
       {repositories.extras}
       {repositories.setup && (
         <Txt as="p" variant="meta" tone="muted">
-          Configure sandbox resources and workspace setup in{' '}
+          {studioT('Configure sandbox resources and workspace setup in')}{' '}
           <LinkComponent href={repositories.setup.href} className="underline">
             {repositories.setup.label}
           </LinkComponent>

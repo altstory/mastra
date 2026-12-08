@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import type { ComponentType, SVGProps } from 'react';
-
 import { SearchInput } from '@/ds/components/SearchInput';
 import { Sidebar, useSidebar } from '@/ds/components/Sidebar';
+
 import { Txt } from '@/ds/components/Txt';
 import { IconArrowLeft } from '@/ds/icons/central/IconArrowLeft';
 import type { LinkComponent } from '@/ds/types/link-component';
+import { t as studioT } from '@/lib/i18n';
 
 export type SettingsNavIcon = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -46,7 +47,7 @@ export function SettingsNavigation({
   groups,
   activeId,
   onBack,
-  backLabel = 'Back to app',
+  backLabel = studioT('Back to app'),
   LinkComponent,
 }: SettingsNavigationProps) {
   const { state, LinkComponent: sidebarLink } = useSidebar();
@@ -68,7 +69,12 @@ export function SettingsNavigation({
       )}
       {state === 'default' && (
         <div className="py-2">
-          <SearchInput label="Search settings" placeholder="Search settings" value={query} onValueChange={setQuery} />
+          <SearchInput
+            label={studioT('Search settings')}
+            placeholder={studioT('Search settings')}
+            value={query}
+            onValueChange={setQuery}
+          />
         </div>
       )}
       {filteredGroups.length > 0 ? (
@@ -99,8 +105,8 @@ export function SettingsNavigation({
           );
         })
       ) : (
-        <Txt as="p" variant="caption" role="status" className="px-3 py-2">
-          No settings found.
+        <Txt as="p" variant="caption" role="status" className="mx-3 my-2">
+          {studioT('No settings found.')}
         </Txt>
       )}
     </>

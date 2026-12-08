@@ -6,8 +6,6 @@ import { ThreadInputProvider } from '@mastra/playground-ui/domains/agents/chat/d
 import { ActivatedSkillsProvider } from '@mastra/playground-ui/domains/agents/context/activated-skills-context';
 import { BrowserToolCallsProvider } from '@mastra/playground-ui/domains/agents/context/browser-tool-calls-context';
 import { PermissionDenied } from '@mastra/playground-ui/domains/auth/components/permission-denied';
-
-import { SessionExpired } from '@mastra/playground-ui/domains/auth/components/session-expired';
 import { useEntityRequestContext } from '@mastra/playground-ui/domains/request-context/hooks/use-entity-request-context';
 import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 import { is401UnauthorizedError, is403ForbiddenError, is404NotFoundError } from '@mastra/playground-ui/utils/errors';
@@ -23,6 +21,7 @@ import { ObservationalMemoryProvider } from '@/domains/agents/context/agent-obse
 import { WorkingMemoryProvider } from '@/domains/agents/context/agent-working-memory-context';
 import { BrowserSessionProvider } from '@/domains/agents/context/browser-session-provider';
 import { buildAgentDefaultSettings } from '@/domains/agents/utils/agent-default-settings';
+import { StudioSessionExpired } from '@/domains/auth/components/studio-session-expired';
 
 function AgentSession() {
   useLocale();
@@ -70,7 +69,7 @@ function AgentSession() {
   const defaultSettings = useMemo(() => buildAgentDefaultSettings(agent), [agent]);
 
   if (error && is401UnauthorizedError(error)) {
-    return <SessionExpired variant="fill" />;
+    return <StudioSessionExpired variant="fill" />;
   }
 
   if (error && is403ForbiddenError(error)) {

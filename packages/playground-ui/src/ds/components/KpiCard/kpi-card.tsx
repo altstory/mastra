@@ -1,8 +1,10 @@
-import { t as studioT } from '@/lib/i18n';
 import type { ReactNode } from 'react';
 import { Card } from '@/ds/components/Card';
 import { Skeleton } from '@/ds/components/Skeleton';
+import { statValueClassName } from '@/ds/components/Stat/stat-value-style';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export type KpiCardProps = {
@@ -71,14 +73,14 @@ function KpiCardFigure({ value, isLoading, error, change, indicator, aside }: Kp
   if (value === undefined) {
     return (
       <Txt as="span" variant="meta" tone="faint">
-        No data yet
+        {studioT('No data yet')}
       </Txt>
     );
   }
   return (
     <>
       {indicator}
-      <strong className="text-title text-foreground [text-box:trim-both_cap_alphabetic]">{value}</strong>
+      <strong className={cn(statValueClassName, '[text-box:trim-both_cap_alphabetic]')}>{value}</strong>
       {change}
       {aside && (
         <Txt as="span" variant="body-sm" tone="muted" className="min-w-0 truncate">

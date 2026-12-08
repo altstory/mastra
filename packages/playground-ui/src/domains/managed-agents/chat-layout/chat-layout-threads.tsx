@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { ChatLayoutSide } from './chat-layout-side';
 import { SideDrawer } from './side-drawer';
 import { raisedSurfaceStyle } from '@/ds/primitives/raised-surface';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export function ChatLayoutThreads({
@@ -17,7 +19,7 @@ export function ChatLayoutThreads({
 }) {
   if (mobile) {
     return (
-      <SideDrawer side="left" title="Threads" open={open} onOpenChange={onOpenChange}>
+      <SideDrawer side="left" title={studioT('Threads')} open={open} onOpenChange={onOpenChange}>
         {children}
       </SideDrawer>
     );

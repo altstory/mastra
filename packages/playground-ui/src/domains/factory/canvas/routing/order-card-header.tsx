@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
+import { Badge } from '@/ds/components/Badge';
 import { Txt } from '@/ds/components/Txt';
 import { IconArrowUpRight } from '@/ds/icons/central/IconArrowUpRight';
 import { IconDotGrid2x3 } from '@/ds/icons/central/IconDotGrid2x3';
 import { focusRing } from '@/ds/primitives/transitions';
 import type { LinkComponent } from '@/ds/types/link-component';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 /**
@@ -42,29 +44,24 @@ export function OrderCardHeader({
       <span
         data-grip={grip ? '' : undefined}
         className={cn(
-          'relative flex h-4 min-w-4 shrink-0 items-center justify-center',
+          'relative flex min-w-4 shrink-0 items-center justify-center',
           grip && 'cursor-grab touch-none active:cursor-grabbing',
         )}
       >
-        <Txt
-          as="span"
-          variant="meta"
-          tone="muted"
-          className={cn(
-            'flex h-4 min-w-4 items-center justify-center rounded-lg bg-background px-1.25 font-semibold tabular-nums',
-            grip && 'group-hover/card:invisible',
-            dragging && 'invisible',
-          )}
+        <Badge
+          size="xs"
+          emphasis="subtle"
+          shape="pill"
+          numeric
+          className={cn(grip && 'group-hover/card:invisible', dragging && 'invisible')}
         >
           {place}
-        </Txt>
+        </Badge>
         {grip && (
           <IconDotGrid2x3
             aria-hidden
-            className={cn(
-              'absolute size-icon-xs text-muted-foreground',
-              dragging ? 'visible' : 'invisible group-hover/card:visible',
-            )}
+            tone="muted"
+            className={cn('absolute size-icon-xs', dragging ? 'visible' : 'invisible group-hover/card:visible')}
           />
         )}
       </span>
@@ -100,14 +97,14 @@ function BoardTitle({
 }) {
   if (current) {
     return (
-      <Txt as="h2" variant="card-title-strong" tone="ink" className="min-w-0 truncate">
+      <Txt as="h2" variant="card-title-strong" tone="ink" truncate className="min-w-0">
         {name}
       </Txt>
     );
   }
   return (
     <Link href={href} className="min-w-0 truncate hover:underline">
-      <Txt as="h2" variant="card-title-strong" tone="ink" className="truncate">
+      <Txt as="h2" variant="card-title-strong" tone="ink" truncate>
         {name}
       </Txt>
     </Link>

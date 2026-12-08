@@ -10,7 +10,7 @@ export function DataPanelLoadingData({ children }: DataPanelLoadingDataProps) {
   useLocale();
   return (
     <div className="flex min-h-32 items-center justify-center gap-2 px-3 py-4 text-caption text-subtle-foreground">
-      <Spinner size="sm" variant="pulse" className="text-subtle-foreground" /> {children ?? studioT('Loading...')}
+      <Spinner size="sm" variant="pulse" tone="faint" /> {children ?? studioT('Loading...')}
     </div>
   );
 }

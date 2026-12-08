@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import type { Components, ExtraProps } from 'react-markdown';
-
 import { bodyHeadings } from '../lib/bodyHeadings';
+
 import { scopeTitle } from '../lib/pageAddress';
 import { pageKindLabel } from '../lib/pageKind';
 import {
@@ -19,8 +19,8 @@ import {
 } from '../lib/pageLayout';
 import { bodyLinkRefs, knowledgePageRefIndex, noteMentionTarget, resolveKnowledgeItemRef } from '../lib/pageRefs';
 import type { KnowledgePageRefIndex } from '../lib/pageRefs';
-
 import { KnowledgePagesByRef } from '../lib/pagesByRefContext';
+
 import { parseRecordSegments } from '../lib/recordText';
 import { KNOWLEDGE_REF_PROPERTY, remarkKeepLineBreaks, remarkKnowledgeLinks } from '../lib/remarkKnowledgeLinks';
 import type {
@@ -37,8 +37,8 @@ import { Breadcrumb, Crumb } from '@/ds/components/Breadcrumb';
 import { Button } from '@/ds/components/Button';
 import { DataKeysAndValues } from '@/ds/components/DataKeysAndValues';
 import { MarkdownRenderer } from '@/ds/components/MarkdownRenderer';
-
 import { Metadata } from '@/ds/components/Metadata';
+
 import { RelativeTimestamp } from '@/ds/components/RelativeTimestamp';
 import { ScrollArea } from '@/ds/components/ScrollArea';
 import { Txt } from '@/ds/components/Txt';
@@ -46,6 +46,7 @@ import { IconArrowLeft } from '@/ds/icons/central/IconArrowLeft';
 import { IconArrowRight } from '@/ds/icons/central/IconArrowRight';
 import { IconPin } from '@/ds/icons/central/IconPin';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { Trans } from '@/lib/i18n/trans';
 
 const ACTIVITY_LABELS: Record<KnowledgeActivityAction, string> = {
@@ -216,14 +217,16 @@ export function KnowledgeDetailSection({
 }) {
   return (
     <section aria-label={label} className={className ? `flex flex-col gap-2 ${className}` : 'flex flex-col gap-2'}>
-      <Txt as="h3" variant="label" tone="ink" className="flex items-center gap-1.5">
-        {label}
+      <h3 className="flex items-center gap-1.5">
+        <Txt as="span" variant="label" tone="ink">
+          {label}
+        </Txt>
         {count ? (
-          <Txt as="span" variant="label" tone="muted" className="tabular-nums">
+          <Txt as="span" variant="label" tone="muted" numeric>
             {count}
           </Txt>
         ) : null}
-      </Txt>
+      </h3>
       {children}
     </section>
   );
@@ -488,7 +491,7 @@ export function KnowledgePageDetail({
               <ul className="flex flex-col gap-1">
                 {linksTo.map(({ page: target, count }) => (
                   <li key={target.id} className="flex min-w-0 items-center gap-2">
-                    <IconArrowRight aria-hidden className="size-icon-xs shrink-0 text-muted-foreground" />
+                    <IconArrowRight aria-hidden tone="muted" className="size-icon-xs shrink-0" />
                     <button
                       type="button"
                       className="min-w-0 truncate text-left text-body-sm text-foreground hover:underline"
@@ -497,7 +500,7 @@ export function KnowledgePageDetail({
                       {scopeTitle(target)}
                     </button>
                     {count > 1 ? (
-                      <Txt as="span" variant="caption" tone="muted" className="tabular-nums">
+                      <Txt as="span" variant="caption" tone="muted" numeric>
                         ×{count}
                       </Txt>
                     ) : null}
@@ -514,7 +517,7 @@ export function KnowledgePageDetail({
               <ul className="flex flex-col gap-1">
                 {linkedFrom.map(({ page: source, count }) => (
                   <li key={source.id} className="flex min-w-0 items-center gap-2">
-                    <IconArrowLeft aria-hidden className="size-icon-xs shrink-0 text-muted-foreground" />
+                    <IconArrowLeft aria-hidden tone="muted" className="size-icon-xs shrink-0" />
                     <button
                       type="button"
                       className="min-w-0 truncate text-left text-body-sm text-foreground hover:underline"
@@ -523,7 +526,7 @@ export function KnowledgePageDetail({
                       {scopeTitle(source)}
                     </button>
                     {count > 1 ? (
-                      <Txt as="span" variant="caption" tone="muted" className="tabular-nums">
+                      <Txt as="span" variant="caption" tone="muted" numeric>
                         ×{count}
                       </Txt>
                     ) : null}
@@ -558,7 +561,7 @@ export function KnowledgePageDetail({
   return (
     <article key={page.id} aria-label={page.name} className={KNOWLEDGE_PAGE_ARTICLE}>
       <header className={KNOWLEDGE_PAGE_HEADER[compact ? 'compact' : 'full']}>
-        <Breadcrumb label={studioT('Breadcrumb')} className="ml-[-.9em] min-w-0" listClassName="overflow-hidden">
+        <Breadcrumb label={studioT('Breadcrumb')} flush>
           {ancestors.map(ancestor => (
             <Crumb key={ancestor.id} as="button" onClick={() => onPageClick(ancestor)}>
               {scopeTitle(ancestor)}
@@ -573,18 +576,18 @@ export function KnowledgePageDetail({
             <div className="flex min-w-0 items-center gap-2">
               <KnowledgeSourceIcon page={page} className="size-icon-lg" />
               <KnowledgeTooltip label={(page.isScope ? page.address : path) ?? page.name}>
-                <Txt as="h2" variant="title" className="min-w-0 break-words" data-testid="knowledge-page-title">
+                <Txt as="h2" variant="title" wrap="anywhere" className="min-w-0" data-testid="knowledge-page-title">
                   {scopeTitle(page)}
                 </Txt>
               </KnowledgeTooltip>
-              <Badge variant="neutral" size="sm" className="shrink-0 tabular-nums">
+              <Badge variant="neutral" size="sm" numeric className="shrink-0">
                 {studioT('v')}
                 {page.version}
               </Badge>
             </div>
           )}
           {page.description ? (
-            <Txt variant="body" tone="muted" className={`wrap-anywhere ${compact ? 'line-clamp-3' : 'line-clamp-6'}`}>
+            <Txt variant="body" tone="muted" wrap="anywhere" lines={compact ? 3 : 6}>
               {page.description}
             </Txt>
           ) : null}
@@ -633,7 +636,9 @@ export function KnowledgePageDetail({
             <PeekCount label={studioT('Links out')} value={linksTo.length} />
             <PeekCount label={studioT('Notes')} value={notesMore ? `${notes.length}+` : notes.length} />
           </dl>
-          {sequencePreview ? <KnowledgeDetailSection label="Items">{sequencePreview}</KnowledgeDetailSection> : null}
+          {sequencePreview ? (
+            <KnowledgeDetailSection label={studioT('Items')}>{sequencePreview}</KnowledgeDetailSection>
+          ) : null}
           {/* The preview takes the panel's free height: a long body scrolls inside it, down to 12rem. */}
           {sequencePreview && !page.body ? null : (
             <KnowledgeDetailSection label={studioT('Preview')} className={KNOWLEDGE_PEEK_PREVIEW}>

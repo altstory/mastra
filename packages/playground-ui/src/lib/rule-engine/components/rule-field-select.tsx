@@ -1,8 +1,8 @@
 import * as React from 'react';
 import { getFieldOptionsFromSchema, getFieldOptionAtPath, getChildFieldOptions, parseFieldPath } from './schema-utils';
 import type { FieldOption, RuleFieldSelectProps } from './types';
-
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ds/components/Select/select';
+
 import { Txt } from '@/ds/components/Txt';
 import { Icon } from '@/ds/icons';
 import { IconCodeBrackets } from '@/ds/icons/central/IconCodeBrackets';
@@ -10,8 +10,8 @@ import { IconFontStyle } from '@/ds/icons/central/IconFontStyle';
 import { IconHashtag } from '@/ds/icons/central/IconHashtag';
 import { IconListBullets } from '@/ds/icons/central/IconListBullets';
 import { IconToggle } from '@/ds/icons/central/IconToggle';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 /**
@@ -62,9 +62,7 @@ const FieldLevelSelect: React.FC<FieldLevelSelectProps> = ({
         {options.map(option => (
           <SelectItem key={option.path} value={option.path}>
             <span className="flex items-center gap-2">
-              <Icon size="xs" className="text-muted-foreground">
-                {getFieldTypeIcon(option.type)}
-              </Icon>
+              <Icon size="xs">{getFieldTypeIcon(option.type)}</Icon>
               {option.label}
             </span>
           </SelectItem>
@@ -159,7 +157,7 @@ export const RuleFieldSelect: React.FC<RuleFieldSelectProps> = ({ schema, value,
             value={selector.value}
             onChange={newValue => handleChange(index, newValue)}
             placeholder={index === 0 ? studioT('Select field') : studioT('Select property')}
-            label={index === 0 ? 'Field' : 'Property'}
+            label={index === 0 ? studioT('Field') : studioT('Property')}
           />
         </React.Fragment>
       ))}

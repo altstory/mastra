@@ -14,7 +14,6 @@ import { Txt } from '@/ds/components/Txt';
 import { IconLoadingCircle } from '@/ds/icons/central/IconLoadingCircle';
 import { IconShareAndroid } from '@/ds/icons/central/IconShareAndroid';
 import { useTimeDiff } from '@/hooks/use-time-diff';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
 
 import { Trans } from '@/lib/i18n/trans';
@@ -151,11 +150,11 @@ export const BackgroundTaskMetadataDialogTrigger = ({ backgroundTask }: Backgrou
         onClick={() => setIsOpen(s => !s)}
       >
         {backgroundTask.completedAt || backgroundTask.suspendedAt ? (
-          <IconShareAndroid className="text-muted-foreground" />
+          <IconShareAndroid />
         ) : (
           // The task's status: the button itself only opens the details.
           // oxlint-disable-next-line playground-ui/button-loading
-          <IconLoadingCircle className="animate-spin text-muted-foreground" />
+          <IconLoadingCircle spin />
         )}
       </Button>
 

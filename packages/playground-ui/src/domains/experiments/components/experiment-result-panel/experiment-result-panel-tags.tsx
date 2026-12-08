@@ -1,11 +1,11 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { MetricRow } from '../comparison/metric-row';
 import { useExperimentResultPanel } from './experiment-result-panel-context';
 import { ExperimentResultPanelEditableTags } from './experiment-result-panel-editable-tags';
 import { ComputedTag } from '@/domains/observability';
 import { IconTag } from '@/ds/icons/central/IconTag';
+import { t as studioT } from '@/lib/i18n';
 
 export interface ExperimentResultPanelTagsProps {
   /** Makes the tags editable (remove via badge, add via picker); they hold still until it settles. */

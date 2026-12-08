@@ -1,34 +1,28 @@
 // @vitest-environment jsdom
-import { MastraReactProvider } from '@mastra/react';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-
 import { LogsErrorContent } from './logs-error-content';
-import { locale, t } from '@/lib/i18n';
+
 import { SessionExpired } from '@/domains/auth/components/session-expired';
+import { locale, t } from '@/lib/i18n';
 
 afterEach(() => {
   cleanup();
   act(() => locale.setLocale('en'));
 });
 
-/** The host's session-expired state reaches for the client to build its login URL. */
-const withClient = (children: ReactNode) => (
-  <MastraReactProvider baseUrl="http://localhost:4111">{children}</MastraReactProvider>
-);
+/** The host's login: it leaves the page, so it never settles here. */
+const startLogin = () => new Promise<void>(() => {});
 
 describe('LogsErrorContent', () => {
   it('offers a way back in when the session has expired', () => {
     render(
-      withClient(
-        <LogsErrorContent
-          error={{ status: 401 }}
-          resource="logs"
-          errorTitle="Failed to load logs"
-          sessionExpired={<SessionExpired />}
-        />,
-      ),
+      <LogsErrorContent
+        error={{ status: 401 }}
+        resource="logs"
+        errorTitle="Failed to load logs"
+        sessionExpired={<SessionExpired onLogIn={startLogin} />}
+      />,
     );
 
     expect(screen.getByText('Session Expired')).toBeTruthy();
@@ -44,27 +38,21 @@ describe('LogsErrorContent', () => {
   });
 
   it('names the resource the caller was refused', () => {
-    render(withClient(<LogsErrorContent error={{ status: 403 }} resource="logs" errorTitle="Failed to load logs" />));
+    render(<LogsErrorContent error={{ status: 403 }} resource="logs" errorTitle="Failed to load logs" />);
 
     expect(screen.getByText(/You don\u2019t have permission to access logs\.|permission to access logs/)).toBeTruthy();
     expect(screen.queryByText('Failed to load logs')).toBeNull();
   });
 
   it('falls back to the caller title and the error message', () => {
-    render(
-      withClient(
-        <LogsErrorContent error={new Error('connection reset')} resource="logs" errorTitle="Failed to load logs" />,
-      ),
-    );
+    render(<LogsErrorContent error={new Error('connection reset')} resource="logs" errorTitle="Failed to load logs" />);
 
     expect(screen.getByText('Failed to load logs')).toBeTruthy();
     expect(screen.getByText('connection reset')).toBeTruthy();
   });
 
   it('says the error is unknown when it is not an Error at all', () => {
-    render(
-      withClient(<LogsErrorContent error="something went wrong" resource="logs" errorTitle="Failed to load logs" />),
-    );
+    render(<LogsErrorContent error="something went wrong" resource="logs" errorTitle="Failed to load logs" />);
 
     expect(screen.getByText('Failed to load logs')).toBeTruthy();
     expect(screen.getByText('Unknown error')).toBeTruthy();
@@ -72,13 +60,11 @@ describe('LogsErrorContent', () => {
 
   it('checks for a logs-specific limitation, not any unsupported operation', () => {
     render(
-      withClient(
-        <LogsErrorContent
-          error={new Error('This storage provider does not support listing traces')}
-          resource="logs"
-          errorTitle="Failed to load logs"
-        />,
-      ),
+      <LogsErrorContent
+        error={new Error('This storage provider does not support listing traces')}
+        resource="logs"
+        errorTitle="Failed to load logs"
+      />,
     );
 
     expect(screen.queryByText('Logs are not available with your current storage')).toBeNull();

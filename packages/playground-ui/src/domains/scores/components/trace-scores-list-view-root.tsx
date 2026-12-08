@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import type { ClientScoreRowData, ListScoresResponse } from '@mastra/client-js';
 import { Fragment } from 'react';
 import { TraceScoresListViewEmpty } from './trace-scores-list-view-empty';
@@ -8,6 +7,7 @@ import { MarkdownRenderer } from '@/ds/components/MarkdownRenderer';
 import { Txt } from '@/ds/components/Txt';
 import { IconCircleInfo } from '@/ds/icons/central/IconCircleInfo';
 import { ScorersIcon } from '@/ds/icons/ScorersIcon';
+import { t as studioT } from '@/lib/i18n';
 
 export type TraceScoresListViewProps = {
   /** A page of the anchor span's scores, as `listScoresBySpan` returns it. */
@@ -76,8 +76,10 @@ function TraceScoreLine({ score, onSelect }: { score: ClientScoreRowData; onSele
             >
               <IconCircleInfo />
             </HoverCardTrigger>
-            <HoverCardContent side="left" align="start" className="max-h-80 max-w-100 overflow-y-auto">
-              <MarkdownRenderer>{reason}</MarkdownRenderer>
+            <HoverCardContent side="left" align="start">
+              <div className="max-h-74 overflow-y-auto">
+                <MarkdownRenderer>{reason}</MarkdownRenderer>
+              </div>
             </HoverCardContent>
           </HoverCard>
         )}

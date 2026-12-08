@@ -66,7 +66,7 @@ export function AgentVersionPanel({
                     onClick={() => onVersionSelect(version.id)}
                     className={cn(
                       'text-foreground',
-                      'w-full border-l-2 px-3 py-2.5 text-left',
+                      'w-full border-l-2 p-3 text-left',
                       controlStateColorTransition,
                       isSelected
                         ? 'border-border-strong bg-fill-hover'
@@ -74,8 +74,9 @@ export function AgentVersionPanel({
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <Txt variant="caption" className="text-inherit">
-                        <Trans id="v {part0}" values={{ part0: version.versionNumber }} />
+                      <Txt variant="caption">
+                        {studioT('v')}
+                        {version.versionNumber}
                       </Txt>
                       {isPublished && <Badge variant="success">{studioT('Published')}</Badge>}
                       {isDraft && <Badge variant="info">{studioT('Draft')}</Badge>}

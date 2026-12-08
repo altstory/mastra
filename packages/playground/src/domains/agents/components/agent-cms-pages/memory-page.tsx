@@ -1,4 +1,5 @@
 import { Button } from '@mastra/playground-ui/components/Button';
+import { Card } from '@mastra/playground-ui/components/Card';
 import { EmptyState } from '@mastra/playground-ui/components/EmptyState';
 import { Entity, EntityContent, EntityName, EntityDescription } from '@mastra/playground-ui/components/Entity';
 import { Field, FieldDescription, FieldLabel } from '@mastra/playground-ui/components/Field';
@@ -101,7 +102,7 @@ function LastMessagesEntity() {
   const lastMessagesEnabled = lastMessages !== false;
 
   return (
-    <Entity className="flex-col gap-0 overflow-hidden p-0">
+    <Card clip>
       <div className="flex gap-3 px-4 py-3">
         <EntityContent>
           <EntityName>{studioT('Message History')}</EntityName>
@@ -144,14 +145,13 @@ function LastMessagesEntity() {
                   field.onChange(value === '' ? false : parseInt(value, 10));
                 }}
                 placeholder="40"
-                className="bg-card"
                 disabled={readOnly}
               />
             )}
           />
         </div>
       )}
-    </Entity>
+    </Card>
   );
 }
 
@@ -167,7 +167,7 @@ function SemanticRecallEntity() {
   const embedders = embeddersData?.embedders ?? [];
 
   return (
-    <Entity className="flex-col gap-0 overflow-hidden p-0">
+    <Card clip>
       <div className="flex gap-3 px-4 py-3">
         <EntityContent>
           <EntityName>{studioT('Semantic Recall')}</EntityName>
@@ -189,13 +189,11 @@ function SemanticRecallEntity() {
             name="memory.vector"
             control={control}
             render={({ field }) => (
-              <Field className="gap-1.5">
+              <Field>
                 <FieldLabel>{studioT('Vector Store')}</FieldLabel>
-                <FieldDescription className="mt-0 text-subtle-foreground">
-                  {studioT('Select a vector store for semantic search')}
-                </FieldDescription>
+                <FieldDescription>{studioT('Select a vector store for semantic search')}</FieldDescription>
                 <Select value={field.value ?? ''} onValueChange={field.onChange} disabled={readOnly}>
-                  <SelectTrigger className="bg-card">
+                  <SelectTrigger>
                     <SelectValue placeholder={studioT('Select a vector store')} />
                   </SelectTrigger>
                   <SelectContent>
@@ -214,13 +212,11 @@ function SemanticRecallEntity() {
             name="memory.embedder"
             control={control}
             render={({ field }) => (
-              <Field className="gap-1.5">
+              <Field>
                 <FieldLabel>{studioT('Embedder Model')}</FieldLabel>
-                <FieldDescription className="mt-0 text-subtle-foreground">
-                  {studioT('Select an embedding model for semantic search')}
-                </FieldDescription>
+                <FieldDescription>{studioT('Select an embedding model for semantic search')}</FieldDescription>
                 <Select value={field.value ?? ''} onValueChange={field.onChange} disabled={readOnly}>
-                  <SelectTrigger className="bg-card">
+                  <SelectTrigger>
                     <SelectValue placeholder={studioT('Select an embedder model')} />
                   </SelectTrigger>
                   <SelectContent>
@@ -236,7 +232,7 @@ function SemanticRecallEntity() {
           />
         </div>
       )}
-    </Entity>
+    </Card>
   );
 }
 
@@ -270,7 +266,7 @@ function ObservationalMemoryEntity() {
   const observationalMemoryEnabled = useWatch({ control, name: 'memory.observationalMemory.enabled' }) ?? false;
 
   return (
-    <Entity className="flex-col gap-0 overflow-hidden p-0">
+    <Card clip>
       <div className="flex gap-3 px-4 py-3">
         <EntityContent>
           <EntityName>{studioT('Observational Memory')}</EntityName>
@@ -303,7 +299,7 @@ function ObservationalMemoryEntity() {
           <ObservationalMemoryFields />
         </div>
       )}
-    </Entity>
+    </Card>
   );
 }
 
@@ -325,15 +321,15 @@ function ObservationalMemoryFields() {
           name="memory.observationalMemory.scope"
           control={control}
           render={({ field }) => (
-            <Field className="gap-1.5">
+            <Field>
               <FieldLabel>{studioT('Scope')}</FieldLabel>
-              <FieldDescription className="mt-0 text-subtle-foreground">
+              <FieldDescription>
                 {studioT(
                   'Whether observations are scoped per thread or shared across all threads for a resource. Resource scope is deprecated and will be removed in a future release.',
                 )}
               </FieldDescription>
               <Select value={field.value ?? 'thread'} onValueChange={field.onChange} disabled={readOnly}>
-                <SelectTrigger className="bg-card">
+                <SelectTrigger>
                   <SelectValue placeholder={studioT('Select scope')} />
                 </SelectTrigger>
                 <SelectContent>
@@ -349,11 +345,9 @@ function ObservationalMemoryFields() {
           name="memory.observationalMemory.shareTokenBudget"
           control={control}
           render={({ field }) => (
-            <Field disabled={readOnly} className="gap-1.5">
+            <Field disabled={readOnly}>
               <FieldLabel>{studioT('Share Token Budget')}</FieldLabel>
-              <FieldDescription className="mt-0 text-subtle-foreground">
-                {studioT('Share token budget between observation and reflection')}
-              </FieldDescription>
+              <FieldDescription>{studioT('Share token budget between observation and reflection')}</FieldDescription>
               <Switch checked={field.value ?? false} onCheckedChange={field.onChange} />
             </Field>
           )}
@@ -381,7 +375,7 @@ function ObserverFields() {
       <div className="grid grid-cols-2 gap-4">
         <MemoryModelField
           role="observer"
-          label="Model override"
+          label={studioT('Model override')}
           description={studioT('Override the default model for the observer')}
         />
 
@@ -389,9 +383,9 @@ function ObserverFields() {
           name="memory.observationalMemory.observation.messageTokens"
           control={control}
           render={({ field }) => (
-            <Field className="gap-1.5">
+            <Field>
               <FieldLabel>{studioT('Message Tokens')}</FieldLabel>
-              <FieldDescription className="mt-0 text-subtle-foreground">
+              <FieldDescription>
                 {studioT('Token count of unobserved messages that triggers observation (default: 30000)')}
               </FieldDescription>
               <Input
@@ -404,7 +398,6 @@ function ObserverFields() {
                   field.onChange(v === '' ? undefined : parseInt(v, 10));
                 }}
                 placeholder="30000"
-                className="bg-card"
                 disabled={readOnly}
               />
             </Field>
@@ -415,9 +408,9 @@ function ObserverFields() {
           name="memory.observationalMemory.observation.maxTokensPerBatch"
           control={control}
           render={({ field }) => (
-            <Field className="gap-1.5">
+            <Field>
               <FieldLabel>{studioT('Max Tokens Per Batch')}</FieldLabel>
-              <FieldDescription className="mt-0 text-subtle-foreground">
+              <FieldDescription>
                 {studioT('Maximum tokens per batch when observing multiple threads (default: 10000)')}
               </FieldDescription>
               <Input
@@ -430,7 +423,6 @@ function ObserverFields() {
                   field.onChange(v === '' ? undefined : parseInt(v, 10));
                 }}
                 placeholder="10000"
-                className="bg-card"
                 disabled={readOnly}
               />
             </Field>
@@ -441,9 +433,9 @@ function ObserverFields() {
           name="memory.observationalMemory.observation.bufferTokens"
           control={control}
           render={({ field }) => (
-            <Field className="gap-1.5">
+            <Field>
               <FieldLabel>{studioT('Buffer Tokens')}</FieldLabel>
-              <FieldDescription className="mt-0 text-subtle-foreground">
+              <FieldDescription>
                 {studioT(
                   'Token interval for async buffering (fraction of messageTokens or absolute count, empty to use default 0.2, set 0 to disable)',
                 )}
@@ -463,7 +455,6 @@ function ObserverFields() {
                   }
                 }}
                 placeholder="0.2"
-                className="bg-card"
                 disabled={readOnly}
               />
             </Field>
@@ -474,9 +465,9 @@ function ObserverFields() {
           name="memory.observationalMemory.observation.bufferActivation"
           control={control}
           render={({ field }) => (
-            <Field className="gap-1.5">
+            <Field>
               <FieldLabel>{studioT('Buffer Activation')}</FieldLabel>
-              <FieldDescription className="mt-0 text-subtle-foreground">
+              <FieldDescription>
                 {studioT('Ratio (0-1) of buffered observations to activate (default: 0.8)')}
               </FieldDescription>
               <Input
@@ -490,7 +481,6 @@ function ObserverFields() {
                   field.onChange(v === '' ? undefined : parseFloat(v));
                 }}
                 placeholder="0.8"
-                className="bg-card"
                 disabled={readOnly}
               />
             </Field>
@@ -501,9 +491,9 @@ function ObserverFields() {
           name="memory.observationalMemory.observation.blockAfter"
           control={control}
           render={({ field }) => (
-            <Field className="gap-1.5">
+            <Field>
               <FieldLabel>{studioT('Block After')}</FieldLabel>
-              <FieldDescription className="mt-0 text-subtle-foreground">
+              <FieldDescription>
                 {studioT('Multiplier or absolute token count for synchronous blocking (default: 1.2)')}
               </FieldDescription>
               <Input
@@ -516,7 +506,6 @@ function ObserverFields() {
                   field.onChange(v === '' ? undefined : parseFloat(v));
                 }}
                 placeholder="1.2"
-                className="bg-card"
                 disabled={readOnly}
               />
             </Field>
@@ -538,7 +527,7 @@ function ReflectorFields() {
       <div className="grid grid-cols-2 gap-4">
         <MemoryModelField
           role="reflector"
-          label="Model override"
+          label={studioT('Model override')}
           description={studioT('Override the default model for the reflector')}
         />
 
@@ -546,9 +535,9 @@ function ReflectorFields() {
           name="memory.observationalMemory.reflection.observationTokens"
           control={control}
           render={({ field }) => (
-            <Field className="gap-1.5">
+            <Field>
               <FieldLabel>{studioT('Observation Tokens')}</FieldLabel>
-              <FieldDescription className="mt-0 text-subtle-foreground">
+              <FieldDescription>
                 {studioT('Token count of observations that triggers reflection (default: 40000)')}
               </FieldDescription>
               <Input
@@ -561,7 +550,6 @@ function ReflectorFields() {
                   field.onChange(v === '' ? undefined : parseInt(v, 10));
                 }}
                 placeholder="40000"
-                className="bg-card"
                 disabled={readOnly}
               />
             </Field>
@@ -572,9 +560,9 @@ function ReflectorFields() {
           name="memory.observationalMemory.reflection.blockAfter"
           control={control}
           render={({ field }) => (
-            <Field className="gap-1.5">
+            <Field>
               <FieldLabel>{studioT('Block After')}</FieldLabel>
-              <FieldDescription className="mt-0 text-subtle-foreground">
+              <FieldDescription>
                 {studioT('Multiplier or absolute token count for synchronous blocking (default: 1.2)')}
               </FieldDescription>
               <Input
@@ -587,7 +575,6 @@ function ReflectorFields() {
                   field.onChange(v === '' ? undefined : parseFloat(v));
                 }}
                 placeholder="1.2"
-                className="bg-card"
                 disabled={readOnly}
               />
             </Field>
@@ -598,9 +585,9 @@ function ReflectorFields() {
           name="memory.observationalMemory.reflection.bufferActivation"
           control={control}
           render={({ field }) => (
-            <Field className="gap-1.5">
+            <Field>
               <FieldLabel>{studioT('Buffer Activation')}</FieldLabel>
-              <FieldDescription className="mt-0 text-subtle-foreground">
+              <FieldDescription>
                 {studioT('Ratio (0-1) controlling when async reflection buffering starts')}
               </FieldDescription>
               <Input
@@ -614,7 +601,6 @@ function ReflectorFields() {
                   field.onChange(v === '' ? undefined : parseFloat(v));
                 }}
                 placeholder="0.8"
-                className="bg-card"
                 disabled={readOnly}
               />
             </Field>
@@ -653,9 +639,9 @@ function MemoryModelField({
   const model = useWatch({ control: form.control, name: modelPath }) ?? '';
 
   return (
-    <Field className="col-span-2 gap-1.5">
+    <Field className="col-span-2">
       <FieldLabel>{label}</FieldLabel>
-      <FieldDescription className="mt-0 text-subtle-foreground">{description}</FieldDescription>
+      <FieldDescription>{description}</FieldDescription>
       <ModelField
         readOnly={readOnly}
         value={{ provider, model }}

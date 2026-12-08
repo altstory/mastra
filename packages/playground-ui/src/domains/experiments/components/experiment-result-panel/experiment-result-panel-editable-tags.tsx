@@ -1,11 +1,11 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { ExperimentResultsTagPicker } from '../experiment-results-tag-picker';
 import { useExperimentResultPanel } from './experiment-result-panel-context';
 import { ComputedTag } from '@/domains/observability';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
 import { usePendingAction } from '@/hooks/use-pending-action';
+import { t as studioT } from '@/lib/i18n';
 import { toast } from '@/utils/toast';
 
 export function ExperimentResultPanelEditableTags({
@@ -19,7 +19,12 @@ export function ExperimentResultPanelEditableTags({
 }) {
   const { result } = useExperimentResultPanel();
   const tagging = usePendingAction(onTagsChange, {
-    onError: error => toast.error(`Failed to update tags: ${error instanceof Error ? error.message : 'Unknown error'}`),
+    onError: error =>
+      toast.error(
+        studioT('Failed to update tags: {value0}', {
+          value0: error instanceof Error ? error.message : 'Unknown error',
+        }),
+      ),
   });
   return (
     <div className="flex flex-wrap items-center justify-end gap-1.5">

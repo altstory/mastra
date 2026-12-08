@@ -1,11 +1,11 @@
 import type { EntityLearningProgressResponse, SignalCatalogEntry } from '@mastra/client-js';
 import type { CSSProperties, ReactNode } from 'react';
 import { Button } from '../../../ds/components/Button';
-import { Card } from '../../../ds/components/Card';
+import { Card, CardContent } from '../../../ds/components/Card';
 import type { LinkComponent } from '../../../ds/types/link-component';
-
-import { getSignalColor } from '../signal-colors';
+import { getSignalBadgeVariant, getSignalColor } from '../signal-colors';
 import { BUILT_IN_SIGNAL_CATALOG, orderedSignals, signalDescription, signalLabel } from '../signal-formatting';
+import { Badge } from '@/ds/components/Badge';
 import { Metadata } from '@/ds/components/Metadata';
 import { Txt } from '@/ds/components/Txt';
 import { IconChip } from '@/ds/icons/central/IconChip';
@@ -13,7 +13,6 @@ import { IconSquareArrowTopRight } from '@/ds/icons/central/IconSquareArrowTopRi
 import { TraceIcon } from '@/ds/icons/TraceIcon';
 import { raisedSurfaceStyle } from '@/ds/primitives/raised-surface';
 import { textStyle } from '@/ds/primitives/text';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
 
 import { Trans } from '@/lib/i18n/trans';
@@ -24,6 +23,12 @@ const traceRows = [
   ['tool.search_docs', '340ms'],
   ['workflow.support', '2.8s'],
 ];
+
+const SIGNAL_STATUS_LABEL: Record<SignalCatalogEntry['status'], string> = {
+  collecting: 'Collecting',
+  processing: 'Processing',
+  ready: 'Ready',
+};
 
 const signalStyle = (label: string): CSSProperties => ({
   color: getSignalColor(label),
@@ -185,8 +190,8 @@ export function PendingSignalProgress({
                 <Txt font="body" as="span" variant="subheading" style={signalStyle(signal.name)}>
                   {signalLabel(catalog, signal.name)}
                 </Txt>
-                <Txt font="body" as="span" variant="caption" tone="muted" className="capitalize">
-                  {signal.status}
+                <Txt font="body" as="span" variant="caption" tone="muted">
+                  {SIGNAL_STATUS_LABEL[signal.status]}
                 </Txt>
               </div>
               {signalDescription(catalog, signal.name) ? (
@@ -233,15 +238,15 @@ export const SignalsEmptyState = ({
   }));
 
   return (
-    <section className="min-h-full w-full bg-sidebar p-6 md:px-10 lg:px-12 xl:px-[4.375rem]">
+    <section className="min-h-full w-full bg-sidebar p-6 md:px-8 lg:px-12 xl:px-16">
       <div className="mx-auto w-full max-w-260">
         <header>
-          <Txt variant="eyebrow" tone="muted" className="flex items-center gap-2">
-            <Trans
-              id="{part0} Trace Intelligence"
-              values={{ part0: <span aria-hidden="true" className="size-2 rounded-full bg-brand-green-indicator" /> }}
-            />
-          </Txt>
+          <p className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="size-2 rounded-full bg-brand-green-indicator" />
+            <Txt as="span" variant="eyebrow" tone="muted">
+              {studioT('Trace Intelligence')}
+            </Txt>
+          </p>
           <Txt as="h1" variant="display" tone="ink" className="mt-2">
             {studioT('Understand what drives every agent interaction')}
           </Txt>
@@ -255,19 +260,19 @@ export const SignalsEmptyState = ({
         <div
           role="list"
           aria-label={studioT('Trace Intelligence analysis pipeline')}
-          className="mt-14 grid gap-4 lg:grid-cols-[17.5rem_4.5rem_17.5rem_4.5rem_minmax(0,1fr)] lg:gap-0"
+          className="mt-12 grid gap-4 lg:grid-cols-[17.5rem_4.5rem_17.5rem_4.5rem_minmax(0,1fr)] lg:gap-0"
         >
-          <div role="listitem" className="min-h-50 p-5">
+          <div role="listitem" className="min-h-50 p-4">
             <Txt as="h2" variant="heading" tone="ink">
               {studioT('Traces')}
             </Txt>
             <Txt variant="caption" tone="muted" className="mt-0.5">
               {studioT('Every agent interaction')}
             </Txt>
-            <Txt variant="eyebrow" tone="muted" className="mt-5">
+            <Txt variant="eyebrow" tone="muted" className="mt-4">
               {studioT('Input')}
             </Txt>
-            <div className="mt-2.5 space-y-2">
+            <div className="mt-2 space-y-2">
               {traceRows.map(([name, duration]) => (
                 <div
                   className={cn(raisedSurfaceStyle, 'flex items-center justify-between rounded px-3 py-1.5')}
@@ -286,59 +291,51 @@ export const SignalsEmptyState = ({
 
           <PipelineConnector />
 
-          <Card
-            as="div"
-            role="listitem"
-            className="flex min-h-50 flex-col items-center p-5 text-center"
-            elevation="raised"
-          >
-            <Txt as="h2" variant="heading" tone="ink">
-              {studioT('Trace Intelligence')}
-            </Txt>
-            <Txt variant="caption" tone="muted" className="mt-0.5">
-              {studioT('Finds recurring themes')}
-            </Txt>
-            <div
-              aria-hidden="true"
-              className="mt-5 flex size-14 items-center justify-center rounded-full border border-brand-green-indicator bg-fill-subtle"
-            >
-              <IconChip className="size-icon-md text-brand-green-indicator" />
-            </div>
-            <Txt variant="meta" tone="muted" className="mt-3 max-w-40">
-              {studioT('Clusters similar trace signals into themes for each dimension')}
-            </Txt>
+          <Card as="div" role="listitem" className="min-h-50" elevation="raised">
+            <CardContent>
+              <div className="flex flex-col items-center">
+                <Txt as="h2" variant="heading" tone="ink" align="center">
+                  {studioT('Trace Intelligence')}
+                </Txt>
+                <Txt variant="caption" tone="muted" align="center" className="mt-0.5">
+                  {studioT('Finds recurring themes')}
+                </Txt>
+                <div
+                  aria-hidden="true"
+                  className="mt-4 flex size-14 items-center justify-center rounded-full border border-brand-green-indicator bg-fill-subtle"
+                >
+                  <IconChip tone="green" className="size-icon-md" />
+                </div>
+                <Txt variant="meta" tone="muted" align="center" className="mt-3 max-w-40">
+                  {studioT('Clusters similar trace signals into themes for each dimension')}
+                </Txt>
+              </div>
+            </CardContent>
           </Card>
 
           <PipelineConnector />
 
-          <div role="listitem" className="min-h-50 p-5">
+          <div role="listitem" className="min-h-50 p-4">
             <Txt as="h2" variant="heading" tone="ink">
               {studioT('Theme analysis')}
             </Txt>
             <Txt variant="caption" tone="muted" className="mt-0.5">
               {studioT('How recurring patterns connect')}
             </Txt>
-            <Txt variant="eyebrow" tone="muted" className="mt-5">
+            <Txt variant="eyebrow" tone="muted" className="mt-4">
               {studioT('Output')}
             </Txt>
             <div className="mt-3 flex flex-wrap gap-2">
               {signalDefinitions.map(signal => (
-                <Txt
-                  as="span"
-                  variant="column"
-                  className="inline-flex items-center gap-2 rounded border border-border bg-card px-2.5 py-1.5"
-                  key={signal.key}
-                  style={signalStyle(signal.key)}
-                >
-                  <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                <Badge key={signal.key} variant={getSignalBadgeVariant(signal.key)} emphasis="subtle" indicator="dot">
                   {signal.label}
-                </Txt>
+                </Badge>
               ))}
             </div>
           </div>
         </div>
 
-        <section className="mt-10" aria-labelledby="signal-definitions-heading">
+        <section className="mt-12" aria-labelledby="signal-definitions-heading">
           <Txt as="h2" variant="heading" tone="ink" id="signal-definitions-heading">
             {studioT('What each trace signal means')}
           </Txt>
@@ -358,7 +355,7 @@ export const SignalsEmptyState = ({
           </ul>
         </section>
 
-        <aside className="mt-9 rounded-md bg-nested px-5 py-4">
+        <aside className="mt-8 rounded-md bg-nested p-4">
           <div className="flex min-w-0 items-start gap-3">
             <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-warning-indicator" />
             <div className="min-w-0 flex-1">

@@ -44,7 +44,7 @@ function LatestSkip({ latest }: { latest: RuleLatestSkip }) {
   useLocale();
   const { url, title } = latest;
   return (
-    <Txt as="p" variant="caption" tone="muted" className="min-w-0 truncate">
+    <Txt as="p" variant="caption" tone="muted" truncate className="min-w-0">
       {url ? (
         <a href={url} target="_blank" rel="noreferrer" className="underline">
           {studioT('Latest:')} {title}

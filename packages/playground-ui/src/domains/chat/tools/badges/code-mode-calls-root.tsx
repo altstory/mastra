@@ -1,10 +1,10 @@
-import { t as studioT } from '@/lib/i18n';
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { CodeModeCallRow as CodeModeCallRowData } from '../code-mode';
 import { CodeModeCallRow } from './code-mode-call-row';
 import { Button } from '@/ds/components/Button';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 /** Rows shown from the start and from the end of a long list; the ones between fold behind a control. */
 const HEAD_ROWS = 10;
@@ -73,9 +73,11 @@ export function CodeModeCallsRoot({
         ),
       )}
       {omitted > 0 && (
-        <Txt as="p" variant="meta" tone="muted" className="px-1.5 py-1" data-testid="code-mode-calls-omitted">
-          {moreCalls(omitted)} not recorded
-        </Txt>
+        <div className="px-1.5 py-1">
+          <Txt as="p" variant="meta" tone="muted" data-testid="code-mode-calls-omitted">
+            {moreCalls(omitted)} {studioT('not recorded')}
+          </Txt>
+        </div>
       )}
     </div>
   );

@@ -8,12 +8,13 @@ import { defaultModelPack, LEGACY_MODEL_PACK_ID, legacyModelPackSet, MODEL_PACKS
 import type { ModelPack, ModelPackModel, ModelPackSet, AvailableModelOption } from './model-packs';
 import { PACK_CARD_CLASS, PACK_HEADER_CLASS, PACK_LIST_CLASS } from './pack-layout';
 import { Button } from '@/ds/components/Button';
-
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ds/components/Collapsible';
+
 import { DisclosureChevron } from '@/ds/components/DisclosureChevron';
 import { Txt } from '@/ds/components/Txt';
 import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 import { formatModelName } from '@/utils/model';
 
@@ -191,13 +192,13 @@ export function ModelPackList({ label, packSet, models, startModelId, readOnly, 
         <Collapsible open={showOtherPacks} onOpenChange={setShowOtherPacks}>
           <CollapsibleTrigger
             render={
-              <Button variant="ghost" size="sm" className="w-full justify-between" iconEnd={<DisclosureChevron />}>
+              <Button variant="ghost" size="sm" align="start" className="w-full" iconEnd={<DisclosureChevron />}>
                 {studioT('Other packs (')}
                 {otherPacks.length})
               </Button>
             }
           />
-          <CollapsibleContent className="pt-1">
+          <CollapsibleContent gap="title">
             <ul aria-label={studioT('Other packs')} className="flex flex-col gap-2">
               {otherPacks.map(renderPack)}
             </ul>
@@ -215,7 +216,7 @@ export function ModelPackList({ label, packSet, models, startModelId, readOnly, 
         </Txt>
       )}
       {!creating && error && (
-        <Txt as="p" variant="caption" className="text-destructive-foreground" role="alert">
+        <Txt as="p" variant="caption" tone="destructive" role="alert">
           {error}
         </Txt>
       )}

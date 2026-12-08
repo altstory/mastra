@@ -1,13 +1,13 @@
-import { t as studioT } from '@/lib/i18n';
 import type { FactoryUserSession } from '@mastra/client-js';
 import { useState } from 'react';
 import type { SessionHostData } from '../context/SessionHostContext';
-
 import { useChatTranscript } from '../context/useChatTranscript';
 import { TakeoverBillingMessage } from './TakeoverBillingMessage';
+
 import { AlertDialog } from '@/ds/components/AlertDialog';
 import { Button } from '@/ds/components/Button';
 import { toast } from '@/ds/components/Toaster';
+import { t as studioT } from '@/lib/i18n';
 
 export function TakeOwnershipDialog({
   session,
@@ -26,7 +26,7 @@ export function TakeOwnershipDialog({
       await takeOwnership({ sessionId: session.sessionId, expectedOwnerId: session.userId });
       toast('You own this session now');
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to take ownership');
+      toast.error(error instanceof Error ? error.message : studioT('Failed to take ownership'));
     } finally {
       setTaking(false);
     }
@@ -37,21 +37,25 @@ export function TakeOwnershipDialog({
       <AlertDialog.Trigger
         render={
           <Button type="button" variant="ghost" size="sm" className="ml-auto shrink-0" loading={taking}>
-            Take ownership
+            {studioT('Take ownership')}
           </Button>
         }
       />
       <AlertDialog.Content>
         <AlertDialog.Header>
-          <AlertDialog.Title>Take {ownerLabel}’s session?</AlertDialog.Title>
+          <AlertDialog.Title>
+            {studioT('Take')}
+            {ownerLabel}
+            {studioT('’s session?')}
+          </AlertDialog.Title>
           <AlertDialog.Description>
             <TakeoverBillingMessage ownerLabel={ownerLabel} />
-            {busy && ' The running agent stops.'}
+            {busy && studioT('The running agent stops.')}
           </AlertDialog.Description>
         </AlertDialog.Header>
         <AlertDialog.Footer>
           <AlertDialog.Cancel>{studioT('Cancel')}</AlertDialog.Cancel>
-          <AlertDialog.Action onClick={() => void take()}>Take ownership</AlertDialog.Action>
+          <AlertDialog.Action onClick={() => void take()}>{studioT('Take ownership')}</AlertDialog.Action>
         </AlertDialog.Footer>
       </AlertDialog.Content>
     </AlertDialog>

@@ -1,5 +1,4 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 import type { GetWorkflowResponse } from '@mastra/client-js';
 import { useState } from 'react';
 import { SchemaField } from '../schema-settings/schema-field';
@@ -11,6 +10,7 @@ import { Collapsible, CollapsibleContent } from '@/ds/components/Collapsible';
 import { Field, FieldLabel } from '@/ds/components/Field';
 import { Notice } from '@/ds/components/Notice';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ds/components/Select';
+import { t as studioT } from '@/lib/i18n';
 
 export type SourceType = 'custom' | 'agent' | 'workflow' | 'scorer';
 type SchemaValue = Record<string, unknown> | null;
@@ -113,7 +113,7 @@ export function SchemaConfigSection({
     <Field className="w-40">
       <FieldLabel size="bigger">{studioT('Import From')}</FieldLabel>
       <Select value={source} onValueChange={pickSource} disabled={disabled}>
-        <SelectTrigger aria-label="Import from" size="sm" className="w-40">
+        <SelectTrigger aria-label={studioT('Import from')} size="sm" className="w-40">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -132,54 +132,56 @@ export function SchemaConfigSection({
     <Collapsible open={isOpen} onOpenChange={setIsOpen}>
       <SchemaConfigSectionTrigger />
 
-      <CollapsibleContent className="space-y-4 pt-4">
-        <Notice variant="info" title={studioT('JSON Schema Format')}>
-          <Notice.Message>
-            {studioT('Schemas use')}{' '}
-            <a
-              href="https://json-schema.org/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline hover:text-info-indicator"
-            >
-              {studioT('JSON Schema')}
-            </a>{' '}
-            {studioT('for validation and type checking.')}
-          </Notice.Message>
-        </Notice>
+      <CollapsibleContent gap="blocks">
+        <div className="flex flex-col gap-4">
+          <Notice variant="info" title={studioT('JSON Schema Format')}>
+            <Notice.Message>
+              {studioT('Schemas use')}{' '}
+              <a
+                href="https://json-schema.org/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-info-indicator"
+              >
+                {studioT('JSON Schema')}
+              </a>{' '}
+              {studioT('for validation and type checking.')}
+            </Notice.Message>
+          </Notice>
 
-        <SchemaSourcePicker
-          source={source}
-          importFrom={importFrom}
-          workflows={workflows}
-          onLoadWorkflowSchema={onLoadWorkflowSchema}
-          onImport={importSchemas}
-          onStartImport={startImport}
-          disabled={disabled}
-        />
+          <SchemaSourcePicker
+            source={source}
+            importFrom={importFrom}
+            workflows={workflows}
+            onLoadWorkflowSchema={onLoadWorkflowSchema}
+            onImport={importSchemas}
+            onStartImport={startImport}
+            disabled={disabled}
+          />
 
-        <SchemaField
-          label={studioT('Input Schema')}
-          value={value.inputSchema}
-          onChange={inputSchema => onChange(current => ({ ...current, inputSchema }))}
-          sourceSchema={offered && toSchemaValue(offered.inputSchema)}
-          autoPopulate={offered !== undefined}
-        />
+          <SchemaField
+            label={studioT('Input Schema')}
+            value={value.inputSchema}
+            onChange={inputSchema => onChange(current => ({ ...current, inputSchema }))}
+            sourceSchema={offered && toSchemaValue(offered.inputSchema)}
+            autoPopulate={offered !== undefined}
+          />
 
-        <SchemaField
-          label={studioT('Ground Truth Schema')}
-          value={value.outputSchema}
-          onChange={outputSchema => onChange(current => ({ ...current, outputSchema }))}
-          sourceSchema={offered && toSchemaValue(offered.outputSchema)}
-          autoPopulate={offered !== undefined}
-        />
+          <SchemaField
+            label={studioT('Ground Truth Schema')}
+            value={value.outputSchema}
+            onChange={outputSchema => onChange(current => ({ ...current, outputSchema }))}
+            sourceSchema={offered && toSchemaValue(offered.outputSchema)}
+            autoPopulate={offered !== undefined}
+          />
 
-        <SchemaField
-          label={studioT('Request Context Schema')}
-          value={value.requestContextSchema}
-          onChange={requestContextSchema => onChange(current => ({ ...current, requestContextSchema }))}
-          autoPopulate={false}
-        />
+          <SchemaField
+            label={studioT('Request Context Schema')}
+            value={value.requestContextSchema}
+            onChange={requestContextSchema => onChange(current => ({ ...current, requestContextSchema }))}
+            autoPopulate={false}
+          />
+        </div>
       </CollapsibleContent>
     </Collapsible>
   );

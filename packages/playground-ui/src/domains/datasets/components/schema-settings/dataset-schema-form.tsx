@@ -1,10 +1,11 @@
-import { t as studioT } from '@/lib/i18n';
 import { Controller, useForm } from 'react-hook-form';
 import type { DatasetSchemaDialogProps, DatasetSchemaFormValues, SchemaKey } from './dataset-schema-dialog';
 import { SchemaEditorPane } from './schema-editor-pane';
 import { DialogAction, DialogBody, DialogCancel, DialogFooter } from '@/ds/components/Dialog';
 import { Notice } from '@/ds/components/Notice';
 import { Tab, TabContent, TabList, Tabs } from '@/ds/components/Tabs';
+import { t as studioT } from '@/lib/i18n';
+
 import { toast } from '@/utils/toast';
 
 export interface DatasetSchemaFormProps {
@@ -62,7 +63,7 @@ export function DatasetSchemaForm({ dataset, onSave, onSaved }: DatasetSchemaFor
   return (
     <>
       <DialogBody layout="fill">
-        <Tabs defaultTab={SCHEMA_TABS[0].key} className="flex min-h-0 flex-1 flex-col">
+        <Tabs defaultTab={SCHEMA_TABS[0].key} layout="fill" className="min-h-0 flex-1">
           <TabList>
             {SCHEMA_TABS.map(({ key, label }) => (
               <Tab key={key} value={key}>

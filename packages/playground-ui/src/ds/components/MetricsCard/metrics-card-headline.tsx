@@ -1,5 +1,5 @@
+import { metricsCardStaleStyles } from './metrics-card-root';
 import { Skeleton } from '@/ds/components/Skeleton';
-
 import { useLocale } from '@/lib/i18n';
 
 import { Trans } from '@/lib/i18n/trans';
@@ -26,7 +26,7 @@ export function MetricsCardHeadline({
 }) {
   useLocale();
   return (
-    <div className={cn('grid gap-1.5', className)}>
+    <div className={cn('grid gap-1.5', metricsCardStaleStyles, className)}>
       <h3 className="text-body-sm text-muted-foreground">{label}</h3>
       <span className="flex items-baseline gap-2">
         <span
@@ -46,12 +46,13 @@ export function MetricsCardHeadline({
             value
           )}
         </span>
-        {!isLoading && change && (
-          // Trimmed like the value, so its line box doesn't make the row taller than while loading.
-          <span className="text-body-sm text-muted-foreground tabular-nums [text-box:trim-both_cap_alphabetic]">
-            <Trans id="{part0} vs previous" values={{ part0: change }} />
-          </span>
-        )}
+        {!isLoading &&
+          change && (
+            // Trimmed like the value, so its line box doesn't make the row taller than while loading.
+            <span className="text-body-sm text-muted-foreground tabular-nums [text-box:trim-both_cap_alphabetic]">
+              <Trans id="{part0} vs previous" values={{ part0: change }} />
+            </span>
+          )}
       </span>
     </div>
   );

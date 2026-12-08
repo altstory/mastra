@@ -1,13 +1,14 @@
 import * as React from 'react';
-
 import type { RuleGroup } from '../types';
 import { createDefaultRule } from '../utils';
 
 import { canMoveInto, duplicateNode, getNode, insertNode, isRule, moveNode } from './rule-tree';
 import type { RuleNode, RulePath } from './rule-tree';
+
 import { fieldOf, gripOf, useRuleTree } from './rule-tree-context';
 import { DropdownMenu } from '@/ds/components/DropdownMenu';
 import { IconDotGrid2x3 } from '@/ds/icons/central/IconDotGrid2x3';
+import { t as studioT } from '@/lib/i18n';
 
 /** The grip: drag it to reorder the row in its group, or click it for everything else the row can do. */
 export function RuleGrip({
@@ -61,11 +62,12 @@ export function RuleGrip({
       <DropdownMenu.Trigger
         {...move.gripProps(path)}
         data-rule-grip=""
+        aria-label={studioT('{value0} actions', { value0: isRule(node) ? 'Rule' : 'Group' })}
         variant="ghost"
         size="icon-sm"
-        aria-label={`${isRule(node) ? 'Rule' : 'Group'} actions`}
-        tooltip="Drag to move, or click for more actions."
-        className="shrink-0 cursor-grab active:cursor-grabbing"
+        grip
+        tooltip={studioT('Drag to move, or click for more actions.')}
+        className="shrink-0"
         onClick={event => {
           // The click that ends a move opens nothing. Base UI's own click handler would still open the menu, for
           // example after a key press mid-drag resets how it tracks the press, so it is stopped here too.
@@ -79,35 +81,39 @@ export function RuleGrip({
         <IconDotGrid2x3 />
       </DropdownMenu.Trigger>
       <DropdownMenu.Content align="start" finalFocus={takeMenuFocus}>
-        <DropdownMenu.Item onSelect={() => insertRule(index)}>Add rule above</DropdownMenu.Item>
-        <DropdownMenu.Item onSelect={() => insertRule(index + 1)}>Add rule below</DropdownMenu.Item>
-        <DropdownMenu.Item onSelect={duplicate}>Duplicate {noun}</DropdownMenu.Item>
+        <DropdownMenu.Item onSelect={() => insertRule(index)}>{studioT('Add rule above')}</DropdownMenu.Item>
+        <DropdownMenu.Item onSelect={() => insertRule(index + 1)}>{studioT('Add rule below')}</DropdownMenu.Item>
+        <DropdownMenu.Item onSelect={duplicate}>
+          {studioT('Duplicate')}
+          {noun}
+        </DropdownMenu.Item>
         <DropdownMenu.Separator />
         <DropdownMenu.Item disabled={index === 0} onSelect={() => moveTo(groupPath, index - 1)}>
-          Move up
+          {studioT('Move up')}
         </DropdownMenu.Item>
         <DropdownMenu.Item
           disabled={index === siblings - 1}
           // Gap positions count the row itself, so the gap after the next row is two places on.
           onSelect={() => moveTo(groupPath, index + 2)}
         >
-          Move down
+          {studioT('Move down')}
         </DropdownMenu.Item>
         {canMoveIn && (
           <DropdownMenu.Item onSelect={() => moveTo(abovePath, above.conditions.length)}>
-            Move into group above
+            {studioT('Move into group above')}
           </DropdownMenu.Item>
         )}
         {canMoveOut && (
           <DropdownMenu.Item
             onSelect={() => moveTo(groupPath.slice(0, -1), (groupPath[groupPath.length - 1] ?? 0) + 1)}
           >
-            Move out of group
+            {studioT('Move out of group')}
           </DropdownMenu.Item>
         )}
         <DropdownMenu.Separator />
         <DropdownMenu.Item variant="destructive" onSelect={() => onRemove({ fromMenu: true })}>
-          Remove {noun}
+          {studioT('Remove')}
+          {noun}
         </DropdownMenu.Item>
       </DropdownMenu.Content>
     </DropdownMenu>

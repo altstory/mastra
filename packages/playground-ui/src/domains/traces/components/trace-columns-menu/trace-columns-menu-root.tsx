@@ -4,6 +4,7 @@ import type { TraceColumnPreferences } from '../../trace-list-columns';
 import { TraceColumnsMenuContext } from './trace-columns-menu-context';
 import { DropdownMenu } from '@/ds/components/DropdownMenu';
 import { IconColumns3 } from '@/ds/icons/central/IconColumns3';
+import { t as studioT } from '@/lib/i18n';
 
 export type TraceColumnsMenuProps = {
   /** The active column selection. The host owns it (and its persistence). */
@@ -22,7 +23,7 @@ export function TraceColumnsMenuRoot({ value, onChange, dialog, children }: Trac
   return (
     <TraceColumnsMenuContext.Provider value={{ value, onChange, isMetadataDialogOpen, setMetadataDialogOpen }}>
       <DropdownMenu>
-        <DropdownMenu.Trigger size="icon-sm" tooltip="Columns">
+        <DropdownMenu.Trigger size="icon-sm" tooltip={studioT('Columns')}>
           <IconColumns3 aria-hidden />
         </DropdownMenu.Trigger>
         <DropdownMenu.Content align="start" className="min-w-56">

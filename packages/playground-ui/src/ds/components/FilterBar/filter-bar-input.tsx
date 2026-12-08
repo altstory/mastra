@@ -31,8 +31,8 @@ import { MENU_SIDE_OFFSET } from '@/ds/primitives/menu-item';
 import { passwordManagerOptOutProps } from '@/ds/primitives/password-manager-autofill';
 import { usePortalContainer } from '@/ds/primitives/portal-container';
 import { useIsApplePlatform } from '@/hooks/use-keyboard-shortcut-label';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 type Step = 'field' | 'operator' | 'value';
@@ -455,7 +455,7 @@ function FilterBarInputImpl({
                     <>
                       <FilterBarFieldLabel field={f} />
                       {f === customOption && (
-                        <span className="min-w-0 truncate text-muted-foreground">Custom field</span>
+                        <span className="min-w-0 truncate text-muted-foreground">{studioT('Custom field')}</span>
                       )}
                       {f.search && query !== '' && (
                         <span className="min-w-0 truncate text-muted-foreground">

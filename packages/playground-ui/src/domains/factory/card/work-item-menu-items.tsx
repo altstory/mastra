@@ -1,9 +1,8 @@
-import { t as studioT } from '@/lib/i18n';
 import type { FactoryDecisionSummary, InstalledBoardInfo, WorkItem } from '@mastra/client-js';
 import type { ReactElement } from 'react';
-
 import { BoardStageIcon } from '../board';
 import { CARD_SOURCES } from '../board/card-sources';
+
 import { canMoveTo, canStartRun } from './board-card-state';
 import type { BoardCardOwner } from './board-card-state';
 import { boardLoop } from './board-flow';
@@ -17,6 +16,7 @@ import { IconArrowBoxRight } from '@/ds/icons/central/IconArrowBoxRight';
 import { IconArrowUpRight } from '@/ds/icons/central/IconArrowUpRight';
 import { IconCircleBanSign } from '@/ds/icons/central/IconCircleBanSign';
 import { TrashIcon } from '@/ds/icons/TrashIcon';
+import { t as studioT } from '@/lib/i18n';
 
 export interface WorkItemMenuProps {
   item: WorkItem;
@@ -102,16 +102,16 @@ export function WorkItemMenuItems({
           disabled={runsBlocked || !ownerCurrent || approvingDecisionId === suggestionForThisBoard.id}
           onClick={() => onApproveProposal(suggestionForThisBoard.id)}
         >
-          <ActionIcon label={proposedRunLabel ?? 'Start run'} />
+          <ActionIcon label={proposedRunLabel ?? studioT('Start run')} />
           <span>
-            {approvingDecisionId === suggestionForThisBoard.id ? studioT('Starting…') : 'Start suggested run'}
+            {approvingDecisionId === suggestionForThisBoard.id ? studioT('Starting…') : studioT('Start suggested run')}
           </span>
         </DropdownMenu.Item>
       )}
       {suggestionForThisBoard !== undefined && (
         <DropdownMenu.Item disabled={yourRequestInFlight} onClick={() => onDismissProposal(suggestionForThisBoard.id)}>
           <IconCircleBanSign aria-hidden />
-          <span>Dismiss suggested run</span>
+          <span>{studioT('Dismiss suggested run')}</span>
         </DropdownMenu.Item>
       )}
       {item.url !== null && (
@@ -131,7 +131,9 @@ export function WorkItemMenuItems({
           >
             <BoardStageIcon stage={stage.id} kind={stage.kind} decorative />
             <span>
-              {stage.id === board?.flow?.completed ? `Mark ${stage.label.toLowerCase()}` : `Move to ${stage.label}`}
+              {stage.id === board?.flow?.completed
+                ? studioT('Mark {value0}', { value0: stage.label.toLowerCase() })
+                : studioT('Move to {value0}', { value0: stage.label })}
             </span>
           </DropdownMenu.Item>
         ))}
@@ -139,7 +141,7 @@ export function WorkItemMenuItems({
         <DropdownMenu.Sub>
           <DropdownMenu.SubTrigger disabled={yourRequestInFlight}>
             <IconArrowBoxRight aria-hidden />
-            <span>Move to board</span>
+            <span>{studioT('Move to board')}</span>
           </DropdownMenu.SubTrigger>
           <DropdownMenu.SubContent>
             {otherBoards.map(target => (

@@ -5,8 +5,8 @@ import { ModelPackTimeline } from './model-pack-timeline';
 import { MODEL_PACK_NAME_MAX } from './model-packs';
 import type { ModelPack, ModelPackModel, ModelPackSet, AvailableModelOption } from './model-packs';
 import { Button } from '@/ds/components/Button';
-
 import { Input } from '@/ds/components/Input';
+
 import { Txt } from '@/ds/components/Txt';
 import { SettingsRow } from '@/ds/new/settings';
 import { t as studioT, useLocale } from '@/lib/i18n';
@@ -61,12 +61,12 @@ export function ModelPackEditor({ packSet, models, onSave, onCancel }: ModelPack
       </SettingsRow>
       <ModelPackTimeline entries={entries} models={models} disabled={saving} onChange={setEntries} />
       {submitted && entries.length === 0 && (
-        <Txt as="p" variant="caption" className="text-destructive-foreground" role="alert">
+        <Txt as="p" variant="caption" tone="destructive" role="alert">
           {studioT('Choose a model before saving.')}
         </Txt>
       )}
       {error && (
-        <Txt as="p" variant="caption" className="text-destructive-foreground" role="alert">
+        <Txt as="p" variant="caption" tone="destructive" role="alert">
           {error}
         </Txt>
       )}

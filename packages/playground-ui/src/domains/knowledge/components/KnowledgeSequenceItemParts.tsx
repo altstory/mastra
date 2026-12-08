@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-
 import { knowledgePageRefIndex } from '../lib/pageRefs';
 import type { KnowledgePageRefIndex } from '../lib/pageRefs';
+
 import type { KnowledgePagePayload } from '../pageTypes';
 import { KnowledgeDetailSection, KnowledgeLinkedMarkdown } from './KnowledgePageDetail';
 import type { KnowledgeExplorerSequenceInfo, KnowledgeExplorerSequenceItem } from './KnowledgePageExplorer';
-
 import { Badge } from '@/ds/components/Badge';
 import { Button } from '@/ds/components/Button';
+
 import { Input } from '@/ds/components/Input';
 import { SearchInput } from '@/ds/components/SearchInput';
 import { SkeletonText } from '@/ds/components/Skeleton';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 /** Every item, only untyped items, or one declared type. */
 export type KnowledgeSequenceTypeFilter = { kind: 'all' } | { kind: 'untyped' } | { kind: 'type'; type: string };
@@ -112,19 +113,19 @@ function ItemRow({
           </Badge>
         ) : null}
         {item.occurredAt ? (
-          <Txt as="span" variant="caption" tone="muted" className="tabular-nums">
+          <Txt as="span" variant="caption" tone="muted" numeric>
             <time dateTime={item.occurredAt}>{timeFormat.format(new Date(item.occurredAt))}</time>
           </Txt>
         ) : null}
         {item.editedAt && !item.deletedAt ? (
           <Txt as="span" variant="caption" tone="muted">
-            (edited)
+            {studioT('(edited)')}
           </Txt>
         ) : null}
       </div>
       {item.deletedAt ? (
-        <Txt variant="body-sm" tone="muted" className="italic">
-          Deleted
+        <Txt variant="body-sm" tone="muted">
+          {studioT('Deleted')}
         </Txt>
       ) : (
         <>
@@ -134,7 +135,7 @@ function ItemRow({
                 {item.title}
               </Button>
             ) : (
-              <Txt as="strong" variant="body-sm" tone="ink" className="wrap-anywhere">
+              <Txt as="strong" variant="body-sm" tone="ink" wrap="anywhere">
                 {item.title}
               </Txt>
             )
@@ -150,7 +151,7 @@ function ItemRow({
             </div>
           ) : null}
           {item.links.length ? (
-            <ul aria-label="Links" className="flex flex-col gap-0.5">
+            <ul aria-label={studioT('Links')} className="flex flex-col gap-0.5">
               {item.links.map(link => (
                 <li key={link.url}>
                   <a href={link.url} target="_blank" rel="noreferrer" className="wrap-anywhere underline">
@@ -187,7 +188,7 @@ function ItemRow({
 }
 
 export function KnowledgeSequenceItemsRoot({ children }: { children: ReactNode }) {
-  return <KnowledgeDetailSection label="Items">{children}</KnowledgeDetailSection>;
+  return <KnowledgeDetailSection label={studioT('Items')}>{children}</KnowledgeDetailSection>;
 }
 
 export function KnowledgeSequenceItemsSchema({ info }: { info: KnowledgeExplorerSequenceInfo }) {
@@ -198,8 +199,11 @@ export function KnowledgeSequenceItemsSchema({ info }: { info: KnowledgeExplorer
       {itemSchema ? (
         <Txt as="p" variant="caption" tone="muted" title={itemSchema.resolved?.description}>
           {itemSchema.schemaMissing
-            ? `Schema ${itemSchema.name} is not in Knowledge config, so new items are refused. Properties show as stored.`
-            : `Schema ${itemSchema.name}`}
+            ? studioT(
+                'Schema {value0} is not in Knowledge config, so new items are refused. Properties show as stored.',
+                { value0: itemSchema.name },
+              )
+            : studioT('Schema {value0}', { value0: itemSchema.name })}
         </Txt>
       ) : null}
     </>
@@ -247,8 +251,8 @@ export function KnowledgeSequenceItemsFilters({
           }}
         >
           <SearchInput
-            label="Search items"
-            placeholder="Search items"
+            label={studioT('Search items')}
+            placeholder={studioT('Search items')}
             size="sm"
             value={draft}
             onValueChange={value => {
@@ -261,24 +265,24 @@ export function KnowledgeSequenceItemsFilters({
           <>
             <label className="flex flex-col gap-1">
               <Txt as="span" variant="caption" tone="muted">
-                From
+                {studioT('From')}
               </Txt>
               <Input
                 type="datetime-local"
                 size="sm"
-                aria-label="From"
+                aria-label={studioT('From')}
                 value={from}
                 onChange={event => onFromChange(event.target.value)}
               />
             </label>
             <label className="flex flex-col gap-1">
               <Txt as="span" variant="caption" tone="muted">
-                To
+                {studioT('To')}
               </Txt>
               <Input
                 type="datetime-local"
                 size="sm"
-                aria-label="To"
+                aria-label={studioT('To')}
                 value={to}
                 onChange={event => onToChange(event.target.value)}
               />
@@ -290,15 +294,15 @@ export function KnowledgeSequenceItemsFilters({
         </Button>
       </div>
       {declaredTypes.length ? (
-        <div role="group" aria-label="Item type" className="flex flex-wrap gap-1">
+        <div role="group" aria-label={studioT('Item type')} className="flex flex-wrap gap-1">
           {[
-            { key: 'all', label: 'All types', filter: { kind: 'all' } as KnowledgeSequenceTypeFilter },
+            { key: 'all', label: studioT('All types'), filter: { kind: 'all' } as KnowledgeSequenceTypeFilter },
             ...declaredTypes.map(([type, declared]) => ({
               key: `type:${type}`,
               label: declared.label ?? type,
               filter: { kind: 'type', type } as KnowledgeSequenceTypeFilter,
             })),
-            { key: 'untyped', label: 'Untyped', filter: { kind: 'untyped' } as KnowledgeSequenceTypeFilter },
+            { key: 'untyped', label: studioT('Untyped'), filter: { kind: 'untyped' } as KnowledgeSequenceTypeFilter },
           ].map(option => {
             const active =
               option.filter.kind === typeFilter.kind &&
@@ -347,21 +351,21 @@ export function KnowledgeSequenceItemsList({
     <>
       {' '}
       {isPending ? (
-        <div aria-label="Loading items" className="flex flex-col gap-2">
+        <div aria-label={studioT('Loading items')} className="flex flex-col gap-2">
           <SkeletonText className="w-3/4" />
           <SkeletonText className="w-1/2" />
           <SkeletonText className="w-2/3" />
         </div>
       ) : isError ? (
         <Txt variant="body-sm" tone="muted">
-          {error?.message ?? 'Failed to load the items'}
+          {error?.message ?? studioT('Failed to load the items')}
         </Txt>
       ) : items.length === 0 ? (
         <Txt variant="body-sm" tone="muted">
-          {query ? 'No items match.' : 'No items here yet.'}
+          {query ? studioT('No items match.') : studioT('No items here yet.')}
         </Txt>
       ) : (
-        <ol aria-label="Sequence items" className="flex flex-col gap-3">
+        <ol aria-label={studioT('Sequence items')} className="flex flex-col gap-3">
           {items.map(item => (
             <ItemRow
               key={item.id}
@@ -397,10 +401,10 @@ export function KnowledgeSequenceItemsPagination({
       {error ? (
         <div className="flex flex-wrap items-center gap-2">
           <Txt variant="body-sm" tone="muted">
-            {error?.message ?? 'Failed to load more items'}
+            {error?.message ?? studioT('Failed to load more items')}
           </Txt>
           <Button variant="ghost" size="sm" onClick={onRetry}>
-            Retry
+            {studioT('Retry')}
           </Button>
         </div>
       ) : null}

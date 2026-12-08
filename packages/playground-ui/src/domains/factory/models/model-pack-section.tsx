@@ -5,6 +5,7 @@ import type { ModelPack } from './model-packs';
 import { Badge } from '@/ds/components/Badge';
 import { Txt } from '@/ds/components/Txt';
 import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
+import { t as studioT } from '@/lib/i18n';
 
 import { cn } from '@/utils/cn';
 
@@ -34,12 +35,16 @@ export function ModelPackSection<Pack extends ModelPack>({
   const noteId = useId();
   if (!packs.length) return null;
   return (
-    <section aria-label="Packs" aria-describedby={note ? noteId : undefined} className="flex flex-col gap-1 p-1.5">
-      <Txt as="h3" variant="caption" tone="muted" className="px-2">
-        Packs
+    <section
+      aria-label={studioT('Packs')}
+      aria-describedby={note ? noteId : undefined}
+      className="flex flex-col gap-1 p-1.5"
+    >
+      <Txt as="h3" variant="caption" tone="muted" className="mx-2">
+        {studioT('Packs')}
       </Txt>
       {note ? (
-        <Txt id={noteId} variant="caption" tone="muted" className="px-2">
+        <Txt id={noteId} variant="caption" tone="muted" className="mx-2">
           {note}
         </Txt>
       ) : null}
@@ -63,7 +68,7 @@ export function ModelPackSection<Pack extends ModelPack>({
                 aria-label={pack.name}
                 disabled={disabled}
                 onClick={() => onPick(pack)}
-                className="flex w-full items-center gap-2.5 text-left text-body-sm outline-none after:absolute after:inset-0 after:rounded-lg"
+                className="flex w-full items-center gap-2 text-left text-body-sm outline-none after:absolute after:inset-0 after:rounded-lg"
               >
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate">{pack.name}</span>

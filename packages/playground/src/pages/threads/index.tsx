@@ -3,6 +3,7 @@ import {
   ObservabilityCapabilityGateError,
   ObservabilityCapabilityGateSkeleton,
 } from '@mastra/playground-ui/domains/observability/components/observability-capability-gate';
+import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 import { useObservabilityCapabilities } from '@mastra/react/hooks/capabilities';
 import { ThreadsExplorerPage } from './threads-explorer-page';
 import { predatesCapabilities } from '@/domains/observability/predates-capabilities';
@@ -19,8 +20,10 @@ export default function ThreadsPage() {
     <ObservabilityCapabilityGate
       enabled={!!capabilities?.capabilities.threadQueryRows}
       heading="Threads"
-      title="Query threads capability not activated"
-      description="Your observability storage does not support thread row queries. Switch to a store that declares the thread-query-rows capability to list threads."
+      title={studioT('Query threads capability not activated')}
+      description={studioT(
+        'Your observability storage does not support thread row queries. Switch to a store that declares the thread-query-rows capability to list threads.',
+      )}
     >
       {capabilities && <ThreadsExplorerPage capabilities={capabilities} />}
     </ObservabilityCapabilityGate>

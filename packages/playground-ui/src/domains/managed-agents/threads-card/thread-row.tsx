@@ -7,6 +7,7 @@ import { IconLock } from '@/ds/icons/central/IconLock';
 import { Icon } from '@/ds/icons/Icon';
 import { SlackIcon } from '@/ds/icons/SlackIcon';
 import { useLinkComponent } from '@/lib/framework';
+import { t as studioT } from '@/lib/i18n';
 
 export interface ThreadRowAgent {
   id: string;
@@ -50,30 +51,30 @@ export function ThreadRow({
             <Avatar key={agent.id} name={agent.name} src={agent.avatar} size="inline" />
           ))}
         </Avatar.Group>
-        <Txt as="span" variant="body-sm" className="min-w-0 flex-1 truncate">
+        <Txt as="span" variant="body-sm" truncate className="min-w-0 flex-1">
           {title}
         </Txt>
         {origin === 'slack' ? (
-          <ThreadRowMarker label="From Slack">
+          <ThreadRowMarker label={studioT('From Slack')}>
             <Icon size="xs">
               <SlackIcon />
             </Icon>
           </ThreadRowMarker>
         ) : null}
         {origin === 'schedule' ? (
-          <ThreadRowMarker label="Scheduled run">
+          <ThreadRowMarker label={studioT('Scheduled run')}>
             <Icon size="xs">
               <IconClock />
             </Icon>
           </ThreadRowMarker>
         ) : null}
         {owner ? (
-          <ThreadRowMarker label={`Shared by ${owner.name}`}>
+          <ThreadRowMarker label={studioT('Shared by {value0}', { value0: owner.name })}>
             <Avatar name={owner.name} src={owner.avatar} size="inline" />
           </ThreadRowMarker>
         ) : null}
         {isPrivate ? (
-          <ThreadRowMarker label="Private">
+          <ThreadRowMarker label={studioT('Private')}>
             <Icon size="xs">
               <IconLock />
             </Icon>

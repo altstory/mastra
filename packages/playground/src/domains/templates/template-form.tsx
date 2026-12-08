@@ -6,9 +6,7 @@ import { Spinner } from '@mastra/playground-ui/components/Spinner';
 import { Txt } from '@mastra/playground-ui/components/Txt';
 import { IconArrowRight } from '@mastra/playground-ui/icons/central/IconArrowRight';
 import { IconPackage } from '@mastra/playground-ui/icons/central/IconPackage';
-
 import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
-import { cn } from '@mastra/playground-ui/utils/cn';
 import { Fragment } from 'react';
 import { AgentMetadataModelSwitcher } from '../agents/components/agent-metadata/agent-metadata-model-switcher';
 import { Container } from './shared';
@@ -47,16 +45,13 @@ export function TemplateForm({
   useLocale();
   return (
     <Container>
-      <div className="mx-auto my-4 grid max-w-[40rem] gap-5 p-4 lg:p-5">
-        <Txt
-          as="h2"
-          variant="heading"
-          tone="muted"
-          className={cn('flex items-center gap-2', '[&_svg]:h-[1.2em] [&_svg]:opacity-70 [&>svg]:w-[1.2em]')}
-        >
-          {studioT('Install Template') + ' '}
-          <IconPackage />
-        </Txt>
+      <div className="mx-auto my-4 grid max-w-[40rem] gap-4 p-4">
+        <div className="flex items-center gap-1.5">
+          <Txt as="h2" variant="heading" tone="muted">
+            {studioT('Install Template')}
+          </Txt>
+          <IconPackage tone="faint" className="size-icon-md shrink-0" />
+        </div>
         <Field orientation="horizontal">
           <FieldLabel>{studioT('Template AI Model Provider')}</FieldLabel>
           <FieldContent className="flex-1">
@@ -82,18 +77,10 @@ export function TemplateForm({
             </Txt>
             <div className="grid grid-cols-[1fr_1fr] items-start gap-4">
               {isLoadingEnvVars ? (
-                <div
-                  className={cn(
-                    'text-muted-foreground',
-                    'col-span-2 flex items-center justify-center gap-4',
-                    '[&_svg]:h-[1.1em] [&_svg]:w-[1.1em] [&_svg]:opacity-50',
-                    'animate-in duration-300 fade-in',
-                  )}
-                >
-                  <Spinner />
-                  <Txt as="span" variant="caption" className="block">
-                    {' '}
-                    {studioT('Loading variables...')}
+                <div className="col-span-2 flex animate-in items-center justify-center gap-2 duration-300 fade-in">
+                  <Spinner size="sm" tone="faint" />
+                  <Txt as="span" variant="caption" tone="muted">
+                    {studioT('Loading variables…')}
                   </Txt>
                 </div>
               ) : (
@@ -118,7 +105,7 @@ export function TemplateForm({
                 ))
               )}
             </div>
-            <div className="relative mt-3.5 border-t border-border pt-12">
+            <div className="relative mt-4 border-t border-border pt-12">
               <div className="absolute top-0 left-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-4 items-center justify-center rounded-full bg-background">
                 <Txt tone="muted" as="span" variant="caption" className="block">
                   {studioT('And')}
@@ -128,7 +115,7 @@ export function TemplateForm({
               <Txt as="h3" tone="muted">
                 {studioT('Set AI Model for Template Installation')}
               </Txt>
-              <Txt tone="muted" className="mt-2 mb-5">
+              <Txt tone="muted" className="mt-2 mb-4">
                 {studioT('This model will be used by the workflow to process and install the template')}
               </Txt>
 
@@ -143,10 +130,8 @@ export function TemplateForm({
 
         {selectedProvider && !isLoadingEnvVars && (
           <Button
-            className={cn(
-              'mt-4 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-card state-layer text-foreground',
-              '[&_svg]:h-[1.1em] [&_svg]:text-foreground [&>svg]:w-[1.1em]',
-            )}
+            size="lg"
+            className="mt-4 w-full"
             onClick={handleInstallTemplate}
             disabled={!selectedProvider || !defaultModelProvider || !defaultModelId || errors.length > 0}
             iconEnd={<IconArrowRight />}

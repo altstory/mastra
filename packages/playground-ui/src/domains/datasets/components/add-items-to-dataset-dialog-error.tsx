@@ -3,6 +3,7 @@
 import { AddItemsPendingTargetDialog } from './add-items-pending-target-dialog';
 import type { AddItemsToDatasetDialogProps } from './add-items-to-dataset-dialog';
 import { LoadRetryNotice } from './load-retry-notice';
+import { t as studioT } from '@/lib/i18n';
 
 /** The copy dialog when the host failed to load the datasets the items can go to: it offers to try again. */
 export function AddItemsToDatasetDialogError({
@@ -12,7 +13,7 @@ export function AddItemsToDatasetDialogError({
   return (
     <AddItemsPendingTargetDialog
       {...props}
-      targetField={<LoadRetryNotice message="Could not load the datasets." onRetry={onRetry} />}
+      targetField={<LoadRetryNotice message={studioT('Could not load the datasets.')} onRetry={onRetry} />}
     />
   );
 }

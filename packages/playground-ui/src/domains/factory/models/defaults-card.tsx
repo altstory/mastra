@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-
 import { IconTile } from './icon-tile';
+
 import {
   MODEL_DEFAULTS_ANCHORS,
   MODEL_DEFAULTS_ICONS,
@@ -13,15 +13,17 @@ import type { FactoryModelScope, ModelDefaults } from './model-routes';
 import { UsedByLanes } from './used-by-lanes';
 import { Button } from '@/ds/components/Button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ds/components/Collapsible';
-
 import { DisclosureChevron } from '@/ds/components/DisclosureChevron';
+
 import { Txt } from '@/ds/components/Txt';
 import { SettingsContainer } from '@/ds/new/settings';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 export const DEFAULTS_HEADER_CLASS = 'flex flex-wrap items-center gap-x-3 gap-y-2';
-export const DEFAULTS_CONTENT_CLASS = 'flex flex-col gap-3 pt-3';
+/** Stacks the packs and providers under a defaults header. The space above it comes from the parent. */
+export const DEFAULTS_BODY_CLASS = 'flex flex-col gap-3';
 
 export function DefaultsIdentity({ defaults, className }: { defaults: ModelDefaults; className?: string }) {
   return (
@@ -75,10 +77,12 @@ export function DefaultsCard({
               )}
             </div>
           </header>
-          <CollapsibleContent className={DEFAULTS_CONTENT_CLASS}>
-            {packs}
-            <hr className="h-px border-0 bg-border" />
-            {providers}
+          <CollapsibleContent gap="list">
+            <div className={DEFAULTS_BODY_CLASS}>
+              {packs}
+              <hr className="h-px border-0 bg-border" />
+              {providers}
+            </div>
           </CollapsibleContent>
         </Collapsible>
       </section>

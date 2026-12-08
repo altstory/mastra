@@ -1,8 +1,8 @@
-import { t as studioT } from '@/lib/i18n';
 import type { ReactNode } from 'react';
 import { Button } from '@/ds/components/Button';
 import { Spinner } from '@/ds/components/Spinner';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 const PREFETCH_MARGIN = '100% 0px';
 
@@ -57,7 +57,7 @@ export interface LogViewPageLoadingProps {
 export function LogViewPageLoading({ label }: LogViewPageLoadingProps) {
   return (
     <>
-      <Spinner size="sm" aria-hidden className="text-muted-foreground" />
+      <Spinner size="sm" aria-hidden tone="muted" />
       <span className="sr-only">{label}</span>
     </>
   );

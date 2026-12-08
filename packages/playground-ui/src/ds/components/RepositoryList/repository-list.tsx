@@ -1,8 +1,8 @@
 import { useId, useState } from 'react';
 import type { HTMLAttributes } from 'react';
 import { Badge } from '@/ds/components/Badge';
-
 import { Button, buttonVariants } from '@/ds/components/Button';
+
 import { CommittedInput } from '@/ds/components/CommittedInput';
 import { ContentBlock, ContentBlocks } from '@/ds/components/ContentBlocks';
 import { DisclosureChevron } from '@/ds/components/DisclosureChevron';
@@ -18,6 +18,7 @@ import { TrashIcon } from '@/ds/icons/TrashIcon';
 import { SettingsItem, SettingsItemIcon, SettingsRow } from '@/ds/new/settings';
 import { focusRing } from '@/ds/primitives/transitions';
 import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export type RepositoryProvider = 'github' | 'gitlab';
@@ -81,7 +82,7 @@ export function RepositoryList({
             if (disabled || order(next) === order(live)) return;
             onReorder([...next, ...dead].map(repository => repository.id));
           }}
-          className="flex min-w-0 flex-col divide-y divide-border *:py-3.25 *:first:pt-0 *:last:pb-0"
+          className="min-w-0 divide-y divide-border *:py-3 *:first:pt-0 *:last:pb-0"
         >
           {live.map((repository, index) => (
             <ContentBlock key={repository.id} draggableId={repository.id} index={index}>
@@ -270,7 +271,7 @@ function RepositoryRow({
       {expanded && (
         <div
           id={detailsId}
-          className="mt-1.25 flex flex-col divide-y divide-border border-t border-border *:py-3.25 *:last:pb-0"
+          className="mt-1 flex flex-col divide-y divide-border border-t border-border *:py-3 *:last:pb-0"
         >
           <SettingsRow
             label={

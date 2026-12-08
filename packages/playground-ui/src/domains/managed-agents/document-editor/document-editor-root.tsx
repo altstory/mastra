@@ -3,6 +3,8 @@ import { CHAT_LAYOUT_SHORTCUTS, ChatLayout } from '../chat-layout';
 import { Button } from '@/ds/components/Button';
 import { ShortcutHint } from '@/ds/components/Kbd/shortcut-hint';
 import { PageLayout } from '@/ds/components/PageLayout';
+import { t as studioT } from '@/lib/i18n';
+
 import { PanelEdgeIcon } from '@/lib/resize/panel-edge-icon';
 
 interface DocumentEditorFrameProps {
@@ -34,8 +36,8 @@ export function DocumentEditorRoot({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Show details"
-            tooltip={<ShortcutHint label="Show details" shortcut={CHAT_LAYOUT_SHORTCUTS.details} />}
+            aria-label={studioT('Show details')}
+            tooltip={<ShortcutHint label={studioT('Show details')} shortcut={CHAT_LAYOUT_SHORTCUTS.details} />}
             className="absolute top-2 right-2 z-10"
             onClick={() => onDetailsOpenChange(true)}
           >

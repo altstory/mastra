@@ -3,6 +3,7 @@ import { useChatModelFactoryId } from '../context/useChatModelCatalog';
 import { Button } from '@/ds/components/Button';
 import { useMaybeSidebar } from '@/ds/components/Sidebar';
 import { IconArrowRight } from '@/ds/icons/central/IconArrowRight';
+import { t as studioT } from '@/lib/i18n';
 
 export function NewSessionAction() {
   const factoryId = useChatModelFactoryId();
@@ -19,7 +20,7 @@ export function NewSessionAction() {
       }}
       iconEnd={<IconArrowRight aria-hidden="true" />}
     >
-      New session
+      {studioT('New session')}
     </Button>
   );
 }

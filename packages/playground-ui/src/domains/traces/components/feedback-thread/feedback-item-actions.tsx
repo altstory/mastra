@@ -5,6 +5,7 @@ import { IconClipboard2 } from '@/ds/icons/central/IconClipboard2';
 import { IconDotGrid1x3Horizontal } from '@/ds/icons/central/IconDotGrid1x3Horizontal';
 import { Icon } from '@/ds/icons/Icon';
 import { TrashIcon } from '@/ds/icons/TrashIcon';
+import { t as studioT } from '@/lib/i18n';
 
 export type FeedbackItemActionsProps = {
   /** Offers "Mark reviewed" when given. */
@@ -26,7 +27,7 @@ export function FeedbackItemActions({
       <DropdownMenu>
         <DropdownMenu.Trigger
           render={
-            <Button size="icon-sm" variant="ghost" aria-label="Feedback actions">
+            <Button size="icon-sm" variant="ghost" aria-label={studioT('Feedback actions')}>
               <IconDotGrid1x3Horizontal />
             </Button>
           }
@@ -37,7 +38,7 @@ export function FeedbackItemActions({
               <Icon size="xs">
                 <IconClipboard2 />
               </Icon>
-              Mark reviewed
+              {studioT('Mark reviewed')}
             </DropdownMenu.Item>
           )}
           {onRequestDelete && (
@@ -45,7 +46,7 @@ export function FeedbackItemActions({
               <Icon size="xs">
                 <TrashIcon />
               </Icon>
-              Delete feedback
+              {studioT('Delete feedback')}
             </DropdownMenu.Item>
           )}
         </DropdownMenu.Content>

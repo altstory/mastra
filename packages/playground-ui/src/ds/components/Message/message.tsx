@@ -12,6 +12,9 @@ export interface MessageProps extends ComponentProps<'div'> {
   pending?: boolean;
   /** Typography overrides scoped to content, leaving action controls unchanged. */
   contentStyle?: CSSProperties;
+  /** No outer margin, for a message placed by its list's gap. By default a message spaces itself in a flowing
+   * transcript: 12px above and below a user message, 12px below a message with a footer. */
+  flush?: boolean;
 }
 
 export function Message({
@@ -21,6 +24,7 @@ export function Message({
   attachments,
   pending,
   contentStyle,
+  flush = false,
   children,
   className,
   ...props
@@ -35,8 +39,9 @@ export function Message({
       data-message-pending={pending || undefined}
       className={cn(
         'group/message max-w-full min-w-0',
-        isUser && 'my-3 ml-auto flex w-fit max-w-[70%] items-start gap-2',
-        !isUser && footer && 'mb-3',
+        isUser && 'ml-auto flex w-fit max-w-[70%] items-start gap-2',
+        !flush && isUser && 'my-3',
+        !flush && !isUser && footer && 'mb-3',
         className,
       )}
     >
@@ -67,6 +72,23 @@ export function Message({
         {footer && <div className={cn('mt-1 max-w-full', isUser && 'flex flex-col items-end text-end')}>{footer}</div>}
       </div>
     </div>
+  );
+}
+
+/**
+ * Stacks messages that space themselves (see `Message`'s margins) and drops that margin at its two edges, so
+ * the room around the group is its container's alone.
+ */
+export function MessageGroup({ className, ...props }: ComponentProps<'div'>) {
+  return (
+    <div
+      data-slot="message-group"
+      {...props}
+      className={cn(
+        'flex flex-col [&>[data-slot=message]:first-child]:mt-0 [&>[data-slot=message]:last-child]:mb-0',
+        className,
+      )}
+    />
   );
 }
 

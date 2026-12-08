@@ -2,14 +2,14 @@ import { factoryParticipantId, PULL_REQUEST_SOURCE_FILTER } from '@internal/fact
 import type { LucideIcon } from 'lucide-react';
 import { BOARD_FILTER_OPERATORS, boardFilterOptions, boardFilterSummary } from '../board';
 import type { BoardFilterField as SharedBoardFilterField, BoardFilterOption } from '../board';
-
 import { boardFilterFieldIds } from './board-filters';
 import type { BoardFilterFieldId, BoardFilterState } from './board-filters';
+
 import type { BoardParticipant } from './board-people';
 import { BOARD_SOURCE_OPTIONS } from './board-source-filters';
-
 import { BoardSourceIcon } from './board-source-icon';
 import { Avatar } from '@/ds/components/Avatar';
+
 import type { FilterBarOption } from '@/ds/components/FilterBar';
 import { IconElectrocardiogram } from '@/ds/icons/central/IconElectrocardiogram';
 import { IconInboxEmpty } from '@/ds/icons/central/IconInboxEmpty';
@@ -19,9 +19,10 @@ import { IconPullRequest } from '@/ds/icons/central/IconPullRequest';
 import { IconShieldCheck } from '@/ds/icons/central/IconShieldCheck';
 import { IconTag } from '@/ds/icons/central/IconTag';
 import { IconUserAdded } from '@/ds/icons/central/IconUserAdded';
-
 import { IconUserDuo } from '@/ds/icons/central/IconUserDuo';
 import { IconUserEdit } from '@/ds/icons/central/IconUserEdit';
+
+import { t as studioT } from '@/lib/i18n';
 
 /** Which issue sources the host has connected, so the board only offers filters that can match. */
 export interface BoardFilterSources {
@@ -31,16 +32,16 @@ export interface BoardFilterSources {
 export type FactoryBoardFilterField = SharedBoardFilterField<BoardFilterFieldId>;
 
 const FIELD_PRESENTATION: Record<BoardFilterFieldId, { label: string; icon: LucideIcon }> = {
-  source: { label: 'Intake source', icon: IconInboxEmpty },
-  linearProject: { label: 'Linear project', icon: IconKanbanView },
-  pullRequest: { label: 'Pull request', icon: IconPullRequest },
-  trust: { label: 'Trust', icon: IconShieldCheck },
-  teammate: { label: 'Involves', icon: IconUserDuo },
-  author: { label: 'Author', icon: IconUserEdit },
-  assignee: { label: 'Assignee', icon: IconUserAdded },
-  reviewer: { label: 'Review requested', icon: IconPersona },
-  worked: { label: 'Worked on by', icon: IconElectrocardiogram },
-  label: { label: 'Label', icon: IconTag },
+  source: { label: studioT('Intake source'), icon: IconInboxEmpty },
+  linearProject: { label: studioT('Linear project'), icon: IconKanbanView },
+  pullRequest: { label: studioT('Pull request'), icon: IconPullRequest },
+  trust: { label: studioT('Trust'), icon: IconShieldCheck },
+  teammate: { label: studioT('Involves'), icon: IconUserDuo },
+  author: { label: studioT('Author'), icon: IconUserEdit },
+  assignee: { label: studioT('Assignee'), icon: IconUserAdded },
+  reviewer: { label: studioT('Review requested'), icon: IconPersona },
+  worked: { label: studioT('Worked on by'), icon: IconElectrocardiogram },
+  label: { label: studioT('Label'), icon: IconTag },
 };
 
 function peopleOptions(
@@ -50,7 +51,7 @@ function peopleOptions(
   const you = currentUserId ? factoryParticipantId(currentUserId) : undefined;
   const option = (participant: BoardParticipant): BoardFilterOption => ({
     value: participant.id,
-    label: participant.id === you ? 'You' : participant.name,
+    label: participant.id === you ? studioT('You') : participant.name,
     alsoMatches: participant.id === you ? participant.name : undefined,
     start: <Avatar src={participant.avatarUrl} name={participant.name} size="sm" />,
   });
@@ -97,12 +98,12 @@ export function boardFilterFields({
       start: <IconKanbanView aria-hidden />,
     })),
     pullRequest: [
-      { value: 'with', label: 'Has a pull request', start: <IconPullRequest aria-hidden /> },
-      { value: 'without', label: 'No pull request', start: <IconPullRequest aria-hidden /> },
+      { value: 'with', label: studioT('Has a pull request'), start: <IconPullRequest aria-hidden /> },
+      { value: 'without', label: studioT('No pull request'), start: <IconPullRequest aria-hidden /> },
     ],
     trust: [
-      { value: 'trusted', label: 'Trusted', start: <IconShieldCheck aria-hidden /> },
-      { value: 'untrusted', label: 'From outside', start: <IconShieldCheck aria-hidden /> },
+      { value: 'trusted', label: studioT('Trusted'), start: <IconShieldCheck aria-hidden /> },
+      { value: 'untrusted', label: studioT('From outside'), start: <IconShieldCheck aria-hidden /> },
     ],
     teammate: people,
     author: people,

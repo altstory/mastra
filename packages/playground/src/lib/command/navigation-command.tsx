@@ -8,7 +8,6 @@ import {
   CommandKeyHints,
   CommandList,
 } from '@mastra/playground-ui/components/Command';
-import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 import { useMaybeSidebarState } from '@mastra/playground-ui/components/Sidebar';
 import { AgentIcon } from '@mastra/playground-ui/icons/AgentIcon';
 import { IconChip } from '@mastra/playground-ui/icons/central/IconChip';
@@ -18,9 +17,10 @@ import { IconPackage } from '@mastra/playground-ui/icons/central/IconPackage';
 import { IconSidebarSimpleLeftWide } from '@mastra/playground-ui/icons/central/IconSidebarSimpleLeftWide';
 import { McpServerIcon } from '@mastra/playground-ui/icons/McpServerIcon';
 import { ToolsIcon } from '@mastra/playground-ui/icons/ToolsIcon';
-
 import { WorkflowIcon } from '@mastra/playground-ui/icons/WorkflowIcon';
+
 import { useLinkComponent } from '@mastra/playground-ui/lib/framework';
+import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 import { useAgents } from '@mastra/react/hooks/agents';
 import { useMCPServers } from '@mastra/react/hooks/mcps';
 import { useProcessors } from '@mastra/react/hooks/processors';
@@ -270,7 +270,7 @@ const ProcessorResults = ({
             onSelect={() => handleSelect(targetPath)}
             icon={<IconChip />}
             title={displayName}
-            description={processor.isWorkflow ? 'Workflow processor' : 'Processor'}
+            description={processor.isWorkflow ? studioT('Workflow processor') : studioT('Processor')}
           />
         );
       })}
@@ -463,7 +463,7 @@ export const NavigationCommand = () => {
     >
       <CommandInput placeholder={studioT('Search Altflow, agents, workflows, tools, paths')} />
       <CommandList scrollArea scrollAreaViewportClassName="max-h-dropdown">
-        <CommandEmpty>No matching results.</CommandEmpty>
+        <CommandEmpty>{studioT('No matching results.')}</CommandEmpty>
         <PathSectionResults sections={navigationSections} handleSelect={handleSelect} />
         <AgentResults entries={agentEntries} paths={paths} handleSelect={handleSelect} />
         <WorkflowResults entries={workflowEntries} paths={paths} handleSelect={handleSelect} />

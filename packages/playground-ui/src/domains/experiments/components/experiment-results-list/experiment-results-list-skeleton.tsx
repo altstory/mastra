@@ -1,5 +1,6 @@
 import type { ExperimentResultsListColumn } from './experiment-results-list-types';
 import { DataListSkeleton } from '@/ds/components/DataList';
+import { t as studioT } from '@/lib/i18n';
 
 export interface ExperimentResultsListSkeletonProps {
   /** The columns the list will show, so the skeleton keeps their place. */
@@ -14,7 +15,7 @@ export interface ExperimentResultsListSkeletonProps {
 export function ExperimentResultsListSkeleton({
   columns,
   selectable = false,
-  label = 'Loading results',
+  label = studioT('Loading results'),
 }: ExperimentResultsListSkeletonProps) {
   const tracks = [selectable ? '2rem' : '', ...columns.map(column => column.width)].filter(Boolean).join(' ');
   return (

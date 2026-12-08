@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { LoadError } from '../load-error';
+import { t as studioT } from '@/lib/i18n';
 
 export interface DatasetItemsErrorProps {
   error: unknown;
@@ -13,7 +14,7 @@ export function DatasetItemsError({ error, sessionExpired }: DatasetItemsErrorPr
     <LoadError
       error={error}
       resource="datasets"
-      title="Failed to load items"
+      title={studioT('Failed to load items')}
       variant="fill"
       sessionExpired={sessionExpired}
     />

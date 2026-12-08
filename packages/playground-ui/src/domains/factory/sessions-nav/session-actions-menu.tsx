@@ -1,8 +1,9 @@
 import type { ReactNode, RefObject } from 'react';
-
 import { DropdownMenu } from '@/ds/components/DropdownMenu';
 import { Sidebar } from '@/ds/components/Sidebar';
+
 import { IconDotGrid1x3Horizontal } from '@/ds/icons/central/IconDotGrid1x3Horizontal';
+import { t as studioT } from '@/lib/i18n';
 
 export function SessionActionsMenu({
   name,
@@ -20,9 +21,9 @@ export function SessionActionsMenu({
       <DropdownMenu.Trigger
         render={
           <Sidebar.NavAction
-            aria-label={`Session actions for ${name}`}
+            aria-label={studioT('Session actions for {value0}', { value0: name })}
             disabled={disabled}
-            className="group-focus-within/nav-row:flex group-hover/nav-row:flex data-[popup-open]:flex pointer-fine:hidden"
+            revealOnHover
           >
             <IconDotGrid1x3Horizontal />
           </Sidebar.NavAction>

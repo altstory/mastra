@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import type { GetMemoryConfigResponse } from '@mastra/client-js';
 import { z } from 'zod';
 import { Badge } from '../../../ds/components/Badge';
@@ -6,6 +5,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../ds
 import { DisclosureChevron } from '../../../ds/components/DisclosureChevron';
 import { KeyValueList } from '../../../ds/components/KeyValueList';
 import { Txt } from '../../../ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 interface MemoryConfigSection {
   title: string;
@@ -100,7 +100,7 @@ function formatMemoryValue(value: string | number | boolean) {
 function MemoryConfigFields({ items }: Pick<MemoryConfigSection, 'items'>) {
   return (
     <KeyValueList
-      className="grid-cols-2"
+      columns="even"
       data={items.map(item => ({
         key: item.label,
         label: (
@@ -112,7 +112,8 @@ function MemoryConfigFields({ items }: Pick<MemoryConfigSection, 'items'>) {
           <Badge
             variant={item.value === true ? 'success' : 'neutral'}
             indicator={typeof item.value === 'boolean' ? 'dot' : undefined}
-            className="h-auto min-h-5 min-w-0 break-words whitespace-normal"
+            wrap
+            className="min-w-0"
           >
             {formatMemoryValue(item.value)}
           </Badge>
@@ -130,13 +131,13 @@ export function AgentMemorySettings({ config }: { config: NonNullable<GetMemoryC
           <MemoryConfigFields key={section.title} items={section.items} />
         ) : (
           <Collapsible key={section.title} defaultOpen={section.title !== 'Observational Memory'}>
-            <CollapsibleTrigger className="flex w-full items-center justify-between gap-2">
+            <CollapsibleTrigger>
               <Txt as="span" variant="body-sm">
                 {section.title}
               </Txt>
-              <DisclosureChevron direction="right" className="size-4" />
+              <DisclosureChevron direction="right" className="ml-auto size-4" />
             </CollapsibleTrigger>
-            <CollapsibleContent className="pt-2">
+            <CollapsibleContent gap="field">
               <MemoryConfigFields items={section.items} />
             </CollapsibleContent>
           </Collapsible>

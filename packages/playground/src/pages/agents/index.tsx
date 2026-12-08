@@ -11,14 +11,13 @@ import type { AgentsView } from '@mastra/playground-ui/domains/agents/agent-list
 import { NoAgentsInfo } from '@mastra/playground-ui/domains/agents/agent-list/no-agents-info';
 import { extractPrompt } from '@mastra/playground-ui/domains/agents/extract-prompt';
 import { PermissionDenied } from '@mastra/playground-ui/domains/auth/components/permission-denied';
-import { SessionExpired } from '@mastra/playground-ui/domains/auth/components/session-expired';
-
 import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 import { is401UnauthorizedError, is403ForbiddenError } from '@mastra/playground-ui/utils/errors';
 import { useAgents } from '@mastra/react/hooks/agents';
 import { useState } from 'react';
 import { PageBreadcrumbs } from '@/components/ui/page-breadcrumbs';
 import { AgentHeaderCreateAction } from '@/domains/agents/agent-header-actions';
+import { StudioSessionExpired } from '@/domains/auth/components/studio-session-expired';
 import { navCrumb } from '@/domains/navigation/crumbs';
 
 const crumbs = [navCrumb('/agents')];
@@ -34,7 +33,7 @@ function Agents() {
     return (
       <PageLayout variant="page" breadcrumbs={<PageBreadcrumbs crumbs={crumbs} />}>
         <h1 className="sr-only">{studioT('Agents')}</h1>
-        <SessionExpired variant="fill" />
+        <StudioSessionExpired variant="fill" />
       </PageLayout>
     );
   }

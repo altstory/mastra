@@ -1,11 +1,12 @@
-import { t as studioT } from '@/lib/i18n';
 import { useId, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-
 import { DescriptionMarkdown } from './description-markdown';
 import { Button } from '@/ds/components/Button';
+
 import { SkeletonText } from '@/ds/components/Skeleton';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 const CLAMP_REM = 6.25;
@@ -28,16 +29,16 @@ function markClamped(content: HTMLDivElement) {
 export function SourceDescriptionLines() {
   return (
     <div aria-hidden className="px-2">
-      <SkeletonText line="text-caption" className="w-full motion-reduce:before:animate-none" />
-      <SkeletonText line="text-caption" className="w-4/5 motion-reduce:before:animate-none" />
-      <SkeletonText line="text-caption" className="w-2/3 motion-reduce:before:animate-none" />
+      <SkeletonText line="caption" className="w-full" />
+      <SkeletonText line="caption" className="w-4/5" />
+      <SkeletonText line="caption" className="w-2/3" />
     </div>
   );
 }
 
 export function SourceDescriptionLoading() {
   return (
-    <div role="status" aria-label="Loading description">
+    <div role="status" aria-label={studioT('Loading description')}>
       <SourceDescriptionLines />
     </div>
   );
@@ -47,7 +48,7 @@ export function SourceDescriptionLoading() {
 export function CardDescriptionError() {
   return (
     <Txt variant="meta" tone="muted" className="m-0">
-      The description could not be loaded.
+      {studioT('The description could not be loaded.')}
     </Txt>
   );
 }
@@ -71,7 +72,7 @@ export function CardDescription({
   source: sourceText,
   own: ownText,
   note,
-  ownLabel = 'Added in Factory',
+  ownLabel = studioT('Added in Factory'),
 }: CardDescriptionProps) {
   const [expanded, setExpanded] = useState(false);
   const id = useId();
@@ -109,14 +110,14 @@ export function CardDescription({
         variant="default"
         size="sm"
         className={cn(
-          'hidden group-has-data-clamped/description:inline-flex',
+          'not-group-has-data-clamped/description:hidden',
           !expanded && 'absolute bottom-0 left-1/2 -translate-x-1/2',
         )}
         aria-expanded={expanded}
         aria-controls={id}
         onClick={() => setExpanded(!expanded)}
       >
-        {expanded ? studioT('Show less') : 'Show more'}
+        {expanded ? studioT('Show less') : studioT('Show more')}
       </Button>
     </div>
   );

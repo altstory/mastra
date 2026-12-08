@@ -5,15 +5,14 @@ import { useWorkflowStepDetail } from '../context/workflow-step-detail-context';
 import { WorkflowTimelineRow } from './workflow-timeline-row';
 import { buildTimeline } from './workflow-timeline-utils';
 import { Button } from '@/ds/components/Button';
+import { Card } from '@/ds/components/Card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ds/components/Collapsible';
 import { DisclosureChevron } from '@/ds/components/DisclosureChevron';
 import { Txt } from '@/ds/components/Txt';
 import { IconChevronGrabberVertical } from '@/ds/icons/central/IconChevronGrabberVertical';
 import { IconChevronGrabberVerticalToward } from '@/ds/icons/central/IconChevronGrabberVerticalToward';
 import { IconGanttChart } from '@/ds/icons/central/IconGanttChart';
-import { raisedSurfaceStyle } from '@/ds/primitives/raised-surface';
 import { useAutoscroll } from '@/hooks/use-autoscroll';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
 
 import { Trans } from '@/lib/i18n/trans';
@@ -51,18 +50,19 @@ export function WorkflowTimeline() {
       <Collapsible
         open={!isCollapsed}
         onOpenChange={open => setIsCollapsed(!open)}
-        className={cn(
-          raisedSurfaceStyle,
-          '@container/workflow-timeline pointer-events-auto overflow-hidden rounded-xl',
-        )}
+        render={<Card />}
+        className="@container/workflow-timeline pointer-events-auto"
       >
         <div className="flex items-center">
           <CollapsibleTrigger
-            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-3.5 py-2.5 text-caption text-foreground hover:bg-fill-subtle"
+            variant="caption"
+            tone="muted"
+            inset="sm"
+            className="min-h-11 min-w-0 flex-1"
             aria-label={isCollapsed ? studioT('Expand timeline') : studioT('Collapse timeline')}
           >
             <span>
-              <IconGanttChart aria-hidden className="size-icon-md text-muted-foreground" />
+              <IconGanttChart aria-hidden tone="muted" className="size-icon-md" />
             </span>
             <span>{studioT('Timeline')}</span>
             <Txt as="span" variant="meta" tone="muted">

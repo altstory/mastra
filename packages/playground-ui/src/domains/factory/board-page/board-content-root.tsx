@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import { BUSY_CARD_MOVE_REFUSAL, DEFAULT_BOARD_ID } from '@internal/factory-contract';
 import type { WorkItem } from '@mastra/client-js';
 import { useMemo, useState } from 'react';
@@ -13,9 +12,9 @@ import {
 } from '../board';
 import { SKELETON_STAGE_COUNTS, stageCounts } from '../board/board-stage-counts';
 import { BoardStagesFrame } from '../board/board-stages-frame';
-
 import { BoardContentToolbar } from './board-content-toolbar';
 import type { BoardContentActions, BoardContentProps, BoardContentSkeletonProps } from './board-content-types';
+
 import { boardFiltersActive } from './board-filters';
 import { shownBoardPhases } from './board-phases';
 import type { ShownPhase } from './board-phases';
@@ -25,9 +24,10 @@ import { useCardMoves } from './use-card-moves';
 import { useCollapsedStages } from './use-collapsed-stages';
 import { usePendingDecisions } from './use-pending-decisions';
 import { usePhaseSetups } from './use-phase-setups';
-
 import { Notice } from '@/ds/components/Notice';
 import { toast } from '@/ds/components/Toaster';
+
+import { t as studioT } from '@/lib/i18n';
 
 const NO_PHASE: ShownPhase = { cards: [], total: 0, listed: 0, listedAll: true };
 const NO_CARDS: readonly WorkItem[] = [];
@@ -231,6 +231,7 @@ export function BoardContentRoot(props: BoardContentProps | BoardContentSkeleton
             pinnedKey={targetItemId && workItemCardKey(stage.id, targetItemId)}
             renderItem={(item: WorkItem) => (
               <WorkItemCard
+                interrupted={content.interruptedPhases?.get(item.id) === stage.id}
                 layout={layout}
                 repository={repository}
                 item={item}
@@ -254,7 +255,7 @@ export function BoardContentRoot(props: BoardContentProps | BoardContentSkeleton
                 onApproveProposal={approve}
                 onDismissProposal={dismiss}
                 onRetryDecision={retry}
-                onMove={toStage => items.move(item.id, toStage)}
+                onMove={(toStage, options) => items.move(item.id, toStage, options)}
                 onMoveToBoard={(toBoard, toStage) => items.moveToBoard(item.id, toBoard, toStage)}
                 onRemove={() => void tracked(actions.removeItem)(item.id).catch(() => {})}
               />
@@ -264,8 +265,8 @@ export function BoardContentRoot(props: BoardContentProps | BoardContentSkeleton
             hasNextPage={!shown.listedAll}
             onLoadMore={() => actions.loadMore(stage.id, shown.listed)}
             loaded={shown.listed}
-            label="Load more cards"
-            loadingIndicator={<BoardItemsSkeleton label="Loading more cards" rows={1} layout={layout} />}
+            label={studioT('Load more cards')}
+            loadingIndicator={<BoardItemsSkeleton label={studioT('Loading more cards')} rows={1} layout={layout} />}
           />
         </BoardStageCards>
       ),
@@ -277,7 +278,7 @@ export function BoardContentRoot(props: BoardContentProps | BoardContentSkeleton
       {actionError !== undefined && (
         <div className="shrink-0 p-4 pb-0">
           <Notice variant="destructive">
-            {actionError instanceof Error ? actionError.message : 'Board action failed'}
+            {actionError instanceof Error ? actionError.message : studioT('Board action failed')}
           </Notice>
         </div>
       )}

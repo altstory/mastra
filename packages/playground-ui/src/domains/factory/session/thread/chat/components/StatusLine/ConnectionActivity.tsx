@@ -3,8 +3,7 @@ import { useChatSessionContext } from '../../context/useChatSessionContext';
 import { useChatTranscript } from '../../context/useChatTranscript';
 import { usePreparingThreadId } from '../../hooks/usePreparingThreadId';
 import { IconFormCircle } from '@/ds/icons/central/IconFormCircle';
-
-const statusItem = 'inline-flex items-center gap-1 text-muted-foreground [&_svg]:text-subtle-foreground';
+import { t as studioT } from '@/lib/i18n';
 
 export function ConnectionActivity() {
   const { status } = useChatConnection();
@@ -17,15 +16,16 @@ export function ConnectionActivity() {
   // preparing message sets busy; preparation status takes precedence
   if (preparingThreadId)
     return (
-      <span className={statusItem} role="status" aria-live="polite">
-        <IconFormCircle className="size-icon-xs" /> {workspacePending ? 'Preparing workspace…' : 'Connecting…'}
+      <span className="inline-flex items-center gap-1" role="status" aria-live="polite">
+        <IconFormCircle tone="faint" className="size-icon-xs" />{' '}
+        {workspacePending ? studioT('Preparing workspace…') : studioT('Connecting…')}
       </span>
     );
   // Spinning composer ring is the visible cue; this keeps the state announced.
   if (phase === 'working')
     return (
       <span className="sr-only" role="status" aria-live="polite">
-        Working…
+        {studioT('Working…')}
       </span>
     );
   return null;

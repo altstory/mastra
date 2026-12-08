@@ -1,7 +1,6 @@
-import { t as studioT } from '@/lib/i18n';
 import { useSessionThinking } from './useSessionThinking';
-
 import { ThinkingLevelRamp } from '@/ds/components/ThinkingLevel';
+import { t as studioT } from '@/lib/i18n';
 
 interface SessionThinkingSettingsProps {
   modelId: string | undefined;
@@ -18,7 +17,11 @@ export function SessionThinkingSettings({ modelId, switchingModel }: SessionThin
     return (
       <div
         role="group"
-        aria-label={state.waiting ? 'Thinking: loading' : `Thinking: unavailable. ${state.unavailableReason}`}
+        aria-label={
+          state.waiting
+            ? studioT('Thinking: loading')
+            : studioT('Thinking: unavailable. {value0}', { value0: state.unavailableReason })
+        }
       >
         <ThinkingLevelRamp
           options={options}
@@ -33,13 +36,13 @@ export function SessionThinkingSettings({ modelId, switchingModel }: SessionThin
   }
 
   return (
-    <div role="group" aria-label={`Thinking: ${summary} (${state.source})`}>
+    <div role="group" aria-label={studioT('Thinking: {value0} ({value1})', { value0: summary, value1: state.source })}>
       <ThinkingLevelRamp
         options={options}
         value={state.effective.level}
         label={studioT('Thinking')}
         onChange={setLevel}
-        reset={state.resettable ? { label: 'Use default', onClick: resetLevel } : undefined}
+        reset={state.resettable ? { label: studioT('Use default'), onClick: resetLevel } : undefined}
       />
     </div>
   );

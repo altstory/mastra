@@ -1,5 +1,6 @@
 import type { DatasetExperimentResult } from '@mastra/client-js';
 import { useResultsSelection } from '@mastra/playground-ui/domains/experiments';
+import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 import { toast } from '@mastra/playground-ui/utils/toast';
 import { useDatasetMutations } from '@mastra/react/hooks/datasets';
 import { useState } from 'react';
@@ -50,7 +51,7 @@ export function useExperimentResultsSelection({ datasetId, experimentId, results
       selection.deselect(flaggedIds);
       toast(`${resultCount(flaggedIds.size)} flagged for review`);
     }
-    if (failed > 0) toast.error(`Could not flag ${resultCount(failed)} for review`);
+    if (failed > 0) toast.error(studioT('Could not flag {value0} for review', { value0: resultCount(failed) }));
   };
 
   return {

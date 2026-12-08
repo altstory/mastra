@@ -5,13 +5,14 @@ import { ChannelReplyMessage, REPLY_IN_THREAD_TOOL, replyText } from './ChannelR
 import type { ReplyFooter } from './ChannelReplyMessage';
 import { useTranscriptSlots } from './slots';
 import type { TranscriptSlots } from './slots';
-
 import { SkillMessage } from '@/domains/chat/messages/skill-message';
+
+import { askUserPayload } from '@/domains/chat/tools/ask-user-payload';
 import { AskUser } from '@/ds/components/ai/ask-user';
-import type { AskUserAnswer, AskUserOption, AskUserPayload } from '@/ds/components/ai/ask-user';
+import type { AskUserAnswer } from '@/ds/components/ai/ask-user';
 import { isTaskTool } from '@/ds/components/ai/tool-call';
-import { t as studioT, useLocale } from '@/lib/i18n';
 import { MessageActions } from '@/ds/components/Message';
+import { t as studioT, useLocale } from '@/lib/i18n';
 
 type ToolStatus = 'running' | 'done' | 'error';
 
@@ -44,35 +45,6 @@ function stringValue(value: unknown): string | undefined {
 
 function askUserResultContent(output: unknown): string | undefined {
   return stringValue(output) ?? stringValue(record(output)?.content);
-}
-
-function askUserOptions(value: unknown): AskUserOption[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-
-  const options = value.flatMap(option => {
-    const optionValue = record(option);
-    const label = stringValue(optionValue?.label);
-    if (!label) return [];
-
-    const normalized: AskUserOption = { label };
-    const description = stringValue(optionValue?.description);
-    if (description) normalized.description = description;
-    if (optionValue?.recommended === true) normalized.recommended = true;
-    return [normalized];
-  });
-
-  return options.length > 0 ? options : undefined;
-}
-
-function askUserPayload(input: unknown): AskUserPayload | undefined {
-  const payload = record(input);
-  const question = stringValue(payload?.question);
-  if (!question) return undefined;
-
-  const options = askUserOptions(payload?.options);
-  const selectionMode = payload?.selectionMode === 'multi_select' ? 'multi_select' : 'single_select';
-
-  return { question, ...(options ? { options, selectionMode } : {}) };
 }
 
 function channelReplyFooter({

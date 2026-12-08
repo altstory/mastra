@@ -1,6 +1,5 @@
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
-
 import { SkeletonRows } from '../board/skeleton-rows';
 import { SettingsSubsection } from '../preferences/settings-subsection';
 
@@ -9,11 +8,13 @@ import type { IntakeSourceListing } from './intake-source-listing';
 
 import { Button } from '@/ds/components/Button';
 import { Skeleton, SkeletonText } from '@/ds/components/Skeleton';
+
 import { Txt } from '@/ds/components/Txt';
 import { IconArrowRotateCounterClockwise } from '@/ds/icons/central/IconArrowRotateCounterClockwise';
 import { IconSquareArrowTopRight } from '@/ds/icons/central/IconSquareArrowTopRight';
 import { SettingsContainer, SettingsItem, SettingsRow } from '@/ds/new/settings';
 import type { LinkComponent } from '@/ds/types/link-component';
+import { t as studioT } from '@/lib/i18n';
 
 export interface IntakeSettingsSource {
   id: string;
@@ -42,17 +43,15 @@ const SOURCES_DESCRIPTION =
 
 function IntakeSkeleton() {
   return (
-    <SettingsSubsection scope="org" title="Sources" description={SOURCES_DESCRIPTION}>
-      <SkeletonRows label="Loading intake sources" rows={4} className="gap-3">
+    <SettingsSubsection scope="org" title={studioT('Sources')} description={SOURCES_DESCRIPTION}>
+      <SkeletonRows label={studioT('Loading intake sources')} rows={4} className="gap-3">
         <SettingsContainer aria-hidden>
           <SettingsItem
-            media={<Skeleton className="size-avatar-md shrink-0 rounded-lg motion-reduce:before:animate-none" />}
-            title={<SkeletonText line="text-label" className="w-24 motion-reduce:before:animate-none" />}
-            description={
-              <SkeletonText line="text-caption" className="w-48 max-w-full motion-reduce:before:animate-none" />
-            }
+            media={<Skeleton shape="box" className="size-avatar-md shrink-0" />}
+            title={<SkeletonText line="label" className="w-24" />}
+            description={<SkeletonText line="caption" className="w-48 max-w-full" />}
           >
-            <Skeleton className="h-control-sm w-24 rounded-full motion-reduce:before:animate-none" />
+            <Skeleton shape="pill" className="h-control-sm w-24" />
           </SettingsItem>
         </SettingsContainer>
       </SkeletonRows>
@@ -67,9 +66,12 @@ export function IntakeSection() {
   if (sources.status === 'error') {
     return (
       <SettingsContainer>
-        <SettingsRow label="Intake configuration is unavailable" description="Your sources could not be loaded.">
+        <SettingsRow
+          label={studioT('Intake configuration is unavailable')}
+          description={studioT('Your sources could not be loaded.')}
+        >
           <Button size="sm" variant="ghost" icon={<IconArrowRotateCounterClockwise />} onClick={sources.onRetry}>
-            Retry
+            {studioT('Retry')}
           </Button>
         </SettingsRow>
       </SettingsContainer>
@@ -79,7 +81,7 @@ export function IntakeSection() {
   return (
     <SettingsSubsection
       scope="org"
-      title="Sources"
+      title={studioT('Sources')}
       description={SOURCES_DESCRIPTION}
       action={
         manage && (
@@ -104,9 +106,9 @@ export function IntakeSection() {
       </div>
       {rulesHref && (
         <Txt as="p" variant="caption" tone="muted">
-          Which board takes each item is set in each board's Rules, in the{' '}
+          {studioT("Which board takes each item is set in each board's Rules, in the")}{' '}
           <Link href={rulesHref} className="underline">
-            intake order
+            {studioT('intake order')}
           </Link>
           .
         </Txt>

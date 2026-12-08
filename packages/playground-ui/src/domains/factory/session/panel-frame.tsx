@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-
 import { Button } from '@/ds/components/Button';
 import { IconSidebarSimpleRightWide } from '@/ds/icons/central/IconSidebarSimpleRightWide';
+
+import { t as studioT } from '@/lib/i18n';
 
 /** The session panel's frame: its subject row on top, the body below. */
 export function PanelFrame({ subject, children }: { subject: ReactNode; children: ReactNode }) {
@@ -19,8 +20,8 @@ export function SessionPanelToggle({ open, onOpenChange }: { open: boolean; onOp
     <Button
       size="icon-sm"
       variant={open ? 'default' : 'ghost'}
-      tooltip={open ? 'Hide session panel' : 'Show session panel'}
-      aria-label="Session panel"
+      tooltip={open ? studioT('Hide session panel') : studioT('Show session panel')}
+      aria-label={studioT('Session panel')}
       aria-pressed={open}
       onClick={() => onOpenChange(!open)}
     >

@@ -1,9 +1,10 @@
-import { t as studioT } from '@/lib/i18n';
 import type { InstalledBoardInfo, IntakeRouteInfo } from '@mastra/client-js';
 import { useBoardNavigation } from './board-navigation';
 import { Muted } from './phase-walkthrough';
 import { RuleRow } from './rule-row';
 import { focusRing } from '@/ds/primitives/transitions';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 /** Rules listed in the card before the rest are left to the board's settings. */
@@ -26,10 +27,13 @@ export function PhaseArrivalRulesRoot({
   boards: readonly InstalledBoardInfo[];
 }) {
   const { LinkComponent: Link, boardConfigHref } = useBoardNavigation();
-  if (arriving.length === 0) return <Muted>No rule moves cards here</Muted>;
+  if (arriving.length === 0) return <Muted>{studioT('No rule moves cards here')}</Muted>;
   return (
     <>
-      <ul aria-label={`Rules that move cards into ${label}`} className="mt-0.5 flex flex-col gap-1">
+      <ul
+        aria-label={studioT('Rules that move cards into {value0}', { value0: label })}
+        className="mt-0.5 flex flex-col gap-1"
+      >
         {arriving.slice(0, SHOWN_RULES).map(rule => (
           <RuleRow key={rule.id} rule={rule} boardId={boardId} boards={boards} />
         ))}

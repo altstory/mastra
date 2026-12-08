@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-
 import {
   Dialog,
   DialogAction,
@@ -13,7 +12,9 @@ import {
   DialogTitle,
 } from '@/ds/components/Dialog';
 import { Input } from '@/ds/components/Input';
+
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 /** Stored titles keep 80 characters. Counted as code points, so an emoji is one, not two. */
 const MAX_TITLE_LENGTH = 80;
@@ -44,7 +45,7 @@ function withinTitleLimit(value: string): string {
 export function RenameSessionDialog({
   name,
   heading = 'Rename session',
-  inputLabel = 'Session title',
+  inputLabel = studioT('Session title'),
   description,
   onRename,
   onClose,
@@ -107,15 +108,15 @@ export function RenameSessionDialog({
             }}
           />
           {error ? (
-            <Txt as="p" variant="caption" className="text-destructive-foreground" role="alert">
+            <Txt as="p" variant="caption" tone="destructive" role="alert">
               {error}
             </Txt>
           ) : null}
         </DialogBody>
         <DialogFooter>
-          <DialogCancel>Cancel</DialogCancel>
+          <DialogCancel>{studioT('Cancel')}</DialogCancel>
           <DialogAction disabled={!title} onConfirm={() => void save()} loading={pending}>
-            Save
+            {studioT('Save')}
           </DialogAction>
         </DialogFooter>
       </DialogContent>

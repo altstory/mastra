@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { formatSnapshotCutoff, formatSnapshotWindow, traceLabel } from './signal-formatting';
 import { snapshotTickLabel, timelineDayLabels, timelineTickPositions } from './snapshot-timeline-data';
-
 import type { ThemeSnapshot } from './types';
+
 import { Button } from '@/ds/components/Button';
 import { Txt } from '@/ds/components/Txt';
 import { IconPause } from '@/ds/icons/central/IconPause';
@@ -71,7 +71,8 @@ export function TimelineTrack({
 
             key={`day-${snapshot.snapshotId}`}
             aria-hidden="true"
-            className="absolute top-7 -translate-x-1/2 tabular-nums"
+            numeric
+            className="absolute top-7 -translate-x-1/2"
             style={{ left: `${positions[index]}%` }}
           >
             {dayLabels[index]}
@@ -119,7 +120,7 @@ export function SnapshotTimeline({
   return (
     <section aria-label={studioT('Snapshot timeline')} className="space-y-4">
       {snapshots.length > 1 ? (
-        <div className="px-3 py-2.5 sm:px-4">
+        <div className="p-3 sm:px-4">
           <TimelineTrack
             snapshots={snapshots}
             totalCount={totalCount}
@@ -140,7 +141,7 @@ export function SnapshotTimeline({
             {isPlaying ? studioT('Pause') : studioT('Play')}
           </Button>
         ) : null}
-        <Txt variant="caption" tone="muted" className="tabular-nums" data-testid="snapshot-summary">
+        <Txt variant="caption" tone="muted" numeric data-testid="snapshot-summary">
           {summary}
         </Txt>
       </div>

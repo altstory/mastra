@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import { reservedSpaceClass } from '../thread/workspace-viewer/layout';
-
 import { useWorkspacePanel } from './use-workspace-panel';
 import { workspacePanelKey } from './workspace-panel-context';
+
 import { WorkspacePanelDockCard } from './workspace-panel-dock-card';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 function measureCapsule(capsule: HTMLDivElement) {
@@ -22,7 +24,7 @@ export function WorkspacePanelDock({ children }: { children: ReactNode }) {
 
   return (
     <Dock
-      aria-label={panel.hasContent ? 'Session panel' : undefined}
+      aria-label={panel.hasContent ? studioT('Session panel') : undefined}
       className={cn(
         'relative flex justify-self-end',
         '[--capsule-height:calc(var(--spacing-control-sm)+--spacing(1))] [--dock-overhang:--spacing(1)]',

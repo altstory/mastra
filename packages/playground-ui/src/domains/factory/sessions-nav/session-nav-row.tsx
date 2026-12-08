@@ -1,8 +1,8 @@
 import { useId, useRef } from 'react';
 import type { ReactNode, RefObject } from 'react';
-
 import { relativeTime } from '../board/relative-time';
 import { sessionBeltLabel } from '../session-belt-label';
+
 import { SessionActionsMenu } from './session-actions-menu';
 import { SessionMenuItems } from './session-menu-items';
 import type { SessionMenuActions } from './session-menu-items';
@@ -14,6 +14,8 @@ import { Sidebar, useMaybeSidebar } from '@/ds/components/Sidebar';
 import { Spinner } from '@/ds/components/Spinner';
 import { IconPin } from '@/ds/icons/central/IconPin';
 import type { LinkComponent } from '@/ds/types/link-component';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 /**
@@ -125,8 +127,13 @@ export function SessionNavRow({
         description={
           compact ? undefined : (
             <>
-              <time id={timeId} dateTime={updatedAt} title={`Updated ${ago}`} className="tabular-nums">
-                <span className="sr-only">Updated </span>
+              <time
+                id={timeId}
+                dateTime={updatedAt}
+                title={studioT('Updated {value0}', { value0: ago })}
+                className="tabular-nums"
+              >
+                <span className="sr-only">{studioT('Updated')}</span>
                 {ago}
               </time>
               {metaLine}
@@ -137,7 +144,11 @@ export function SessionNavRow({
         {label ?? name}
       </Sidebar.NavLabel>
       {pinned && !loading ? (
-        <IconPin aria-label={`${name} pinned`} className="size-icon-xs shrink-0 rotate-45 text-subtle-foreground" />
+        <IconPin
+          aria-label={studioT('{value0} pinned', { value0: name })}
+          tone="faint"
+          className="size-icon-xs shrink-0"
+        />
       ) : null}
       {linkExtras}
     </Link>
@@ -155,7 +166,7 @@ export function SessionNavRow({
       {actions}
       <span className={cn(trailingSlot, trailingShown ? 'grid' : revealedSlot)}>
         {loading ? (
-          <Spinner size="sm" aria-label={`Opening ${name}`} className="text-muted-foreground" />
+          <Spinner size="sm" aria-label={studioT('Opening {value0}', { value0: name })} tone="muted" />
         ) : (
           <>
             {badge === undefined ? null : <span className={cn('flex', yieldsToActions)}>{badge}</span>}

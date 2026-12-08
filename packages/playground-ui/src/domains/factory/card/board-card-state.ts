@@ -1,6 +1,7 @@
 import { phaseMayStartRun } from '@internal/factory-contract';
 import type { SessionRowStatus, FactoryDecisionSummary, InstalledPhaseInfo } from '@mastra/client-js';
 import type { BoardCardStatus } from '../board';
+import { t as studioT } from '@/lib/i18n';
 
 export type { BoardCardStatus };
 
@@ -123,7 +124,7 @@ function automationOnCard(
   // The server retries a failure on its own, so it offers no button.
   if (retriesAfterFailure(decision)) {
     return {
-      status: { kind: 'error', label: `${copy.failed}. Retrying…`, detail },
+      status: { kind: 'error', label: studioT('{value0}. Retrying…', { value0: copy.failed }), detail },
       owner: { kind: 'automation', progressLabel: 'Retrying…' },
     };
   }
@@ -135,7 +136,7 @@ function automationOnCard(
 
 function queuedOnCard(position: number): { status: BoardCardStatus; owner: BoardCardOwner } {
   return {
-    status: { kind: 'busy', label: `Queued (#${position})` },
+    status: { kind: 'busy', label: studioT('Queued (#{value0})', { value0: position }) },
     owner: { kind: 'automation', progressLabel: 'Queued' },
   };
 }
@@ -145,7 +146,7 @@ function statusWhenNothingInFlight(input: BoardCardStateInput): BoardCardStatus 
   // A held card's live question is the maintainer's decision, even when a run
   // has been suggested for it: the card cannot start that run until it is accepted.
   if (input.held) {
-    return { kind: 'held', label: 'Held for your go-ahead' };
+    return { kind: 'held', label: studioT('Held for your go-ahead') };
   }
   if (input.proposal) {
     return { kind: 'waiting', label: input.proposal.label, decisionId: input.proposal.decisionId };

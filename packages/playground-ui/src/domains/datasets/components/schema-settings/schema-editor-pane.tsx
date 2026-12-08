@@ -1,12 +1,12 @@
 import { Ajv } from 'ajv';
 import { useRef, useState } from 'react';
-import { Card } from '@/ds/components/Card';
+import { Card, CardContent } from '@/ds/components/Card';
 import { CodeEditor } from '@/ds/components/CodeEditor';
 import { Field, FieldError, FieldLabel } from '@/ds/components/Field';
 import { JSONSchemaForm, fieldsToJSONSchema, jsonSchemaToFields } from '@/ds/components/JSONSchemaForm';
 import type { SchemaField } from '@/ds/components/JSONSchemaForm';
 import { t as studioT, useLocale } from '@/lib/i18n';
-import { cn } from '@/utils/cn';
+
 import type { JsonSchema } from '@/utils/json-schema';
 
 type SchemaValue = Record<string, unknown> | null;
@@ -95,27 +95,29 @@ export function SchemaEditorPane({ label, value, onChange, onValidityChange }: S
 
   return (
     <div className="grid h-full min-h-0 grid-cols-1 gap-4 md:grid-cols-2">
-      <Card className="min-h-0 rounded-md p-3 md:overflow-y-auto">
-        <JSONSchemaForm.Root key={form.key} defaultValue={form.fields} onChange={handleFormChange} maxDepth={5}>
-          <JSONSchemaForm.FieldList>
-            {(field, _index, { parentPath, depth }) => (
-              <SchemaFieldRow key={field.id} field={field} parentPath={parentPath} depth={depth} />
-            )}
-          </JSONSchemaForm.FieldList>
-          <JSONSchemaForm.AddField variant="ghost" size="sm" className="mt-2">
-            {studioT('Add field')}
-          </JSONSchemaForm.AddField>
-        </JSONSchemaForm.Root>
+      <Card fill className="min-h-0">
+        <CardContent>
+          <JSONSchemaForm.Root key={form.key} defaultValue={form.fields} onChange={handleFormChange} maxDepth={5}>
+            <JSONSchemaForm.FieldList>
+              {(field, _index, { parentPath, depth }) => (
+                <SchemaFieldRow key={field.id} field={field} parentPath={parentPath} depth={depth} />
+              )}
+            </JSONSchemaForm.FieldList>
+            <JSONSchemaForm.AddField variant="ghost" size="sm" className="mt-2">
+              {studioT('Add field')}
+            </JSONSchemaForm.AddField>
+          </JSONSchemaForm.Root>
+        </CardContent>
       </Card>
 
-      <Field invalid={Boolean(parseError)} className="flex min-h-0 flex-col">
+      <Field invalid={Boolean(parseError)} fill className="min-h-0">
         <FieldLabel className="sr-only">{studioT('{value0} JSON', { value0: label })}</FieldLabel>
         <CodeEditor
           value={jsonText}
           onChange={handleJsonChange}
           showCopyButton={hasJson}
           showFormatButton={hasJson}
-          className={cn('min-h-80 flex-1 rounded-md border', parseError && 'border-destructive-indicator')}
+          className="min-h-80 flex-1"
         />
         <FieldError>{parseError}</FieldError>
       </Field>
@@ -138,7 +140,7 @@ function SchemaFieldRow({ field, parentPath, depth }: { field: SchemaField; pare
           <JSONSchemaForm.FieldRemove variant="ghost" />
         </div>
       </div>
-      <JSONSchemaForm.NestedFields className="border-l border-border pl-3">
+      <JSONSchemaForm.NestedFields>
         <JSONSchemaForm.FieldList>
           {(nestedField, _index, nestedContext) => (
             <SchemaFieldRow

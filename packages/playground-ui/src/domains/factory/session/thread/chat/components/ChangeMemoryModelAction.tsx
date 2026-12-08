@@ -1,8 +1,8 @@
 import { useSessionHost } from '../context/SessionHostContext';
 import { useChatModelFactoryId } from '../context/useChatModelCatalog';
 import { Button } from '@/ds/components/Button';
-
 import { IconArrowRight } from '@/ds/icons/central/IconArrowRight';
+import { t as studioT } from '@/lib/i18n';
 
 /** Observer and reflector models come from Memory settings, not the session model picker. */
 export function ChangeMemoryModelAction() {
@@ -17,7 +17,7 @@ export function ChangeMemoryModelAction() {
       render={<LinkComponent href={links.settings('memory')} returnHere />}
       iconEnd={<IconArrowRight aria-hidden="true" />}
     >
-      Change memory model
+      {studioT('Change memory model')}
     </Button>
   );
 }

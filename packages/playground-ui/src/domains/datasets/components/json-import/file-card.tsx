@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import type { JSONImportValidation, JSONPreviewRow } from '../../utils/json-validation';
 import type { JSONSourceFile } from './json-source-panel';
 import { Badge } from '@/ds/components/Badge';
@@ -6,6 +5,7 @@ import { Button } from '@/ds/components/Button';
 import { Txt } from '@/ds/components/Txt';
 import { IconArrowRotateClockwise } from '@/ds/icons/central/IconArrowRotateClockwise';
 import { IconFileText } from '@/ds/icons/central/IconFileText';
+import { t as studioT } from '@/lib/i18n';
 
 export function FileCard({
   file,
@@ -26,8 +26,8 @@ export function FileCard({
   return (
     <div data-testid="json-file-card" className="rounded-lg border border-border">
       <div className="flex items-center gap-2 px-3 py-2">
-        <IconFileText className="size-icon-md shrink-0 text-muted-foreground" />
-        <Txt as="span" variant="caption" tone="ink" font="mono" className="min-w-0 flex-1 truncate">
+        <IconFileText tone="muted" className="size-icon-md shrink-0" />
+        <Txt as="span" variant="caption" tone="ink" font="mono" truncate className="min-w-0 flex-1">
           {file.name}
         </Txt>
         <Txt as="span" variant="meta" tone="muted" className="shrink-0">
@@ -46,7 +46,7 @@ export function FileCard({
           <Txt as="span" variant="meta" tone="muted">
             {row.index}
           </Txt>
-          <Txt as="span" variant="caption" tone="ink" font="mono" className="truncate">
+          <Txt as="span" variant="caption" tone="ink" font="mono" truncate>
             {formatInput(row.input)}
           </Txt>
           {!row.hasInput ? (
@@ -62,10 +62,11 @@ export function FileCard({
       ))}
 
       {total > PREVIEW_ROW_COUNT && (
-        <Txt as="p" variant="meta" tone="muted" className="border-t border-border px-3 py-1.5">
-          + {total - PREVIEW_ROW_COUNT}
-          {studioT('more')}
-        </Txt>
+        <div className="border-t border-border px-3 py-1.5">
+          <Txt as="p" variant="meta" tone="muted">
+            + {total - PREVIEW_ROW_COUNT} {studioT('more')}
+          </Txt>
+        </div>
       )}
     </div>
   );

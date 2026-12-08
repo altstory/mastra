@@ -1,5 +1,4 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { useForm } from 'react-hook-form';
 import { createNameSuffix } from '../utils/default-names';
@@ -7,6 +6,7 @@ import { DialogAction, DialogBody, DialogCancel, DialogFooter } from '@/ds/compo
 import { Field, FieldLabel } from '@/ds/components/Field';
 import { Form } from '@/ds/components/Form';
 import { Input } from '@/ds/components/Input';
+import { t as studioT } from '@/lib/i18n';
 import { toast } from '@/utils/toast';
 
 export interface CreateDatasetFormValues {

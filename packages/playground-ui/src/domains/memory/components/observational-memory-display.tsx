@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import { Button } from '../../../ds/components/Button';
 import { Skeleton } from '../../../ds/components/Skeleton';
 import { InfoTooltip, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../ds/components/Tooltip';
@@ -10,6 +9,7 @@ import { controlStateColorTransition } from '../../../ds/primitives/transitions'
 import { useElapsedTime } from '../../../hooks/use-elapsed-time';
 import { cn } from '../../../utils/cn';
 import { formatElapsed } from '../../../utils/duration';
+import { t as studioT } from '@/lib/i18n';
 
 const formatTokens = (n: number) => {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
@@ -65,7 +65,7 @@ const ProgressBar = ({
   return (
     <div className="min-w-0 flex-1">
       <div className="mb-1 flex h-4 items-center gap-1">
-        <Txt as="span" variant="meta" tone="muted" className="uppercase">
+        <Txt as="span" variant="eyebrow" tone="muted">
           {label}
         </Txt>
         <InfoTooltip aria-label={studioT('{value} settings', { value: settingsOwner })} contentClassName="max-w-xs">
@@ -116,43 +116,51 @@ const ProgressBar = ({
       <div className="flex items-stretch">
         <div className={`relative h-5 flex-1 ${containerBg} overflow-hidden rounded-l`}>
           <div className={`h-full ${fillColor} transition-all`} style={{ width: `${percentage}%` }} />
-          <Txt
-            as="span"
-            variant="meta"
-            className={`absolute inset-0 flex items-center ${isProcessing ? 'justify-start pl-2' : 'justify-center'} ${textColor} pointer-events-none`}
-          >
-            {isProcessing ? (
-              <>
-                {activeText}{' '}
-                <Txt as="span" variant="meta" font="mono">
-                  {formatElapsed(elapsed)}
-                </Txt>
-              </>
-            ) : showAdaptiveLabel ? (
-              studioT('adaptive')
-            ) : (
-              `${Math.round(percentage)}%`
+          <span
+            className={cn(
+              'pointer-events-none absolute inset-0 flex items-center',
+              isProcessing ? 'justify-start pl-2' : 'justify-center',
+              textColor,
             )}
-          </Txt>
-          <Txt
-            as="span"
-            variant="meta"
-            className={`absolute inset-0 flex items-center ${isProcessing ? 'justify-start pl-2' : 'justify-center'} ${textColorFilled} pointer-events-none`}
+          >
+            <Txt as="span" variant="meta">
+              {isProcessing ? (
+                <>
+                  {activeText}{' '}
+                  <Txt as="span" variant="meta" font="mono">
+                    {formatElapsed(elapsed)}
+                  </Txt>
+                </>
+              ) : showAdaptiveLabel ? (
+                studioT('adaptive')
+              ) : (
+                `${Math.round(percentage)}%`
+              )}
+            </Txt>
+          </span>
+          <span
+            className={cn(
+              'pointer-events-none absolute inset-0 flex items-center',
+              isProcessing ? 'justify-start pl-2' : 'justify-center',
+              textColorFilled,
+            )}
             style={{ clipPath: `inset(0 ${100 - percentage}% 0 0)` }}
           >
-            {isProcessing ? (
-              <>
-                {activeText}{' '}
-                <Txt as="span" variant="meta" font="mono">
-                  {formatElapsed(elapsed)}
-                </Txt>
-              </>
-            ) : showAdaptiveLabel ? (
-              studioT('adaptive')
-            ) : (
-              `${Math.round(percentage)}%`
-            )}
-          </Txt>
+            <Txt as="span" variant="meta">
+              {isProcessing ? (
+                <>
+                  {activeText}{' '}
+                  <Txt as="span" variant="meta" font="mono">
+                    {formatElapsed(elapsed)}
+                  </Txt>
+                </>
+              ) : showAdaptiveLabel ? (
+                studioT('adaptive')
+              ) : (
+                `${Math.round(percentage)}%`
+              )}
+            </Txt>
+          </span>
         </div>
 
         <span
@@ -161,12 +169,7 @@ const ProgressBar = ({
           <Txt as="span" variant="meta">
             {formatTokens(value)}
           </Txt>
-          <Txt
-            as="span"
-            variant="meta"
-            tone={isProcessing ? undefined : 'muted'}
-            className={isProcessing ? 'text-info-indicator' : undefined}
-          >
+          <Txt as="span" variant="meta" tone={isProcessing ? 'info' : 'muted'}>
             /{formatTokens(max)}
           </Txt>
           {isAdaptive && totalBudget && (
@@ -199,7 +202,7 @@ const ProgressBar = ({
 
 const ObservationalMemoryHeader = () => (
   <div className="mb-3 flex items-center gap-2">
-    <IconBrain className="size-icon-md text-badge-purple-indicator" />
+    <IconBrain tone="purple" className="size-icon-md" />
     <Txt as="h3" variant="subheading" tone="ink">
       {studioT('Observational Memory')}
     </Txt>
@@ -209,7 +212,7 @@ const ObservationalMemoryHeader = () => (
 const ObservationalMemoryDisabled = () => (
   <div className="p-4">
     <div className="mb-3 flex items-center gap-2">
-      <IconBrain className="size-icon-md text-muted-foreground" />
+      <IconBrain tone="muted" className="size-icon-md" />
       <Txt as="h3" variant="subheading" tone="ink">
         {studioT('Observational Memory')}
       </Txt>
@@ -331,7 +334,7 @@ export function ObservationalMemoryDisplay({
     <div className="w-full min-w-0 overflow-hidden p-4">
       <ObservationalMemoryHeader />
       <ObservationalMemoryProgressBars {...progress} />
-      <Button size="sm" className="w-full justify-center" onClick={onAnalyze} icon={<IconBrain />}>
+      <Button size="sm" className="w-full" onClick={onAnalyze} icon={<IconBrain />}>
         {studioT('Analyze observations')}
       </Button>
     </div>

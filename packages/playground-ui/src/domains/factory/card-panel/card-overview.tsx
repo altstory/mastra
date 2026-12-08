@@ -1,6 +1,5 @@
 import type { InstalledBoardInfo, WorkItem } from '@mastra/client-js';
 import type { ReactNode } from 'react';
-
 import type { PullRequestSubscription } from '..';
 import {
   CardOverview as SharedCardOverview,
@@ -16,6 +15,7 @@ import {
 
 import { CardPanelMovesGraph } from './card-moves-graph';
 import { useCardPanelHost } from './card-panel-host';
+
 import type { CardPanelRepository, CardWorkspaceSlot } from './card-panel-host';
 import { CardPanelSourceRow } from './card-source-row';
 import { ChangeRequestBadge } from './change-request-badge';
@@ -24,6 +24,7 @@ import { ChangeRequestList } from './change-request-list';
 import { RelatedCards } from './related-cards';
 import { toMinute } from './stage-stays';
 import { useClock } from '@/hooks/use-clock';
+import { t as studioT } from '@/lib/i18n';
 
 /** Shown while the host reads the card panel; `workspace` holds the place of the session's workspace section. */
 export function CardPanelOverviewSkeleton({ workspace = null }: { workspace?: ReactNode }) {
@@ -45,14 +46,16 @@ export type CardPanelPullRequestsErrorSlot = (requests: CardPanelPullRequests) =
 export function CardPanelPullRequestsError({ noun, listed }: CardPanelPullRequests) {
   return (
     <SectionLoadError>
-      {listed ? `Couldn't load the session's ${noun}, so this list may be out of date.` : `Couldn't load ${noun}.`}
+      {listed
+        ? studioT("Couldn't load the session's {value0}, so this list may be out of date.", { value0: noun })
+        : studioT("Couldn't load {value0}.", { value0: noun })}
     </SectionLoadError>
   );
 }
 
 /** Says the host couldn't read the boards: the overview's `boardsError`. */
 export function CardPanelBoardsError() {
-  return <SectionLoadError>Couldn't load the board, so phases aren't shown.</SectionLoadError>;
+  return <SectionLoadError>{studioT("Couldn't load the board, so phases aren't shown.")}</SectionLoadError>;
 }
 
 export interface CardPanelOverviewProps {
@@ -107,7 +110,7 @@ export function CardPanelOverview({
     <SharedCardOverview
       reference={
         !workspace && ownRequest ? (
-          <ChangeRequestLink request={ownRequest} sessionRepository={repository?.slug} label="reference" />
+          <ChangeRequestLink request={ownRequest} sessionRepository={repository?.slug} label={studioT('reference')} />
         ) : null
       }
       source={<CardPanelSourceRow item={item} url={sourceUrl} repository={repository?.slug} />}

@@ -14,8 +14,8 @@ import { WorkspaceSearchResults } from './workspace-search';
 import { WorkspaceTree as TreeBody } from './workspace-tree';
 import { EmptyState } from '@/ds/components/EmptyState';
 import { ScrollArea } from '@/ds/components/ScrollArea';
-
 import { useLocale, t as studioT } from '@/lib/i18n';
+
 import { CollapsiblePanel } from '@/lib/resize/collapsible-panel';
 import { PanelGroup } from '@/lib/resize/panel-group';
 import { PanelSeparator } from '@/lib/resize/separator';
@@ -102,8 +102,10 @@ export function WorkspaceTree() {
   const { isSearching } = useWorkspaceContext();
   if (!isSearching) return <TreeBody />;
   return (
-    <ScrollArea className="min-h-0 flex-1 px-2 py-1">
-      <WorkspaceSearchResults />
+    <ScrollArea className="min-h-0 flex-1">
+      <div className="px-2 py-1">
+        <WorkspaceSearchResults />
+      </div>
     </ScrollArea>
   );
 }

@@ -1,11 +1,11 @@
 import type { AgentControllerSessionSettings } from '@mastra/client-js';
 import { playDoneSound, saveDoneSound, useDoneSound } from './done-sound';
-
 import type { DoneSound } from './done-sound';
+
 import { SettingsSubsection } from './settings-subsection';
 import { SoundPicker } from './sound-picker';
-
 import { SegmentedControl, SegmentedControlItem } from '@/ds/components/SegmentedControl';
+
 import { ThemeToggle } from '@/ds/components/ThemeToggle';
 import { SettingsContainer, SettingsRow } from '@/ds/new/settings';
 import { t as studioT, useLocale } from '@/lib/i18n';
@@ -52,17 +52,17 @@ export function PreferencesSettings({
           <SoundPicker value={doneSound} onChange={changeDoneSound} />
         </SettingsRow>
         {notifications && (
-          <SettingsRow label="Notifications" description="How completion alerts are delivered.">
+          <SettingsRow label={studioT('Notifications')} description={studioT('How completion alerts are delivered.')}>
             <SegmentedControl
-              aria-label="Notifications"
+              aria-label={studioT('Notifications')}
               value={notifications.mode}
               disabled={notifications.disabled}
               onValueChange={notifications.onChange}
             >
-              <SegmentedControlItem value="off">Off</SegmentedControlItem>
-              <SegmentedControlItem value="bell">Bell</SegmentedControlItem>
-              <SegmentedControlItem value="system">System</SegmentedControlItem>
-              <SegmentedControlItem value="both">Both</SegmentedControlItem>
+              <SegmentedControlItem value="off">{studioT('Off')}</SegmentedControlItem>
+              <SegmentedControlItem value="bell">{studioT('Bell')}</SegmentedControlItem>
+              <SegmentedControlItem value="system">{studioT('System')}</SegmentedControlItem>
+              <SegmentedControlItem value="both">{studioT('Both')}</SegmentedControlItem>
             </SegmentedControl>
           </SettingsRow>
         )}

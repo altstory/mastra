@@ -24,8 +24,8 @@ import { fieldErrorId } from '@/ds/components/FormFieldBlocks/block/field-error-
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
 import { deprecatedErrorAria } from '@/ds/primitives/form-element';
 import type { PortalContainer } from '@/ds/primitives/portal-container';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export type { ComboboxPopupWidth, ComboboxVariant } from './combobox-styles';
@@ -233,8 +233,9 @@ function getControlProps({
 
 type ControlProps = ReturnType<typeof getControlProps>;
 
+// An icon-only value is a glyph on both ends, so both take the Button recipe's glyph-side inset.
 function triggerClassName({ iconOnlyValue, className }: { iconOnlyValue: boolean; className?: string }) {
-  return cn(iconOnlyValue && 'w-auto px-2.5', className);
+  return cn(iconOnlyValue && 'w-auto px-[calc(var(--control-px)-2px-var(--control-border,0px))]', className);
 }
 
 /** An option row's content: start slot, label over description, end slot. */

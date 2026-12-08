@@ -1,9 +1,10 @@
 import { useChatConnection } from '../context/useChatConnection';
-
 import { useChatSessionActions } from '../context/useChatSessionActions';
 import { useChatSessionContext } from '../context/useChatSessionContext';
+
 import { useChatTranscript } from '../context/useChatTranscript';
 import { Button } from '@/ds/components/Button';
+import { t as studioT } from '@/lib/i18n';
 
 const CONTINUE_PROMPT = 'Continue from where you stopped.';
 
@@ -33,7 +34,7 @@ export function ContinueRunAction({ entryId }: { entryId: string }) {
   };
   return (
     <Button variant="ghost" size="sm" disabled={blocked} onClick={() => void continueRun()}>
-      Continue
+      {studioT('Continue')}
     </Button>
   );
 }

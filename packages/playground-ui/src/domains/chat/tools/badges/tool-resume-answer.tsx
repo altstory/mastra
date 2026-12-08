@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import { useMemo, useState } from 'react';
 import { WorkflowInputData } from '@/domains/workflows/workflow/workflow-input-data';
 import { CodeEditor } from '@/ds/components/CodeEditor';
@@ -9,6 +8,7 @@ import { Icon } from '@/ds/icons/Icon';
 import { FormSubmitRow } from '@/lib/form/components/form-submit-row';
 import { parseJsonDraft } from '@/lib/form/json-draft';
 import { jsonSchemaToZodRuntime } from '@/lib/form/json-schema-to-zod-runtime';
+import { t as studioT } from '@/lib/i18n';
 
 export interface ToolResumeAnswerProps {
   /** The tool's resume schema as a JSON Schema object; without it the answer is written as JSON. */
@@ -47,7 +47,7 @@ export function ToolResumeAnswer({ schema, onResume, disabled }: ToolResumeAnswe
   return (
     <>
       {formSchema ? (
-        <div className="-mx-5">
+        <div className="-mx-4">
           <WorkflowInputData
             schema={formSchema}
             isSubmitLoading={busy}

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useThreadsExplorer } from './threads-explorer-context';
 import { ObservabilityListBody } from '@/domains/observability/components/observability-list-body';
 import { NoTracesInfo } from '@/domains/traces/components/no-traces-info';
+import { t as studioT } from '@/lib/i18n';
 
 export type ThreadsExplorerBodyProps = {
   /** Controls above the list (saved views, filters, columns…). */
@@ -28,7 +29,7 @@ export function ThreadsExplorerBody({ toolbar, fallback, children }: ThreadsExpl
 
   return (
     <>
-      <h1 className="sr-only">Threads</h1>
+      <h1 className="sr-only">{studioT('Threads')}</h1>
       <ObservabilityListBody toolbar={toolbar} fallback={fallback || empty}>
         {children}
       </ObservabilityListBody>

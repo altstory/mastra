@@ -1,8 +1,8 @@
 import { BOARD_IDENTIFIER_RE, cardRuleGroupSchema, MAX_BOARD_IDENTIFIER_LENGTH } from '@internal/factory-contract';
 import type { StoredBoardResponse } from '@mastra/client-js';
 import { phaseRunFieldsValid } from '../board/phase-run-fields';
-
 import { ruleProblem } from './rule-limits';
+import { t as studioT } from '@/lib/i18n';
 
 export type StoredBoardInfo = StoredBoardResponse['board'];
 export type StoredPhaseInfo = StoredBoardInfo['phases'][number];
@@ -17,8 +17,8 @@ export const DEFAULT_SESSION = 'work';
 
 /** Factory tools a phase can grant the session working a card there. */
 export const PHASE_TOOLS = [
-  { id: 'factory_record_review_verdict', label: 'Record a review verdict' },
-  { id: 'factory_review_source', label: 'Review the source of a change request' },
+  { id: 'factory_record_review_verdict', label: studioT('Record a review verdict') },
+  { id: 'factory_review_source', label: studioT('Review the source of a change request') },
 ] as const;
 
 /** Starts a phase on its own or by hand. Turning it off drops the cards it was limited to. */

@@ -4,7 +4,7 @@ import { Input } from '@mastra/playground-ui/components/Input';
 import { Txt } from '@mastra/playground-ui/components/Txt';
 import { IconPlusMedium } from '@mastra/playground-ui/icons/central/IconPlusMedium';
 import { TrashIcon } from '@mastra/playground-ui/icons/TrashIcon';
-import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
+import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 
 export type HeaderListFormItem = {
   /** A stable key for the row; without it rows are keyed by position, so removing one shifts the inputs below it. */
@@ -20,7 +20,6 @@ export interface HeaderListFormProps {
 }
 
 export const HeaderListForm = ({ headers, onAddHeader, onRemoveHeader }: HeaderListFormProps) => {
-  useLocale();
   return (
     <div className="space-y-4">
       <Txt as="h2" variant="body" tone="ink">
@@ -60,46 +59,47 @@ interface HeaderListFormItemProps {
   onRemove: () => void;
 }
 
-const HeaderListFormItem = ({ index, header, onRemove }: HeaderListFormItemProps) => {
-  useLocale();
-  return (
-    <div className="grid grid-cols-[1fr_1fr_auto] gap-x-4">
-      <Field className="row-span-3 grid-rows-subgrid gap-y-0">
-        <FieldLabel required className="mb-2">
-          {studioT('Name')}
-        </FieldLabel>
-        <Input
-          name={`headers.${index}.name`}
-          placeholder={studioT('e.g. Authorization')}
-          required
-          defaultValue={header.name}
-        />
-        <FieldError className="mt-1" />
-      </Field>
+const HeaderListFormItem = ({ index, header, onRemove }: HeaderListFormItemProps) => (
+  // Each Field lends its label, input and error to this grid, so both columns share the rows and the remove button
+  // lines up with the inputs.
+  <div className="grid grid-cols-[1fr_1fr_auto] gap-x-4 gap-y-2">
+    <Field className="contents">
+      <FieldLabel required className="col-start-1 row-start-1">
+        {studioT('Name')}
+      </FieldLabel>
+      <Input
+        name={`headers.${index}.name`}
+        placeholder={studioT('e.g. Authorization')}
+        required
+        defaultValue={header.name}
+        className="col-start-1 row-start-2"
+      />
+      <FieldError className="col-start-1 row-start-3" />
+    </Field>
 
-      <Field className="row-span-3 grid-rows-subgrid gap-y-0">
-        <FieldLabel required className="mb-2">
-          {studioT('Value')}
-        </FieldLabel>
-        <Input
-          name={`headers.${index}.value`}
-          placeholder={studioT('e.g. Bearer <token>')}
-          required
-          defaultValue={header.value}
-        />
-        <FieldError className="mt-1" />
-      </Field>
+    <Field className="contents">
+      <FieldLabel required className="col-start-2 row-start-1">
+        {studioT('Value')}
+      </FieldLabel>
+      <Input
+        name={`headers.${index}.value`}
+        placeholder={studioT('e.g. Bearer <token>')}
+        required
+        defaultValue={header.value}
+        className="col-start-2 row-start-2"
+      />
+      <FieldError className="col-start-2 row-start-3" />
+    </Field>
 
-      <Button
-        size="icon-md"
-        type="button"
-        onClick={onRemove}
-        aria-label={studioT('Remove header')}
-        tooltip={studioT('Remove header')}
-        className="col-start-3 row-start-2"
-      >
-        <TrashIcon />
-      </Button>
-    </div>
-  );
-};
+    <Button
+      size="icon-md"
+      type="button"
+      onClick={onRemove}
+      aria-label={studioT('Remove header')}
+      tooltip={studioT('Remove header')}
+      className="col-start-3 row-start-2"
+    >
+      <TrashIcon />
+    </Button>
+  </div>
+);

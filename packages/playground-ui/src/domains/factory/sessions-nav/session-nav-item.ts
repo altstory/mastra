@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-
 import type { ActivityStatus } from '@/ds/components/Activity';
+import { t as studioT } from '@/lib/i18n';
 
 /** One session row as a host presents it; hosts map their own session records into this. */
 export interface SessionNavItem {
@@ -39,4 +39,4 @@ export const SESSION_ROW_WINDOW = 5;
 /** Rows each "Show more" adds. */
 export const SESSION_GROUP_INCREMENT = 20;
 
-export const ALL_SESSIONS_GROUP: SessionGroupHeading = { key: 'all', label: 'All', icon: 'all' };
+export const ALL_SESSIONS_GROUP: SessionGroupHeading = { key: 'all', label: studioT('All'), icon: 'all' };

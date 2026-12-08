@@ -61,16 +61,16 @@ export const ToolGrid = ({
           orientation="horizontal"
           disabled={!editable}
           data-testid="tools-only-selected-filter"
-          className="inline-flex select-none data-disabled:opacity-60"
+          className="select-none"
         >
           <Checkbox
+            size="sm"
             checked={onlySelected}
             onCheckedChange={value => onOnlySelectedChange(value === true)}
             data-testid="tools-only-selected-filter-checkbox"
             style={filterCheckboxStyle}
-            className="h-3 w-3 shadow-none data-[state=checked]:shadow-none [&_svg]:h-2.5 [&_svg]:w-2.5"
           />
-          <FieldLabel className="text-meta text-muted-foreground">{studioT('Show only selected')}</FieldLabel>
+          <FieldLabel size="smaller">{studioT('Show only selected')}</FieldLabel>
         </Field>
       </div>
 

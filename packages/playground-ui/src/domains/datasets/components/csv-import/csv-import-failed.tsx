@@ -1,7 +1,8 @@
-import { t as studioT } from '@/lib/i18n';
 import { CsvImportStepFrame } from './csv-import-step-frame';
 import { DialogAction } from '@/ds/components/Dialog';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
+
 import { pluralize } from '@/lib/string';
 
 export interface CsvImportFailedProps {
@@ -16,18 +17,19 @@ export interface CsvImportFailedProps {
 export function CsvImportFailed({ count, reason, onClose }: CsvImportFailedProps) {
   return (
     <CsvImportStepFrame
-      title="Import Failed"
+      title={studioT('Import Failed')}
       footer={<DialogAction onConfirm={onClose}>{studioT('Done')}</DialogAction>}
     >
-      <div role="alert" className="flex flex-col items-center gap-4 py-5">
+      <div role="alert" className="flex flex-col items-center gap-4 py-6">
         <Txt as="p" variant="display">
           ⚠
         </Txt>
         <div className="text-center">
           <Txt as="p" variant="heading" tone="faint">
-            None of the {pluralize(count, 'item')} were imported
+            {studioT('None of the')}
+            {pluralize(count, 'item')} {studioT('were imported')}
           </Txt>
-          <Txt as="p" variant="body" className="mt-1 text-destructive-foreground">
+          <Txt as="p" variant="body" tone="destructive" className="mt-1">
             {reason}
           </Txt>
         </div>

@@ -48,7 +48,7 @@ export function ScorersToolbar({
           />
         </div>
         <Select value={sourceFilter} onValueChange={onSourceFilterChange}>
-          <SelectTrigger aria-label={studioT('Source')} size="sm" className="w-auto whitespace-nowrap">
+          <SelectTrigger aria-label={studioT('Source')} size="sm" className="w-auto">
             <SelectValue placeholder={studioT('Select an option')} />
           </SelectTrigger>
           <SelectContent>

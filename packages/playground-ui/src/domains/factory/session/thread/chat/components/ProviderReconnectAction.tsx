@@ -1,12 +1,13 @@
 import { useSessionHost } from '../context/SessionHostContext';
 import type { SessionViewer } from '../context/SessionHostContext';
-
 import { useChatModelCatalog, useChatModelFactoryId } from '../context/useChatModelCatalog';
 import { useChatSessionContext } from '../context/useChatSessionContext';
+
 import type { ThreadOwner } from '../services/reply-credential';
 import { sessionDefaultsAnchor } from '../services/sessionSettings';
 import { Button } from '@/ds/components/Button';
 import { IconArrowRight } from '@/ds/icons/central/IconArrowRight';
+import { t as studioT } from '@/lib/i18n';
 
 function teammatePayingForSession(
   modelScope: 'factory' | 'user' | undefined,
@@ -28,7 +29,12 @@ export function ProviderReconnectAction() {
   const { modelScope } = catalog;
 
   const teammate = teammatePayingForSession(modelScope, owner, viewer);
-  if (teammate) return <span>{teammate.name ?? 'The session owner'} needs to reconnect</span>;
+  if (teammate)
+    return (
+      <span>
+        {teammate.name ?? studioT('The session owner')} {studioT('needs to reconnect')}
+      </span>
+    );
 
   return (
     <Button
@@ -37,7 +43,7 @@ export function ProviderReconnectAction() {
       render={<LinkComponent href={links.settings('models', sessionDefaultsAnchor(modelScope))} returnHere />}
       iconEnd={<IconArrowRight aria-hidden="true" />}
     >
-      Review credentials
+      {studioT('Review credentials')}
     </Button>
   );
 }

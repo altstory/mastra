@@ -3,6 +3,7 @@
 import { LoadRetryNotice } from '../load-retry-notice';
 import { DatasetItemPanelHeader } from './dataset-item-panel-header';
 import { DataPanel } from '@/ds/components/DataPanel';
+import { t as studioT } from '@/lib/i18n';
 
 /** The panel when the host could not load the item (a failed request, not a missing item): why, and a retry. */
 export function DatasetItemPanelError({ onRetry }: { onRetry: () => void }) {
@@ -10,7 +11,7 @@ export function DatasetItemPanelError({ onRetry }: { onRetry: () => void }) {
     <>
       <DatasetItemPanelHeader />
       <DataPanel.NoData>
-        <LoadRetryNotice message="Could not load the item." onRetry={onRetry} />
+        <LoadRetryNotice message={studioT('Could not load the item.')} onRetry={onRetry} />
       </DataPanel.NoData>
     </>
   );

@@ -8,8 +8,8 @@ import { IconAudio } from '@/ds/icons/central/IconAudio';
 import { IconFileBend } from '@/ds/icons/central/IconFileBend';
 import { IconFileText } from '@/ds/icons/central/IconFileText';
 import { IconVideoClip } from '@/ds/icons/central/IconVideoClip';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 interface PdfEntryProps extends AttachmentPreviewProps {
@@ -19,7 +19,7 @@ interface PdfEntryProps extends AttachmentPreviewProps {
 
 const ctaClassName =
   'h-full w-full flex items-center justify-center rounded-[inherit] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus [&:is(button,a)]:cursor-pointer';
-const fileTypeIconClassName = 'text-badge-red-indicator';
+const fileTypeIconTone = 'red';
 
 export const PdfEntry = ({ data, url, ...previewProps }: PdfEntryProps) => {
   useLocale();
@@ -29,7 +29,7 @@ export const PdfEntry = ({ data, url, ...previewProps }: PdfEntryProps) => {
     return (
       <a href={url} className={ctaClassName} target="_blank" rel="noreferrer noopener">
         <ComposerAttachmentEntry>
-          <IconFileText className={fileTypeIconClassName} aria-label={studioT('View PDF')} />
+          <IconFileText tone={fileTypeIconTone} aria-label={studioT('View PDF')} />
         </ComposerAttachmentEntry>
       </a>
     );
@@ -39,7 +39,7 @@ export const PdfEntry = ({ data, url, ...previewProps }: PdfEntryProps) => {
     <>
       <button ref={triggerRef} onClick={() => setOpen(true)} className={ctaClassName} type="button">
         <ComposerAttachmentEntry>
-          <IconFileText className={fileTypeIconClassName} aria-label={studioT('View PDF')} />
+          <IconFileText tone={fileTypeIconTone} aria-label={studioT('View PDF')} />
         </ComposerAttachmentEntry>
       </button>
 
@@ -127,7 +127,7 @@ const iconForContentType = (contentType?: string) => {
 };
 export const FileChipEntry = ({ name, url, contentType }: FileChipEntryProps) => {
   const { Icon, label } = iconForContentType(contentType);
-  const icon = <Icon className={fileTypeIconClassName} aria-label={label} />;
+  const icon = <Icon tone={fileTypeIconTone} aria-label={label} />;
 
   if (url) {
     return (
@@ -220,7 +220,7 @@ export const TxtEntry = ({ data, name, ...previewProps }: TxtEntryProps) => {
         aria-label={filename ? studioT('Preview {value0}', { value0: filename }) : studioT('Preview text attachment')}
       >
         <ComposerAttachmentEntry name={filename}>
-          <IconFileText className={fileTypeIconClassName} aria-hidden="true" />
+          <IconFileText tone={fileTypeIconTone} aria-hidden="true" />
         </ComposerAttachmentEntry>
       </button>
       <TxtPreviewDialog

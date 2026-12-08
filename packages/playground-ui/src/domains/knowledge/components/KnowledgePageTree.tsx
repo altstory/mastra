@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-
 import { scopeSource, scopeTitle } from '../lib/pageAddress';
+
 import { sequenceItemCountLabel } from '../lib/pageKind';
 import { buildPageTree, childCountLabel, pageAncestorIds, visiblePageRows } from '../lib/pageTree';
 import { composeSequenceRows } from '../lib/sequencePreview';
@@ -14,12 +14,12 @@ import { KnowledgeSourceIcon } from './KnowledgeSourceIcon';
 import { DisclosureChevron } from '@/ds/components/DisclosureChevron';
 import { IconClock } from '@/ds/icons/central/IconClock';
 import { IconFileText } from '@/ds/icons/central/IconFileText';
-
 import { IconFolder1 } from '@/ds/icons/central/IconFolder1';
+
 import { IconListNumbers } from '@/ds/icons/central/IconListNumbers';
 import { IconPin } from '@/ds/icons/central/IconPin';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 /**
@@ -405,11 +405,13 @@ export function KnowledgePageTree({
                   className="shrink-0 text-caption text-subtle-foreground tabular-nums"
                 >
                   {/* Beside a sequence's item count, say what the second number counts. */}
-                  {row.page.sequence ? `${childCountLabel(row.page)} below` : childCountLabel(row.page)}
+                  {row.page.sequence
+                    ? studioT('{value0} below', { value0: childCountLabel(row.page) })
+                    : childCountLabel(row.page)}
                 </span>
               ) : null}
               {pinned.has(row.page.id) ? (
-                <IconPin className="shrink-0 text-badge-amber-indicator" aria-label={studioT('Pinned')} />
+                <IconPin tone="amber" className="size-icon-xs shrink-0" aria-label={studioT('Pinned')} />
               ) : null}
               {row.page.isScope && row.page.address && row.page.address !== scopeTitle(row.page) ? (
                 <span

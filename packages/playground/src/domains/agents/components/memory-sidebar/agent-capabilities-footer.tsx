@@ -116,10 +116,10 @@ function CapabilityItem({ view, label, status, description, docsHref, enabled, t
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-2">
-          <Txt as="span" variant="meta" tone="ink" className="min-w-0 truncate">
+          <Txt as="span" variant="meta" tone="ink" truncate className="min-w-0">
             {label}
           </Txt>
-          <Txt as="span" variant="meta" tone="muted" className="shrink-0 tabular-nums">
+          <Txt as="span" variant="meta" tone="muted" numeric className="shrink-0">
             {status}
           </Txt>
         </span>
@@ -127,12 +127,8 @@ function CapabilityItem({ view, label, status, description, docsHref, enabled, t
           {description}
         </Txt>
       </span>
-      <IconSquareArrowTopRight
-        className={cn(
-          'mt-0.5 size-icon-xs shrink-0 text-muted-foreground group-hover/capability-row:text-foreground',
-          controlStateColorTransition,
-        )}
-      />
+      {/* No ink of its own: it takes the row's, quiet at rest and full on hover. */}
+      <IconSquareArrowTopRight className="mt-0.5 size-icon-xs shrink-0" />
     </a>
   );
 }
@@ -271,12 +267,14 @@ export function AgentCapabilitiesFooter({ agentId }: { agentId: string }) {
               <ProcessorsCapability agentId={agentId} view="chip" />
             </div>
             <CapabilitiesSummary agentId={agentId} />
-            <DisclosureChevron direction="right" className="size-3.5 text-muted-foreground" />
+            <DisclosureChevron direction="right" className="size-3.5" />
           </button>
         </CollapsibleTrigger>
 
-        <CollapsibleContent className="px-2 pb-2">
-          <div className="grid gap-1">
+        <CollapsibleContent>
+          <div className="grid gap-1 px-2 pb-2">
+            <MemoryCapability agentId={agentId} view="row" />
+            <EditorCapability agentId={agentId} view="row" />
             <ToolsCapability agentId={agentId} view="row" />
             <WorkflowsCapability agentId={agentId} view="row" />
             <ProcessorsCapability agentId={agentId} view="row" />

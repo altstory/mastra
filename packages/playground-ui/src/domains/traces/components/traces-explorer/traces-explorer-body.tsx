@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { NoTracesInfo } from '../no-traces-info';
 import { useTracesFilters, useTracesList, useTracesSelection } from './traces-explorer-context';
 import { ObservabilityListBody } from '@/domains/observability/components/observability-list-body';
+import { t as studioT } from '@/lib/i18n';
 
 export type TracesExplorerBodyProps = {
   /** Controls at the top of the body, above the list (filters, columns…). */
@@ -36,7 +37,7 @@ export function TracesExplorerBody({ toolbar, chart, fallback, children }: Trace
 
   return (
     <>
-      <h1 className="sr-only">Traces</h1>
+      <h1 className="sr-only">{studioT('Traces')}</h1>
       <ObservabilityListBody toolbar={toolbar} chart={chart} fallback={fallback || empty}>
         {children}
       </ObservabilityListBody>

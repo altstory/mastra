@@ -8,6 +8,7 @@ import { Txt } from '@/ds/components/Txt';
 import { IconArrowOutOfBox } from '@/ds/icons/central/IconArrowOutOfBox';
 import { Icon } from '@/ds/icons/Icon';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 export interface CSVUploadStepProps {
@@ -78,7 +79,7 @@ export function CSVUploadStep({ onFileSelect, isParsing, parseError }: CSVUpload
   );
 
   return (
-    <Field invalid={Boolean(parseError)} className="flex flex-col gap-3">
+    <Field invalid={Boolean(parseError)}>
       <FieldLabel className="sr-only">{studioT('CSV file')}</FieldLabel>
       <Input
         ref={inputRef}
@@ -118,7 +119,7 @@ export function CSVUploadStep({ onFileSelect, isParsing, parseError }: CSVUpload
           </>
         ) : (
           <>
-            <Icon className="text-muted-foreground">
+            <Icon tone="muted">
               <IconArrowOutOfBox />
             </Icon>
             <div className="flex flex-col items-center gap-1">

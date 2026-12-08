@@ -10,7 +10,6 @@ import { ThreadInputProvider } from '@mastra/playground-ui/domains/agents/chat/d
 import { ActivatedSkillsProvider } from '@mastra/playground-ui/domains/agents/context/activated-skills-context';
 import { BrowserToolCallsProvider } from '@mastra/playground-ui/domains/agents/context/browser-tool-calls-context';
 import { PermissionDenied } from '@mastra/playground-ui/domains/auth/components/permission-denied';
-import { SessionExpired } from '@mastra/playground-ui/domains/auth/components/session-expired';
 import { cleanProviderId } from '@mastra/playground-ui/domains/llm';
 
 import { useEntityRequestContext } from '@mastra/playground-ui/domains/request-context/hooks/use-entity-request-context';
@@ -34,6 +33,7 @@ import { MemoryTimelineProvider } from '@/domains/agents/context/memory-timeline
 import { ThreadPreferencesProvider } from '@/domains/agents/context/thread-preferences-provider';
 import { buildAgentDefaultSettings } from '@/domains/agents/utils/agent-default-settings';
 import { getAgentSuggestedPrompts } from '@/domains/agents/utils/agent-suggested-prompts';
+import { StudioSessionExpired } from '@/domains/auth/components/studio-session-expired';
 import { useConversationProjects } from '@/domains/navigation/use-conversation-projects';
 import { useConversationScope } from '@/domains/navigation/use-conversation-scope';
 
@@ -102,16 +102,8 @@ function AgentThread() {
 
   const defaultSettings = useMemo(() => buildAgentDefaultSettings(agent), [agent]);
 
-  // 401 check - session expired, needs re-authentication
-  if (error && is401UnauthorizedError(error)) {
-    return <SessionExpired variant="fill" />;
-  }
-
-  // 403 check - permission denied for agents
-  if (error && is403ForbiddenError(error)) {
-    return <PermissionDenied variant="fill" resource="agents" />;
-  }
-
+  if (error && is401UnauthorizedError(error)) return <StudioSessionExpired variant="fill" />;
+  if (error && is403ForbiddenError(error)) return <PermissionDenied variant="fill" resource="agents" />;
   if (!auth && authError) {
     return (
       <EmptyState

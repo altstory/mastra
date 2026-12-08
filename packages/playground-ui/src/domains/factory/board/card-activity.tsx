@@ -5,8 +5,9 @@ import { Metadata } from '@/ds/components/Metadata';
 import { Txt } from '@/ds/components/Txt';
 import { IconHistory } from '@/ds/icons/central/IconHistory';
 import { focusRing } from '@/ds/primitives/transitions';
-import { cn } from '@/utils/cn';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
+import { cn } from '@/utils/cn';
 
 export interface CardActivityActor {
   name: string;
@@ -30,7 +31,7 @@ export function CardActivityEvent({ entry, className }: { entry: CardActivityEnt
     <div className={cn('flex items-start gap-2', className)}>
       <Avatar src={entry.actor.avatarUrl} name={entry.actor.name} size="sm" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Txt as="span" variant="meta" tone="ink" className="truncate">
+        <Txt as="span" variant="meta" tone="ink" truncate>
           <Metadata singleLine>
             <Metadata.Item>{entry.actor.name}</Metadata.Item>
             {entry.detail && (
@@ -42,14 +43,16 @@ export function CardActivityEvent({ entry, className }: { entry: CardActivityEnt
             )}
           </Metadata>
         </Txt>
-        <Txt as="span" variant="meta" tone="muted" className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0">{entry.label}</span>
+        <span className="flex items-baseline justify-between gap-3">
+          <Txt as="span" variant="meta" tone="muted" className="min-w-0">
+            {entry.label}
+          </Txt>
           {entry.time && (
-            <time className="shrink-0" dateTime={entry.time.dateTime}>
+            <Txt as="time" variant="meta" tone="muted" className="shrink-0" dateTime={entry.time.dateTime}>
               {entry.time.label}
-            </time>
+            </Txt>
           )}
-        </Txt>
+        </span>
       </div>
     </div>
   );
@@ -84,7 +87,7 @@ export function CardActivity({
             )}
           >
             {showName && (
-              <Txt as="span" variant="meta" className="max-w-32 truncate">
+              <Txt as="span" variant="meta" truncate className="max-w-32">
                 {worker.name}
               </Txt>
             )}
@@ -103,18 +106,19 @@ export function CardActivity({
       >
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
-            <IconHistory className="size-icon-sm text-muted-foreground" aria-hidden />
+            <IconHistory tone="muted" className="size-icon-sm" aria-hidden />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <Txt as="span" variant="column" tone="ink">
                 {studioT('Activity')}
               </Txt>
-              <Txt as="span" variant="meta" tone="muted" className="truncate">
-                {studioT('Last worked on by')} {worker.name}
+              <Txt as="span" variant="meta" tone="muted" truncate>
+                {studioT('Last worked on by')}
+                {worker.name}
               </Txt>
             </div>
           </div>
           {entries.length > 0 ? (
-            <ol className="flex flex-col gap-2.5">
+            <ol className="flex flex-col gap-3">
               {entries.map(entry => (
                 <li key={entry.id}>
                   <CardActivityEvent entry={entry} />

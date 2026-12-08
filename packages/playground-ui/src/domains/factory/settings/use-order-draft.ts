@@ -1,8 +1,9 @@
 import type { IntakeOrderResponse } from '@mastra/client-js';
 import { useState } from 'react';
-
 import { toast } from '@/ds/components/Toaster';
 import { usePendingAction } from '@/hooks/use-pending-action';
+
+import { t as studioT } from '@/lib/i18n';
 
 /**
  * The project's intake order with any unsaved reordering on top, and saving it through the host's `onSave`. A board
@@ -11,7 +12,7 @@ import { usePendingAction } from '@/hooks/use-pending-action';
 export function useOrderDraft(order: IntakeOrderResponse, onSave: (boardKeys: string[]) => Promise<unknown>) {
   const [kept, setDraft] = useState<string[]>();
   const save = usePendingAction(onSave, {
-    onError: error => toast.error(error instanceof Error ? error.message : 'The intake order didn’t save.'),
+    onError: error => toast.error(error instanceof Error ? error.message : studioT('The intake order didn’t save.')),
   });
 
   const saved = order.boards.map(board => board.boardKey);
@@ -29,7 +30,7 @@ export function useOrderDraft(order: IntakeOrderResponse, onSave: (boardKeys: st
   const onSaveOrder = async () => {
     if (await save.run(shown)) {
       setDraft(undefined);
-      toast.success('Intake order saved.');
+      toast.success(studioT('Intake order saved.'));
     }
   };
 

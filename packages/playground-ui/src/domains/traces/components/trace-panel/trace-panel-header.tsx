@@ -1,10 +1,9 @@
-import { t as studioT } from '@/lib/i18n';
 import type { GetScorerResponse } from '@mastra/client-js';
 import { useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
-
 import type { TraceUsageSummary } from '../../trace-list-columns';
 import { getEntityOpener, useTraceNavigation } from '../trace-navigation';
+
 import { TraceEntityMeta, TraceStatusMeta, TraceSummaryDescription } from '../trace-summary-description';
 import { useTracePanel } from './trace-panel-context';
 import { SpanScoring } from '@/domains/scores/components/span-scoring';
@@ -19,6 +18,7 @@ import { IconChainLink3 } from '@/ds/icons/central/IconChainLink3';
 import { IconFloppyDisk1 } from '@/ds/icons/central/IconFloppyDisk1';
 import { IconGauge } from '@/ds/icons/central/IconGauge';
 import { TraceIcon } from '@/ds/icons/TraceIcon';
+import { t as studioT } from '@/lib/i18n';
 
 export interface TracePanelHeaderProps {
   /** Before the title, e.g. `TracePanel.Navigation`. */
@@ -248,7 +248,7 @@ export function TracePanelScorerPicker({ scorers, onTriggerScorer }: TracePanelS
 export function TracePanelScorerPickerSkeleton() {
   return (
     <DialogBody>
-      <div role="status" aria-label="Loading scorers" className="flex flex-col gap-2">
+      <div role="status" aria-label={studioT('Loading scorers')} className="flex flex-col gap-2">
         <Skeleton className="h-3 w-24" />
         <Skeleton className="h-8 w-full" />
       </div>
@@ -297,7 +297,7 @@ export function TracePanelSummarySkeleton() {
     <DataPanel.Header>
       <div role="status" aria-label={studioT('Loading trace summary')} className="flex w-full items-center gap-2">
         <Skeleton className="h-3 w-32" />
-        <Skeleton className="h-5 w-16 rounded-full" />
+        <Skeleton shape="pill" className="h-5 w-16" />
         <Skeleton className="ml-auto h-3 w-48" />
       </div>
     </DataPanel.Header>

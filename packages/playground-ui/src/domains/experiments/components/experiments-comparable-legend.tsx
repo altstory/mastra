@@ -16,7 +16,8 @@ export function ExperimentsComparableLegend({ dataset }: ExperimentsComparableLe
       tone="muted"
       role="note"
       aria-label={studioT('Comparable experiments')}
-      className="min-w-0 truncate"
+      truncate
+      className="min-w-0"
     >
       {dataset ? (
         <>

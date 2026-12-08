@@ -1,5 +1,4 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import type { DatasetItem } from '@mastra/client-js';
 import { useState } from 'react';
@@ -14,6 +13,7 @@ import { IconChevronDownMedium } from '@/ds/icons/central/IconChevronDownMedium'
 import { IconFolderAddRight } from '@/ds/icons/central/IconFolderAddRight';
 import { IconMoveFolder } from '@/ds/icons/central/IconMoveFolder';
 import { TrashIcon } from '@/ds/icons/TrashIcon';
+import { t as studioT } from '@/lib/i18n';
 import { toast } from '@/utils/toast';
 
 export interface DatasetItemsSelectionMenuProps {
@@ -50,10 +50,10 @@ export function DatasetItemsSelectionMenu({
     try {
       if (format === 'CSV') exportItemsToCSV(checkedItems, fileName('csv'));
       else exportItemsToJSON(checkedItems, fileName('json'));
-      toast.success(`Exported ${checkedItems.length} items to ${format}`);
+      toast.success(studioT('Exported {value0} items to {value1}', { value0: checkedItems.length, value1: format }));
       selection.clearSelection();
     } catch (error) {
-      toast.error(`Failed to export items to ${format}`);
+      toast.error(studioT('Failed to export items to {value0}', { value0: format }));
       console.error(`${format} export error:`, error);
     }
   };

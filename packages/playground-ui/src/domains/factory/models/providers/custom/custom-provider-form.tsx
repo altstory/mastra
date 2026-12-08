@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import type {
   CustomProviderInfo,
   CustomProviderModelsResult,
@@ -26,15 +25,16 @@ import { Button } from '@/ds/components/Button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ds/components/Collapsible';
 import { Combobox } from '@/ds/components/Combobox';
 import type { ComboboxOption } from '@/ds/components/Combobox';
-
-import { DialogBody, DialogFooter } from '@/ds/components/Dialog';
+import { DialogBody, DialogFooter, DialogSection } from '@/ds/components/Dialog';
 import { DisclosureChevron } from '@/ds/components/DisclosureChevron';
+
 import { Field, FieldDescription, FieldLabel } from '@/ds/components/Field';
 import { Input } from '@/ds/components/Input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ds/components/Select';
 import { toast } from '@/ds/components/Toaster';
 import { Txt } from '@/ds/components/Txt';
 import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
+import { t as studioT } from '@/lib/i18n';
 
 export interface CustomProviderFormProps {
   provider?: CustomProviderInfo;
@@ -85,7 +85,7 @@ function modelOptions(models: string[], listed: string[] | undefined, flagUnlist
     ...unlisted.map(id => ({
       label: id,
       value: id,
-      ...(flagUnlisted ? { description: 'Not listed by the endpoint' } : {}),
+      ...(flagUnlisted ? { description: studioT('Not listed by the endpoint') } : {}),
     })),
   ];
 }
@@ -299,8 +299,8 @@ export function CustomProviderForm({
       // Worded from the saved row: an edit racing the save can leave a different check on it than was asked for.
       toast.success(
         result.provider.lastCheck?.ok
-          ? `Saved ${result.provider.name}. The connection test passed.`
-          : `Saved ${result.provider.name} without a passing connection test.`,
+          ? studioT('Saved {value0}. The connection test passed.', { value0: result.provider.name })
+          : studioT('Saved {value0} without a passing connection test.', { value0: result.provider.name }),
       );
       onSaved?.(result.provider);
     } catch (caught) {
@@ -318,14 +318,14 @@ export function CustomProviderForm({
           <FieldLabel>{studioT('Name')}</FieldLabel>
           <Input
             ref={nameInput}
-            placeholder="e.g. my-llm"
+            placeholder={studioT('e.g. my-llm')}
             value={draft.name}
             onChange={event => update({ name: event.target.value })}
             autoFocus
           />
         </Field>
         <Field invalid={invalid.has('url')}>
-          <FieldLabel>Base URL</FieldLabel>
+          <FieldLabel>{studioT('Base URL')}</FieldLabel>
           <Input
             ref={urlInput}
             placeholder="https://api.example.com/v1"
@@ -336,12 +336,12 @@ export function CustomProviderForm({
         <Field invalid={invalid.has('apiKey')}>
           <FieldLabel>
             {studioT('API key')}
-            {provider ? '(leave blank to keep, unless the host changes)' : '(optional)'}
+            {provider ? studioT('(leave blank to keep, unless the host changes)') : studioT('(optional)')}
           </FieldLabel>
           <Input
             ref={apiKeyInput}
             type="password"
-            placeholder="Paste API key"
+            placeholder={studioT('Paste API key')}
             autoComplete="off"
             value={draft.apiKey}
             onChange={event => update({ apiKey: event.target.value })}
@@ -350,29 +350,31 @@ export function CustomProviderForm({
         <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
           <CollapsibleTrigger
             render={
-              <Button variant="ghost" size="sm" className="w-full justify-between" iconEnd={<DisclosureChevron />}>
-                Auth scheme and headers
+              <Button variant="ghost" size="sm" align="start" className="w-full" iconEnd={<DisclosureChevron />}>
+                {studioT('Auth scheme and headers')}
               </Button>
             }
           />
-          <CollapsibleContent className="flex flex-col gap-4 pt-2">
-            <Field>
-              <FieldLabel>Auth scheme</FieldLabel>
-              <Select<CustomProviderAuthScheme>
-                value={draft.authScheme}
-                onValueChange={authScheme => update({ authScheme })}
-              >
-                <SelectTrigger aria-label="Auth scheme">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="bearer">Bearer token (Authorization header)</SelectItem>
-                  <SelectItem value="x-api-key">x-api-key header</SelectItem>
-                </SelectContent>
-              </Select>
-              <FieldDescription>How the API key is sent.</FieldDescription>
-            </Field>
-            <CustomProviderHeadersEditor headers={draft.headers} onChange={headers => update({ headers })} />
+          <CollapsibleContent gap="field">
+            <div className="flex flex-col gap-4">
+              <Field>
+                <FieldLabel>{studioT('Auth scheme')}</FieldLabel>
+                <Select<CustomProviderAuthScheme>
+                  value={draft.authScheme}
+                  onValueChange={authScheme => update({ authScheme })}
+                >
+                  <SelectTrigger aria-label={studioT('Auth scheme')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="bearer">{studioT('Bearer token (Authorization header)')}</SelectItem>
+                    <SelectItem value="x-api-key">{studioT('x-api-key header')}</SelectItem>
+                  </SelectContent>
+                </Select>
+                <FieldDescription>{studioT('How the API key is sent.')}</FieldDescription>
+              </Field>
+              <CustomProviderHeadersEditor headers={draft.headers} onChange={headers => update({ headers })} />
+            </div>
           </CollapsibleContent>
         </Collapsible>
         <Field ref={modelsField} invalid={invalid.has('models')}>
@@ -383,15 +385,18 @@ export function CustomProviderForm({
             options={modelOptions(draft.models, listedModels, listingCurrent)}
             value={draft.models}
             onValueChange={models => update({ models })}
-            placeholder="Type a model ID"
+            placeholder={studioT('Type a model ID')}
             // Only shown with nothing typed: typed text is always offered as an option of its own.
-            emptyText="Type a model ID and press Enter to add it."
+            emptyText={studioT('Type a model ID and press Enter to add it.')}
           />
           {unlistedPicks.length > 0 && (
-            <FieldDescription>Not listed by the endpoint: {unlistedPicks.join(', ')}.</FieldDescription>
+            <FieldDescription>
+              {studioT('Not listed by the endpoint:')}
+              {unlistedPicks.join(', ')}.
+            </FieldDescription>
           )}
           {!listingCurrent && (
-            <FieldDescription>Run Test to list the endpoint's models, or type an ID.</FieldDescription>
+            <FieldDescription>{studioT("Run Test to list the endpoint's models, or type an ID.")}</FieldDescription>
           )}
           {unpickedListed.length > 0 && (
             <div>
@@ -423,9 +428,11 @@ export function CustomProviderForm({
         {(modelTestOutdated || connectionOutdated) && <OutdatedResult />}
       </DialogBody>
       {error && (
-        <Txt as="p" variant="caption" className="px-5 pt-2 text-destructive-foreground" role="alert">
-          {error}
-        </Txt>
+        <DialogSection>
+          <Txt as="p" variant="caption" tone="destructive" role="alert">
+            {error}
+          </Txt>
+        </DialogSection>
       )}
       <DialogFooter>
         {onCancel && (
@@ -434,7 +441,7 @@ export function CustomProviderForm({
           </Button>
         )}
         <Button loading={request === 'test'} disabled={busy && request !== 'test'} onClick={() => void test()}>
-          Test
+          {studioT('Test')}
         </Button>
         {offerUncheckedSave && (
           <Button
@@ -442,7 +449,7 @@ export function CustomProviderForm({
             disabled={busy && request !== 'uncheckedSave'}
             onClick={() => void save(false)}
           >
-            Save anyway
+            {studioT('Save anyway')}
           </Button>
         )}
         <Button
@@ -451,7 +458,7 @@ export function CustomProviderForm({
           disabled={busy && request !== 'checkedSave'}
           onClick={() => void save(true)}
         >
-          Test &amp; save
+          {studioT('Test & save')}
         </Button>
       </DialogFooter>
     </>

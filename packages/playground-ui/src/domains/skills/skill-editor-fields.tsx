@@ -2,6 +2,7 @@ import { InlineText } from '../factory/canvas/inline-text';
 import { MarkdownEditor } from '@/ds/components/MarkdownEditor';
 import { MarkdownRenderer } from '@/ds/components/MarkdownRenderer';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 export interface SkillEditorFieldsProps {
   /** Omit when the name is shown elsewhere, e.g. as the page title of an existing skill. */
@@ -42,11 +43,11 @@ export function SkillEditorFields({
       <div className="flex flex-col gap-3">
         {name && (
           <>
-            <Txt as="p" variant="body" tone="ink" className="min-w-0 break-words">
+            <Txt as="p" variant="body" tone="ink" wrap="anywhere" className="min-w-0">
               <InlineText
                 value={name.value}
-                label="Name"
-                placeholder={name.placeholder ?? 'skill-name'}
+                label={studioT('Name')}
+                placeholder={name.placeholder ?? studioT('skill-name')}
                 readOnly={readOnly}
                 autoFocus={name.autoFocus}
                 variant="body"
@@ -56,7 +57,7 @@ export function SkillEditorFields({
               />
             </Txt>
             {name.problem && (
-              <Txt as="p" variant="caption" className="text-destructive-foreground">
+              <Txt as="p" variant="caption" tone="destructive">
                 {name.problem}
               </Txt>
             )}
@@ -66,8 +67,8 @@ export function SkillEditorFields({
         <Txt as="p" variant="body" tone="muted">
           <InlineText
             value={description}
-            label="Description"
-            placeholder="Describe when agents should use it"
+            label={studioT('Description')}
+            placeholder={studioT('Describe when agents should use it')}
             multiline
             required={descriptionRequired}
             readOnly={readOnly}
@@ -98,15 +99,15 @@ function SkillInstructionsField({
   if (readOnly) {
     return (
       <Txt variant="body" tone="muted">
-        No instructions
+        {studioT('No instructions')}
       </Txt>
     );
   }
   return (
     <MarkdownEditor
-      aria-label="Instructions"
+      aria-label={studioT('Instructions')}
       value={value}
-      placeholder="Write the instructions agents follow"
+      placeholder={studioT('Write the instructions agents follow')}
       files={files}
       onChange={onChange}
       variant="inline"

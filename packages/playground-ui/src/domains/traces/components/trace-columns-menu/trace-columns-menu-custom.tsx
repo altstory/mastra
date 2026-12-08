@@ -6,6 +6,7 @@ import {
 } from '../../trace-list-columns';
 import { useTraceColumnsMenu } from './trace-columns-menu-context';
 import { DropdownMenu } from '@/ds/components/DropdownMenu';
+import { t as studioT } from '@/lib/i18n';
 
 /** The trace properties that can be pinned as columns. */
 export function TraceColumnsMenuCustom() {
@@ -13,7 +14,7 @@ export function TraceColumnsMenuCustom() {
   return (
     <>
       <DropdownMenu.Separator />
-      <DropdownMenu.Label>Custom columns</DropdownMenu.Label>
+      <DropdownMenu.Label>{studioT('Custom columns')}</DropdownMenu.Label>
       {TRACE_CUSTOM_COLUMN_FIELDS.map(field => {
         const isVisible = value.customColumns.includes(field);
         return (

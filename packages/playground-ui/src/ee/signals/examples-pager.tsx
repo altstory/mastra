@@ -3,6 +3,7 @@ import { Txt } from '@/ds/components/Txt';
 import { IconChevronLeftMedium } from '@/ds/icons/central/IconChevronLeftMedium';
 import { IconChevronRightMedium } from '@/ds/icons/central/IconChevronRightMedium';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { Trans } from '@/lib/i18n/trans';
 
 export const EXAMPLES_PAGE_SIZE = 5;
@@ -32,7 +33,7 @@ export function ExamplesPager({
       >
         {studioT('Previous')}
       </Button>
-      <Txt as="span" variant="caption" tone="muted" className="tabular-nums">
+      <Txt as="span" variant="caption" tone="muted" numeric>
         <Trans id="Page {part0} of {part1}" values={{ part0: page, part1: totalPages }} />
       </Txt>
       <Button

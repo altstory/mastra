@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger } fro
 import { IconArrowUpRight } from '@/ds/icons/central/IconArrowUpRight';
 import { IconCircleDashed } from '@/ds/icons/central/IconCircleDashed';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 const BOARD = 'board:';
@@ -17,7 +18,7 @@ function PhasePill({ board, phaseKey }: { board: RuleTargetBoard | undefined; ph
       {board && phase ? (
         <BoardStageIcon stage={phase.id} kind={phaseIconKind(board.id, phase.kind)} decorative />
       ) : (
-        <IconCircleDashed className="size-icon-xs shrink-0 text-muted-foreground" aria-hidden />
+        <IconCircleDashed tone="muted" className="size-icon-xs shrink-0" aria-hidden />
       )}
       <span className={cn('truncate', !phase && 'text-muted-foreground')}>
         {board && phase ? phase.name : studioT('Pick a phase')}

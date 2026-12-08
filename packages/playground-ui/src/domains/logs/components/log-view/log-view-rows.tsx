@@ -98,7 +98,12 @@ export function LogViewRows<T extends LogViewLine>({
       onHidden={() => setPageFailed(false)}
     >
       {isFetchingNextPage && <LogViewPageLoading label={studioT('Loading {value0}', { value0: pageName })} />}
-      {pageFailed && <LogViewPageError label={`Couldn't load ${pageName}`} onRetry={() => void loadNextPage()} />}
+      {pageFailed && (
+        <LogViewPageError
+          label={studioT("Couldn't load {value0}", { value0: pageName })}
+          onRetry={() => void loadNextPage()}
+        />
+      )}
     </LogViewPageEdge>
   );
 
@@ -110,9 +115,11 @@ export function LogViewRows<T extends LogViewLine>({
         <LogStream.HeaderCell>{studioT('Message')}</LogStream.HeaderCell>
       </LogStream.Header>
       {logs.length === 0 && (
-        <Txt variant="body-sm" tone="muted" className="col-span-full px-3 py-2">
-          {studioT('No logs match your search')}
-        </Txt>
+        <div className="col-span-full px-3 py-2">
+          <Txt variant="body-sm" tone="muted">
+            {studioT('No logs match your search')}
+          </Txt>
+        </div>
       )}
       {pagesAbove && pageEdge}
       <LogStream.Spacer height={paddingTop} />

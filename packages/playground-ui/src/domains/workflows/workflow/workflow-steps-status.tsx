@@ -31,7 +31,7 @@ export function WorkflowStepsStatus({ steps, workflowResult }: WorkflowStepsStat
   }
 
   return (
-    <div className="flex flex-col gap-2 border-t border-border pt-5">
+    <div className="flex flex-col gap-2 border-t border-border pt-4">
       <Txt variant="meta" tone="muted">
         {studioT('Status')}
       </Txt>

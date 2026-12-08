@@ -7,17 +7,17 @@ import type { WorkflowsSort, WorkflowsSortKey } from './workflows-sort';
 import { flattenWorkflowTree } from '@/domains/workflows/utils/nested-workflows';
 import type { WorkflowTreeRow } from '@/domains/workflows/utils/nested-workflows';
 import { Badge } from '@/ds/components/Badge';
-import type { DataListSort } from '@/ds/components/DataList';
+import type { DataListAlign, DataListSort } from '@/ds/components/DataList';
 import { DataList, DataListSkeleton, useDataListKeyboard } from '@/ds/components/DataList';
 import { DisclosureChevron } from '@/ds/components/DisclosureChevron';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ds/components/Tooltip';
 import { Txt } from '@/ds/components/Txt';
 import { IconPause } from '@/ds/icons/central/IconPause';
 import { WorkflowIcon } from '@/ds/icons/WorkflowIcon';
-import { focusRing } from '@/ds/primitives/transitions';
 import { quietTextHover } from '@/ds/primitives/typography';
 import { useLinkComponent } from '@/lib/framework';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { filterBySearch } from '@/lib/search/search-score';
 import { cn } from '@/utils/cn';
 import { truncateString } from '@/utils/truncate-string';
@@ -78,7 +78,7 @@ function TreeToggleCell({
   const workflowName = row.kind === 'workflow' ? row.workflow.name : row.stepId;
 
   return (
-    <div className="flex items-center pl-5">
+    <div className="flex items-center pl-3">
       {hasToggle ? (
         <button
           type="button"
@@ -112,14 +112,20 @@ function SortHeader({
   sortKey,
   sort,
   onSortChange,
+  align,
   children,
-}: Pick<WorkflowsListProps, 'sort' | 'onSortChange'> & { sortKey: WorkflowsSortKey; children: string }) {
-  if (!onSortChange) return <DataList.TopCell>{children}</DataList.TopCell>;
+}: Pick<WorkflowsListProps, 'sort' | 'onSortChange'> & {
+  sortKey: WorkflowsSortKey;
+  align?: DataListAlign;
+  children: string;
+}) {
+  if (!onSortChange) return <DataList.TopCell align={align}>{children}</DataList.TopCell>;
   return (
     <DataList.SortableTopCell
       sortKey={sortKey}
       sort={sort?.key === sortKey ? sort.direction : undefined}
       onSortChange={direction => onSortChange(direction, sortKey)}
+      align={align}
     >
       {children}
     </DataList.SortableTopCell>
@@ -181,17 +187,19 @@ function WorkflowRow({
                 as="span"
                 variant="body-sm"
                 tone="muted"
-
-                className="inline-flex shrink-0 items-center gap-1"
+                title={studioT('Nested workflows: {value0}', { value0: nestedIds.join(', ') })}
+                className="shrink-0"
               >
-                <WorkflowIcon aria-hidden className="size-icon-sm" />
-                {nestedIds.length}
+                <span className="inline-flex items-center gap-1.5">
+                  <WorkflowIcon aria-hidden className="size-icon-sm" />
+                  {nestedIds.length}
+                </span>
               </Txt>
             ) : null}
           </span>
         </DataList.NameCell>
         <DataList.DescriptionCell>{description}</DataList.DescriptionCell>
-        <DataList.TextCell className="text-center">
+        <DataList.TextCell align="center">
           {runningCount > 0 ? (
             <span
               className="inline-flex items-center gap-1.5 text-info-indicator"
@@ -207,7 +215,7 @@ function WorkflowRow({
             ''
           )}
         </DataList.TextCell>
-        <DataList.TextCell className="text-center">
+        <DataList.TextCell align="center">
           {suspendedCount > 0 ? (
             <span
               className="inline-flex items-center gap-1.5 text-warning-foreground"
@@ -223,7 +231,7 @@ function WorkflowRow({
             ''
           )}
         </DataList.TextCell>
-        <DataList.TextCell className="text-center">{stepsCount || ''}</DataList.TextCell>
+        <DataList.TextCell align="center">{stepsCount || ''}</DataList.TextCell>
       </DataList.RowLink>
     </DataList.RowWrapper>
   );
@@ -306,13 +314,13 @@ export function WorkflowsList({
           {studioT('Name')}
         </SortHeader>
         <DataList.TopCell>{studioT('Description')}</DataList.TopCell>
-        <SortHeader sortKey="running" sort={sort} onSortChange={onSortChange}>
+        <SortHeader sortKey="running" sort={sort} onSortChange={onSortChange} align="center">
           {studioT('Running')}
         </SortHeader>
-        <SortHeader sortKey="suspended" sort={sort} onSortChange={onSortChange}>
+        <SortHeader sortKey="suspended" sort={sort} onSortChange={onSortChange} align="center">
           {studioT('Pending input')}
         </SortHeader>
-        <SortHeader sortKey="steps" sort={sort} onSortChange={onSortChange}>
+        <SortHeader sortKey="steps" sort={sort} onSortChange={onSortChange} align="center">
           {studioT('Number of steps')}
         </SortHeader>
       </DataList.Top>
@@ -326,7 +334,7 @@ export function WorkflowsList({
         if (row.kind === 'unregistered') {
           // Mirrors WorkflowRow's RowWrapper + RowLink layout, minus hover and press states.
           return (
-            <DataList.RowStatic key={`workflow-${row.pathKey}`} className="gap-0 px-0">
+            <DataList.RowStatic key={`workflow-${row.pathKey}`} hasLeadingCell>
               <TreeToggleCell row={row} isExpanded={isExpanded} onToggle={toggle} />
               <div className="col-span-5 col-start-2 grid grid-cols-subgrid gap-4 px-3">
                 <DataList.NameCell>
@@ -335,10 +343,10 @@ export function WorkflowsList({
                     <span className="truncate">{truncateString(row.stepId, 50)}</span>
                     <Tooltip>
                       <TooltipTrigger
+                        focusable
                         render={<Txt as="span" variant="body-sm" tone="muted" />}
                         role="note"
-                        tabIndex={0}
-                        className={cn('shrink-0 rounded-sm', focusRing)}
+                        className="shrink-0"
                       >
                         {studioT('not registered')}
                       </TooltipTrigger>
@@ -351,9 +359,9 @@ export function WorkflowsList({
                   </span>
                 </DataList.NameCell>
                 <DataList.DescriptionCell>{truncateString(row.description ?? '', 200)}</DataList.DescriptionCell>
-                <DataList.TextCell className="text-center">{''}</DataList.TextCell>
-                <DataList.TextCell className="text-center">{''}</DataList.TextCell>
-                <DataList.TextCell className="text-center">{''}</DataList.TextCell>
+                <DataList.TextCell align="center">{''}</DataList.TextCell>
+                <DataList.TextCell align="center">{''}</DataList.TextCell>
+                <DataList.TextCell align="center">{''}</DataList.TextCell>
               </div>
             </DataList.RowStatic>
           );

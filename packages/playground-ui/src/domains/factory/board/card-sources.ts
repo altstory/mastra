@@ -1,14 +1,15 @@
 import { Siren } from 'lucide-react';
 import type { ComponentType, SVGProps } from 'react';
-
 import { VantaIcon } from '../intake/vanta-icon';
 import { GitLabIcon, IncidentIoIcon, JiraIcon } from './source-icons';
+
 import { IconPageSearch } from '@/ds/icons/central/IconPageSearch';
 import { IconPullRequest } from '@/ds/icons/central/IconPullRequest';
 import { CircleDotIcon } from '@/ds/icons/CircleDotIcon';
 import { GithubIcon } from '@/ds/icons/GithubIcon';
 import { LinearIcon } from '@/ds/icons/LinearIcon';
 import { SlackIcon } from '@/ds/icons/SlackIcon';
+import { t as studioT } from '@/lib/i18n';
 
 export type CardSource =
   | 'github-issue'
@@ -33,65 +34,80 @@ export interface CardSourcePresentation {
 }
 
 export const CARD_SOURCES: Record<CardSource, CardSourcePresentation> = {
-  'github-issue': { label: 'Issue', linkLabel: 'Open in GitHub', Icon: GithubIcon, iconClassName: 'text-foreground' },
+  'github-issue': {
+    label: studioT('Issue'),
+    linkLabel: 'Open in GitHub',
+    Icon: GithubIcon,
+    iconClassName: 'text-foreground',
+  },
   'github-pr': {
-    label: 'PR Review',
+    label: studioT('PR Review'),
     linkLabel: 'Open in GitHub',
     Icon: IconPullRequest,
     iconClassName: 'text-muted-foreground',
   },
   'github-dependabot-alert': {
-    label: 'Dependabot alert',
+    label: studioT('Dependabot alert'),
     linkLabel: 'Open in GitHub',
     Icon: GithubIcon,
     iconClassName: 'text-foreground',
   },
   'gitlab-issue': {
-    label: 'GitLab',
+    label: studioT('GitLab'),
     linkLabel: 'Open in GitLab',
     Icon: GitLabIcon,
     iconClassName: 'text-badge-red-indicator',
   },
   'gitlab-pr': {
-    label: 'MR Review',
+    label: studioT('MR Review'),
     linkLabel: 'Open in GitLab',
     Icon: GitLabIcon,
     iconClassName: 'text-badge-red-indicator',
   },
   'linear-issue': {
-    label: 'Linear',
+    label: studioT('Linear'),
     linkLabel: 'Open in Linear',
     Icon: LinearIcon,
     iconClassName: 'text-badge-blue-indicator',
   },
   'jira-issue': {
-    label: 'Jira',
+    label: studioT('Jira'),
     linkLabel: 'Open in Jira',
     Icon: JiraIcon,
     iconClassName: 'text-badge-blue-indicator',
   },
   'incidentio-follow-up': {
-    label: 'incident.io',
+    label: studioT('incident.io'),
     linkLabel: 'Open in incident.io',
     Icon: IncidentIoIcon,
     iconClassName: 'text-badge-red-indicator',
   },
-  'vanta-vulnerability': { label: 'Vanta', linkLabel: 'Open vulnerability', Icon: VantaIcon, iconClassName: '' },
+  'vanta-vulnerability': {
+    label: studioT('Vanta'),
+    linkLabel: 'Open vulnerability',
+    Icon: VantaIcon,
+    iconClassName: '',
+  },
   // A Mastra Alerts card links to its alert rule in Platform.
   'platform-alert': {
-    label: 'Mastra Alerts',
+    label: studioT('Mastra Alerts'),
     linkLabel: 'Open alert rule',
     Icon: Siren,
     iconClassName: 'text-badge-red-indicator',
   },
   'detail-finding': {
-    label: 'Detail',
+    label: studioT('Detail'),
     linkLabel: 'Open finding',
     Icon: IconPageSearch,
     iconClassName: 'text-muted-foreground',
   },
   'slack-thread': { label: 'Slack', linkLabel: 'Open in Slack', Icon: SlackIcon, iconClassName: '' },
-  manual: { label: 'Manual', linkLabel: 'Open link', Icon: CircleDotIcon, iconClassName: 'text-muted-foreground' },
+  manual: {
+    label: studioT('Manual'),
+    linkLabel: 'Open link',
+    Icon: CircleDotIcon,
+    iconClassName: 'text-muted-foreground',
+  },
 };
 
 /** Mirrors Factory's `workItemBoardSource`: the source a board shows a card under. */

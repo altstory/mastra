@@ -1,7 +1,8 @@
-import { t as studioT } from '@/lib/i18n';
 import { Txt } from '@/ds/components/Txt';
 import { controlStateColorTransition } from '@/ds/primitives/transitions';
 import { quietTextHover } from '@/ds/primitives/typography';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 export interface DatasetItemsOldVersionNoticeProps {
@@ -14,7 +15,7 @@ export interface DatasetItemsOldVersionNoticeProps {
 export function DatasetItemsOldVersionNotice({ version, onReturnToLatest }: DatasetItemsOldVersionNoticeProps) {
   return (
     <div className="flex min-w-0 items-center gap-3 text-warning-foreground">
-      <Txt as="span" variant="caption" className="truncate">
+      <Txt as="span" variant="caption" truncate>
         {studioT('You are seeing v')}
         {version}
         {studioT(', which is an older version of the dataset')}

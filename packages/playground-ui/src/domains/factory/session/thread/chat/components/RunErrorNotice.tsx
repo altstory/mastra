@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import { describeRunError } from '@internal/factory-contract';
 import type { RunErrorRecovery } from '@internal/factory-contract';
 import type { MastraErrorPart } from '@mastra/core/agent/message-list';
@@ -10,15 +9,17 @@ import { HostGatewayCreditsAction } from './AddGatewayCreditsAction';
 import { ChangeMemoryModelAction } from './ChangeMemoryModelAction';
 import { ContinueRunAction } from './ContinueRunAction';
 import { NewSessionAction } from './NewSessionAction';
-
 import { ProviderReconnectAction } from './ProviderReconnectAction';
 import { RunErrorCredential } from './RunErrorCredential';
+
 import { ChangeModelAction } from './StatusLine/ModelPicker';
 import { Button } from '@/ds/components/Button';
 import { CodeBlock } from '@/ds/components/CodeBlock';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/ds/components/Dialog';
 import { Notice } from '@/ds/components/Notice';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
+
 import { formatModelName } from '@/utils/model';
 
 const RECOVERY_ACTIONS: Record<RunErrorRecovery, ComponentType<{ entryId: string }>> = {
@@ -48,7 +49,6 @@ export function RunErrorNotice({ error, entryId }: { error: MastraErrorPart['err
   return (
     <Notice
       variant="destructive"
-      className="gap-y-2"
       title={title}
       action={
         <>
@@ -60,13 +60,13 @@ export function RunErrorNotice({ error, entryId }: { error: MastraErrorPart['err
             <DialogTrigger
               render={
                 <Button variant="ghost" size="sm" className="ms-auto">
-                  Error details
+                  {studioT('Error details')}
                 </Button>
               }
             />
             <DialogContent size="lg">
               <DialogHeader>
-                <DialogTitle>Error details</DialogTitle>
+                <DialogTitle>{studioT('Error details')}</DialogTitle>
               </DialogHeader>
               <DialogBody>
                 <CodeBlock code={diagnostics} lang="json" copyTooltip="Copy error details" />

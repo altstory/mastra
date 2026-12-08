@@ -19,6 +19,8 @@ import { ThinkingLevelRamp } from '@/ds/components/ThinkingLevel';
 import { Txt } from '@/ds/components/Txt';
 import { IconArrowRotateCounterClockwise } from '@/ds/icons/central/IconArrowRotateCounterClockwise';
 import type { LinkComponent } from '@/ds/types/link-component';
+import { t as studioT } from '@/lib/i18n';
+
 import { formatModelName } from '@/utils/model';
 
 const LABEL = 'Model';
@@ -64,7 +66,7 @@ export function PhaseModel({
   if (modelPacks.status === 'loading') {
     return (
       <PanelRow label={LABEL}>
-        <Skeleton className="h-5 w-24 motion-reduce:before:animate-none" />
+        <Skeleton className="h-5 w-24" />
       </PanelRow>
     );
   }
@@ -73,10 +75,16 @@ export function PhaseModel({
     return (
       <PanelRow label={LABEL}>
         <div role="alert" className="flex min-w-0 items-center gap-1">
-          <Txt as="span" variant="caption" className="text-destructive-foreground">
-            Couldn&apos;t load
+          <Txt as="span" variant="caption" tone="destructive">
+            {studioT("Couldn't load")}
           </Txt>
-          <Button variant="ghost" size="icon-sm" aria-label="Retry" tooltip="Retry" onClick={modelPacks.onRetry}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={studioT('Retry')}
+            tooltip={studioT('Retry')}
+            onClick={modelPacks.onRetry}
+          >
             <IconArrowRotateCounterClockwise aria-hidden />
           </Button>
         </div>
@@ -91,16 +99,16 @@ export function PhaseModel({
       <PanelRow label={LABEL}>
         <div className="flex min-w-0 items-center gap-1">
           <Txt as="span" variant="caption" tone="muted">
-            {model ? 'Ignored, no shared packs' : 'No shared packs'}
+            {model ? studioT('Ignored, no shared packs') : studioT('No shared packs')}
           </Txt>
           {model && !disabled && (
             <Button size="sm" variant="ghost" onClick={() => onChange(undefined)}>
-              Remove
+              {studioT('Remove')}
             </Button>
           )}
           {modelPacksHref && (
             <Button size="sm" variant="ghost" render={<LinkComponent href={modelPacksHref} />}>
-              Model settings
+              {studioT('Model settings')}
             </Button>
           )}
         </div>
@@ -147,7 +155,7 @@ export function PhaseModel({
       <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
         {missing && (
           <Badge variant="destructive" size="sm" aria-hidden>
-            Not found
+            {studioT('Not found')}
           </Badge>
         )}
         <ModelPicker
@@ -180,19 +188,19 @@ export function PhaseModel({
               <ThinkingLevelRamp
                 options={ALL_THINKING_LEVEL_OPTIONS}
                 value={model.thinkingLevel}
-                label="Thinking"
+                label={studioT('Thinking')}
                 onChange={level => {
                   if (!disabled && level !== model.thinkingLevel) onChange({ ...model, thinkingLevel: level });
                 }}
               />
             ) : undefined
           }
-          reset={model ? { label: 'Use the default pack', onClick: () => onChange(undefined) } : undefined}
+          reset={model ? { label: studioT('Use the default pack'), onClick: () => onChange(undefined) } : undefined}
           busy={disabled}
           side="bottom"
           align="end"
           triggerClassName="min-w-0"
-          aria-label={`${phaseName} model: ${summary}`}
+          aria-label={studioT('{value0} model: {value1}', { value0: phaseName, value1: summary })}
         >
           <span className="flex min-w-0 items-center gap-1.5">{trigger}</span>
         </ModelPicker>

@@ -2,8 +2,8 @@ import type { UISpan } from '../types';
 import { DataKeysAndValues } from '@/ds/components/DataKeysAndValues';
 import { HoverCardContent } from '@/ds/components/HoverCard';
 import { Txt } from '@/ds/components/Txt';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 import { formatTimestampPrecise } from '@/utils/date-format';
 import { formatDurationPrecise } from '@/utils/duration';
@@ -16,7 +16,7 @@ type SpanTimingHoverCardProps = {
 export function SpanTimingHoverCard({ span, startShiftMs }: SpanTimingHoverCardProps) {
   useLocale();
   return (
-    <HoverCardContent className="pr-6">
+    <HoverCardContent>
       <div className={cn('mt-1 mb-2 flex items-center gap-2')}>
         <Txt as="span" variant="caption" className="block">
           {studioT('Span Timing')}

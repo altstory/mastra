@@ -11,6 +11,8 @@ import { TracesListUsageCell } from './traces-list-usage-cell';
 import type { TracesListUsageMetric } from './traces-list-usage-cell';
 import { DataList, TracesDataList } from '@/ds/components/DataList';
 import { formatCompactNumber } from '@/lib/cost';
+import { t as studioT } from '@/lib/i18n';
+
 import { formatDuration } from '@/utils/duration';
 
 /*
@@ -25,8 +27,11 @@ export const startColumn: TracesListColumn = {
   key: 'startTime',
   width: '11rem',
   header: (
-    <TracesListSortableHeaderCell field="startedAt" fallback={<TracesDataList.TopCell>Start</TracesDataList.TopCell>}>
-      Start
+    <TracesListSortableHeaderCell
+      field="startedAt"
+      fallback={<TracesDataList.TopCell>{studioT('Start')}</TracesDataList.TopCell>}
+    >
+      {studioT('Start')}
     </TracesListSortableHeaderCell>
   ),
   cell: row => <TracesDataList.CreatedCell timestamp={row.startedAt ?? row.createdAt} preset="day-time-seconds" />,
@@ -35,7 +40,7 @@ export const startColumn: TracesListColumn = {
 export const typeColumn: TracesListColumn = {
   key: 'type',
   width: '7rem',
-  header: <TracesDataList.TopCell>Primitive type</TracesDataList.TopCell>,
+  header: <TracesDataList.TopCell>{studioT('Primitive type')}</TracesDataList.TopCell>,
   cell: row => <TracesDataList.TypeCell entityType={row.entityType} />,
 };
 
@@ -50,7 +55,7 @@ export function nameColumn({ bounded, levelTooltip }: NameColumnOptions): Traces
   return {
     key: 'name',
     width: bounded ? '14rem' : FLEX,
-    header: <TracesDataList.TopCell>Primitive name</TracesDataList.TopCell>,
+    header: <TracesDataList.TopCell>{studioT('Primitive name')}</TracesDataList.TopCell>,
     cell: row => (
       <TracesDataList.NameCell
         name={row.entityName || row.name}
@@ -64,14 +69,14 @@ export function nameColumn({ bounded, levelTooltip }: NameColumnOptions): Traces
 export const inputColumn: TracesListColumn = {
   key: 'input',
   width: FLEX,
-  header: <TracesDataList.TopCell>Input</TracesDataList.TopCell>,
+  header: <TracesDataList.TopCell>{studioT('Input')}</TracesDataList.TopCell>,
   cell: row => <TracesDataList.InputCell input={row.inputPreview ?? getInputPreview(row.input)} />,
 };
 
 export const outputColumn: TracesListColumn = {
   key: 'output',
   width: FLEX,
-  header: <TracesDataList.TopCell>Output</TracesDataList.TopCell>,
+  header: <TracesDataList.TopCell>{studioT('Output')}</TracesDataList.TopCell>,
   cell: row => <TracesListOutputCell row={row} />,
 };
 
@@ -79,14 +84,14 @@ export const outputColumn: TracesListColumn = {
 export const outcomeColumn: TracesListColumn = {
   key: 'status',
   width: '7rem',
-  header: <TracesDataList.TopCell>Outcome</TracesDataList.TopCell>,
+  header: <TracesDataList.TopCell>{studioT('Outcome')}</TracesDataList.TopCell>,
   cell: row => <TracesDataList.OutcomeCell outcome={row.outcome} status={row.status} />,
 };
 
 export const stopReasonColumn: TracesListColumn = {
   key: 'stopReason',
   width: '9rem',
-  header: <TracesDataList.TopCell>Stop reason</TracesDataList.TopCell>,
+  header: <TracesDataList.TopCell>{studioT('Stop reason')}</TracesDataList.TopCell>,
   cell: row => <TracesDataList.StopReasonCell stopReason={row.stopReason} stopReasonContext={row.stopReasonContext} />,
 };
 
@@ -94,14 +99,14 @@ export const stopReasonColumn: TracesListColumn = {
 export const statusColumn: TracesListColumn = {
   key: 'status',
   width: '6rem',
-  header: <TracesDataList.TopCell>Status</TracesDataList.TopCell>,
+  header: <TracesDataList.TopCell>{studioT('Status')}</TracesDataList.TopCell>,
   cell: row => <TracesDataList.StatusCell status={row.status} />,
 };
 
 export const durationColumn: TracesListColumn = {
   key: 'duration',
   width: '7rem',
-  header: <TracesDataList.TopCell className="justify-end text-right">Duration</TracesDataList.TopCell>,
+  header: <TracesDataList.TopCell align="end">{studioT('Duration')}</TracesDataList.TopCell>,
   cell: row => (
     <DataList.NumberCell font="mono">
       {formatDuration(getSpanDurationMs(row.startedAt, row.endedAt))}
@@ -114,10 +119,10 @@ export const traceCountColumn: TracesListColumn = {
   width: '6rem',
   header: (
     <TracesDataList.TopCellWithTooltip
-      tooltip="Messages sent in this thread, counting the whole thread, not just the selected time range"
-      className="justify-end text-right"
+      tooltip={studioT('Messages sent in this thread, counting the whole thread, not just the selected time range')}
+      align="end"
     >
-      Messages
+      {studioT('Messages')}
     </TracesDataList.TopCellWithTooltip>
   ),
   cell: row => (
@@ -133,15 +138,15 @@ export const timeToFirstChunkColumn: TracesListColumn = {
   header: (
     <TracesListSortableHeaderCell
       field="timeToFirstChunkMs"
-      label="Time to first chunk"
+      label={studioT('Time to first chunk')}
       align="end"
       fallback={
-        <TracesDataList.TopCellWithTooltip tooltip="Time to first chunk" className="justify-end text-right">
-          TTFC
+        <TracesDataList.TopCellWithTooltip tooltip={studioT('Time to first chunk')} align="end">
+          {studioT('TTFC')}
         </TracesDataList.TopCellWithTooltip>
       }
     >
-      <AbbreviatedLabel abbreviation="TTFC" title="Time to first chunk" />
+      <AbbreviatedLabel abbreviation="TTFC" title={studioT('Time to first chunk')} />
     </TracesListSortableHeaderCell>
   ),
   cell: row => <DataList.NumberCell font="mono">{formatDuration(row.timeToFirstChunkMs)}</DataList.NumberCell>,
@@ -153,15 +158,15 @@ export const timeToFirstTokenColumn: TracesListColumn = {
   header: (
     <TracesListSortableHeaderCell
       field="timeToFirstTokenMs"
-      label="Time to first token"
+      label={studioT('Time to first token')}
       align="end"
       fallback={
-        <TracesDataList.TopCellWithTooltip tooltip="Time to first token" className="justify-end text-right">
-          TTFT
+        <TracesDataList.TopCellWithTooltip tooltip={studioT('Time to first token')} align="end">
+          {studioT('TTFT')}
         </TracesDataList.TopCellWithTooltip>
       }
     >
-      <AbbreviatedLabel abbreviation="TTFT" title="Time to first token" />
+      <AbbreviatedLabel abbreviation="TTFT" title={studioT('Time to first token')} />
     </TracesListSortableHeaderCell>
   ),
   cell: row => <DataList.NumberCell font="mono">{formatDuration(row.timeToFirstTokenMs)}</DataList.NumberCell>,
@@ -170,7 +175,7 @@ export const timeToFirstTokenColumn: TracesListColumn = {
 export const endTimeColumn: TracesListColumn = {
   key: 'endTime',
   width: '11rem',
-  header: <TracesDataList.TopCell>End</TracesDataList.TopCell>,
+  header: <TracesDataList.TopCell>{studioT('End')}</TracesDataList.TopCell>,
   cell: row => <TracesDataList.CreatedCell timestamp={row.endedAt ?? ''} preset="day-time-seconds" />,
 };
 
@@ -191,7 +196,7 @@ function usageColumn(metric: TracesListUsageMetric, label: string): TracesListCo
   return {
     key: metric,
     width: '8rem',
-    header: <TracesDataList.TopCell className="justify-end text-right">{label}</TracesDataList.TopCell>,
+    header: <TracesDataList.TopCell align="end">{label}</TracesDataList.TopCell>,
     cell: row => <TracesListUsageCell row={row} metric={metric} />,
   };
 }

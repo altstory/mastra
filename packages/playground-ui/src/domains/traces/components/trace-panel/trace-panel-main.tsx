@@ -1,10 +1,9 @@
-import { t as studioT } from '@/lib/i18n';
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { Panel } from 'react-resizable-panels';
-
 import { useTraceSearchResult } from '../../hooks/use-trace-search';
 import type { TraceSearchResult } from '../../hooks/use-trace-search';
+
 import type { TraceSpanRecord } from '../../types';
 import { getSignalLabel, getSpanSignal } from '../../utils/span-signal';
 import { formatHierarchicalSpans } from '../format-hierarchical-spans';
@@ -24,6 +23,7 @@ import { IconCodeTree } from '@/ds/icons/central/IconCodeTree';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
 import { IconGanttChart } from '@/ds/icons/central/IconGanttChart';
 import { IconMagnifyingGlass } from '@/ds/icons/central/IconMagnifyingGlass';
+import { t as studioT } from '@/lib/i18n';
 
 const NO_SPANS: TracePanelSpan[] = [];
 
@@ -85,7 +85,7 @@ export interface TracePanelSpansToolbarProps {
  */
 export function TracePanelSpansToolbar({ search, actions }: TracePanelSpansToolbarProps) {
   return (
-    <DataPanel.Header className="gap-1 border-b border-surface-rim has-[input:focus-visible]:[--surface-rim:var(--field-rim-focus)]">
+    <DataPanel.Header divided className="has-[input:focus-visible]:[--surface-rim:var(--field-rim-focus)]">
       {search}
       {actions && <div className="ml-auto flex shrink-0 items-center gap-0.5">{actions}</div>}
     </DataPanel.Header>
@@ -97,7 +97,7 @@ export function TracePanelSearch() {
   const { query, setQuery } = useTracePanel();
   return (
     <>
-      <IconMagnifyingGlass aria-hidden className="ml-1 size-icon-md shrink-0 text-muted-foreground" />
+      <IconMagnifyingGlass aria-hidden tone="muted" className="ml-1 size-icon-md shrink-0" />
       <input
         type="search"
         aria-label={studioT('Search spans')}
@@ -107,13 +107,7 @@ export function TracePanelSearch() {
         className="h-full min-w-0 flex-1 bg-transparent px-1.5 text-label text-foreground outline-hidden placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
       />
       {query && (
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={studioT('Clear search')}
-          className="rounded-md"
-          onClick={() => setQuery('')}
-        >
+        <Button size="icon-sm" variant="ghost" aria-label={studioT('Clear search')} onClick={() => setQuery('')}>
           <IconCrossMedium />
         </Button>
       )}
@@ -138,7 +132,7 @@ const SPAN_VIEWS = [
   },
 ] as const;
 
-/** Switches the spans between the tree and the timeline, as flat square icons. */
+/** Switches the spans between the tree and the timeline, as round icon toggles. */
 export function TracePanelSpanViewSwitch() {
   const { spanView, setSpanView } = useTracePanel();
   return (
@@ -151,7 +145,6 @@ export function TracePanelSpanViewSwitch() {
           aria-label={label}
           aria-pressed={spanView === view}
           tooltip={label}
-          className="rounded-md"
           onClick={() => setSpanView(view)}
         >
           {icon}
@@ -254,7 +247,7 @@ export function TracePanelSpansError({ error, sessionExpired }: TracePanelSpansE
       <TracesErrorContent
         error={error}
         resource="trace"
-        errorTitle="Failed to load trace"
+        errorTitle={studioT('Failed to load trace')}
         sessionExpired={sessionExpired}
       />
     </div>
@@ -275,7 +268,7 @@ export function TracePanelRootError() {
   if (rootError) {
     return (
       <Notice variant="destructive" title={rootError.name ?? studioT('Error')} action={action} className="mb-4">
-        <Notice.Message className="line-clamp-3">{rootError.message}</Notice.Message>
+        <Notice.Message lines={3}>{rootError.message}</Notice.Message>
       </Notice>
     );
   }
@@ -284,17 +277,19 @@ export function TracePanelRootError() {
   if (!stopped) return null;
   const facts = getStopReasonFacts(rootSpan.stopReasonContext);
   return (
-    <Notice variant="warning" title={`The run ${stopped}`} action={action} className="mb-4">
+    <Notice variant="warning" title={studioT('The run {value0}', { value0: stopped })} action={action} className="mb-4">
       {rootSpan.stopReason && (
-        <Notice.Message className="flex flex-wrap gap-x-2">
-          <Txt as="span" variant="body-sm" font="mono">
-            {rootSpan.stopReason}
-          </Txt>
-          {facts.map(fact => (
-            <Txt key={fact} as="span" variant="body-sm" tone="muted">
-              {fact}
+        <Notice.Message>
+          <div className="flex flex-wrap gap-x-2">
+            <Txt as="span" variant="body-sm" font="mono">
+              {rootSpan.stopReason}
             </Txt>
-          ))}
+            {facts.map(fact => (
+              <Txt key={fact} as="span" variant="body-sm" tone="muted">
+                {fact}
+              </Txt>
+            ))}
+          </div>
         </Notice.Message>
       )}
     </Notice>

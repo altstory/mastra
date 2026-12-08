@@ -30,13 +30,14 @@ export function ExperimentsBulkActions({
   return (
     <div className="flex items-center gap-1 whitespace-nowrap">
       <Button
+        numeric
         variant="ghost"
         size="sm"
         disabled={isEmpty}
         iconEnd={isEmpty ? undefined : <IconCrossMedium />}
         onClick={onClearSelection}
         tooltip={isEmpty ? undefined : studioT('Clear selection')}
-        className="mr-2 tabular-nums"
+        className="mr-2"
       >
         {selectedCount} {' ' + studioT('selected')}
       </Button>

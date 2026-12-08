@@ -1,3 +1,4 @@
+import { t as studioT } from '@/lib/i18n';
 export type TracesListLoadingMoreProps = {
   /** Announced to assistive tech, e.g. `Loading more traces`. */
   label: string;
@@ -11,7 +12,7 @@ export function TracesListLoadingMore({ label }: TracesListLoadingMoreProps) {
       aria-label={label}
       className="col-span-full flex justify-center py-4 text-body text-muted-foreground opacity-50"
     >
-      Loading more data...
+      {studioT('Loading more data...')}
     </div>
   );
 }

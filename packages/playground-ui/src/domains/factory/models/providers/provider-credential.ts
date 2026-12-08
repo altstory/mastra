@@ -1,7 +1,8 @@
 import type { ProviderAccountInfo, ProviderInfo } from '@mastra/client-js';
-
 import type { StartProviderOAuthArgs } from '@mastra/react/hooks/factory';
 import type { StatusPresentation } from '@/ds/components/StatusIndicators';
+
+import { t as studioT } from '@/lib/i18n';
 
 export type ProviderCredential = NonNullable<ProviderInfo['userCredential']>;
 export type CredentialScope = 'user' | 'org';
@@ -17,19 +18,19 @@ export const SCOPE_AUDIENCE: Record<CredentialScope, string> = {
 };
 
 export const SHARED_SOURCE: Partial<Record<ProviderInfo['source'], { label: string; description: string }>> = {
-  env: { label: 'From env', description: 'Read from the server environment' },
-  deployment: { label: 'From deployment', description: 'Provided by the deployment' },
+  env: { label: studioT('From env'), description: studioT('Read from the server environment') },
+  deployment: { label: studioT('From deployment'), description: studioT('Provided by the deployment') },
 };
 
 export const CREDENTIAL_STATUS: Record<ProviderCredential, StatusPresentation> = {
-  oauth: { label: CREDENTIAL_LABEL.oauth, tone: 'success', description: 'Signed in with a provider account' },
-  api_key: { label: CREDENTIAL_LABEL.api_key, tone: 'success', description: 'An API key is saved' },
+  oauth: { label: CREDENTIAL_LABEL.oauth, tone: 'success', description: studioT('Signed in with a provider account') },
+  api_key: { label: CREDENTIAL_LABEL.api_key, tone: 'success', description: studioT('An API key is saved') },
 };
 
 export const SIGN_IN_EXPIRED_STATUS: StatusPresentation = {
   label: SIGN_IN_EXPIRED_LABEL,
   tone: 'error',
-  description: 'Could not renew this sign-in. Sign in again to keep using it.',
+  description: studioT('Could not renew this sign-in. Sign in again to keep using it.'),
 };
 
 export function sharedSourceStatus(source: ProviderInfo['source']): StatusPresentation | undefined {

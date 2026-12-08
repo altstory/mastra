@@ -1,14 +1,14 @@
-import { t as studioT } from '@/lib/i18n';
 import type { RuleCondition, RuleGroup } from '@mastra/client-js';
 import type { FilterBarField, FilterBarOperator, FilterBarOption } from '@/ds/components/FilterBar';
 import type { RuleBuilderProps } from '@/ds/components/RuleBuilder';
+import { t as studioT } from '@/lib/i18n';
 
 export type Facts = RuleBuilderProps['schema'];
 
 const CARD_FACT_PROPERTIES = {
   item: {
     type: 'object',
-    title: 'Card',
+    title: studioT('Card'),
     properties: {
       labels: {
         type: 'string',
@@ -34,15 +34,15 @@ const CARD_FACT_PROPERTIES = {
           return studioT('Key');
         },
       },
-      assignees: { type: 'string', title: 'Assignees' },
-      pullRequest: { type: 'number', title: 'Has pull request' },
-      trusted: { type: 'boolean', title: 'Author trusted' },
+      assignees: { type: 'string', title: studioT('Assignees') },
+      pullRequest: { type: 'number', title: studioT('Has pull request') },
+      trusted: { type: 'boolean', title: studioT('Author trusted') },
     },
   },
   pullRequest: {
     type: 'object',
-    title: 'Pull request',
-    properties: { trusted: { type: 'boolean', title: 'Author trusted' } },
+    title: studioT('Pull request'),
+    properties: { trusted: { type: 'boolean', title: studioT('Author trusted') } },
   },
   source: {
     type: 'object',
@@ -57,7 +57,7 @@ const CARD_FACT_PROPERTIES = {
         },
       },
       // A GitHub repository or GitLab project path, a Linear team key (ENG), a Jira project key (PLAT).
-      repository: { type: 'string', title: 'Repository, team or project' },
+      repository: { type: 'string', title: studioT('Repository, team or project') },
     },
   },
 } satisfies Facts['properties'];
@@ -73,15 +73,15 @@ const ROUTE_FACT_PROPERTIES = {
   ...CARD_FACT_PROPERTIES,
   pullRequest: {
     type: 'object',
-    title: 'Pull request',
+    title: studioT('Pull request'),
     properties: {
       ...CARD_FACT_PROPERTIES.pullRequest.properties,
-      closesIssue: { type: 'boolean', title: 'Closes an issue' },
+      closesIssue: { type: 'boolean', title: studioT('Closes an issue') },
     },
   },
   closedIssue: {
     type: 'object',
-    title: 'Closed issue',
+    title: studioT('Closed issue'),
     properties: {
       phase: {
         type: 'string',
@@ -101,14 +101,18 @@ const ROUTE_FACT_PROPERTIES = {
 const LEGACY_FACTS: Facts = {
   type: 'object',
   properties: {
-    item: { type: 'object', title: 'Card', properties: { state: { type: 'string', title: 'State' } } },
+    item: {
+      type: 'object',
+      title: studioT('Card'),
+      properties: { state: { type: 'string', title: studioT('State') } },
+    },
     source: {
       type: 'object',
       get title() {
         return studioT('Source');
       },
       properties: {
-        kind: { type: 'string', title: 'Kind' },
+        kind: { type: 'string', title: studioT('Kind') },
         integration: {
           type: 'string',
           get title() {
@@ -119,8 +123,8 @@ const LEGACY_FACTS: Facts = {
     },
     closedIssue: {
       type: 'object',
-      title: 'Closed issue',
-      properties: { hasPullRequest: { type: 'boolean', title: 'Has a pull request' } },
+      title: studioT('Closed issue'),
+      properties: { hasPullRequest: { type: 'boolean', title: studioT('Has a pull request') } },
     },
   },
 };
@@ -129,10 +133,10 @@ const LEGACY_FACTS: Facts = {
 const UPDATE_EVENTS = new Set(['work_item.updated', 'pull_request.updated']);
 /** What changed, keyed by path below `event` so each reads as one fact: `event.labels.added`. */
 const CHANGE_FACTS = {
-  'labels.added': { type: 'string', title: 'Label added' },
-  'labels.removed': { type: 'string', title: 'Label removed' },
-  'assignees.added': { type: 'string', title: 'Assignee added' },
-  'assignees.removed': { type: 'string', title: 'Assignee removed' },
+  'labels.added': { type: 'string', title: studioT('Label added') },
+  'labels.removed': { type: 'string', title: studioT('Label removed') },
+  'assignees.added': { type: 'string', title: studioT('Assignee added') },
+  'assignees.removed': { type: 'string', title: studioT('Assignee removed') },
 };
 
 /** Events that only file a new issue, so they carry no event facts. */
@@ -154,7 +158,7 @@ export function intakeRouteFacts(on: readonly string[]): Facts {
         return studioT('Type');
       },
     },
-    ...(on.includes('work_item.closed') ? { reason: { type: 'string', title: 'Reason' } } : {}),
+    ...(on.includes('work_item.closed') ? { reason: { type: 'string', title: studioT('Reason') } } : {}),
     ...(on.some(type => UPDATE_EVENTS.has(type)) ? CHANGE_FACTS : {}),
   };
   const pullRequestEvent = on.some(type => type.startsWith('pull_request.'));
@@ -164,7 +168,7 @@ export function intakeRouteFacts(on: readonly string[]): Facts {
       ...ROUTE_FACT_PROPERTIES,
       card: {
         type: 'object',
-        title: 'Card',
+        title: studioT('Card'),
         properties: {
           phase: {
             type: 'string',
@@ -176,17 +180,21 @@ export function intakeRouteFacts(on: readonly string[]): Facts {
       },
       ...(pullRequestEvent
         ? {
-            actor: { type: 'object', title: 'Actor', properties: { trusted: { type: 'boolean', title: 'Trusted' } } },
+            actor: {
+              type: 'object',
+              title: studioT('Actor'),
+              properties: { trusted: { type: 'boolean', title: studioT('Trusted') } },
+            },
             pullRequest: {
               ...ROUTE_FACT_PROPERTIES.pullRequest,
               properties: {
                 ...ROUTE_FACT_PROPERTIES.pullRequest.properties,
-                working: { type: 'boolean', title: 'Is the card’s' },
+                working: { type: 'boolean', title: studioT('Is the card’s') },
               },
             },
           }
         : {}),
-      event: { type: 'object', title: 'Event', properties: event },
+      event: { type: 'object', title: studioT('Event'), properties: event },
     },
   };
 }
@@ -235,12 +243,12 @@ export const CONDITION_OPERATORS: FilterBarOperator[] = [
     },
     freeText: true,
   },
-  { id: 'exists', label: 'is set', arity: 'none' },
-  { id: 'not_exists', label: 'is not set', arity: 'none' },
-  { id: 'greater_than', label: 'is more than' },
-  { id: 'less_than', label: 'is less than' },
-  { id: 'greater_than_or_equal', label: 'is at least' },
-  { id: 'less_than_or_equal', label: 'is at most' },
+  { id: 'exists', label: studioT('is set'), arity: 'none' },
+  { id: 'not_exists', label: studioT('is not set'), arity: 'none' },
+  { id: 'greater_than', label: studioT('is more than') },
+  { id: 'less_than', label: studioT('is less than') },
+  { id: 'greater_than_or_equal', label: studioT('is at least') },
+  { id: 'less_than_or_equal', label: studioT('is at most') },
 ];
 
 const TEXT_OPERATORS = ['equals', 'not_equals', 'in', 'not_in', 'contains', 'not_contains', 'exists', 'not_exists'];
@@ -269,15 +277,15 @@ const LIST_OPERATOR_LABELS: Record<string, string> = {
 
 const INTEGRATIONS: FilterBarOption[] = [
   { value: 'github', label: 'GitHub' },
-  { value: 'gitlab', label: 'GitLab' },
+  { value: 'gitlab', label: studioT('GitLab') },
   {
     value: 'linear',
     get label() {
       return studioT('Linear');
     },
   },
-  { value: 'jira', label: 'Jira' },
-  { value: 'incidentio', label: 'incident.io' },
+  { value: 'jira', label: studioT('Jira') },
+  { value: 'incidentio', label: studioT('incident.io') },
 ];
 
 const yesNo = (yes = 'Yes', no = 'No'): FilterBarOption[] => [
@@ -325,20 +333,20 @@ const FIELD_SHAPES: Record<string, FieldShape> = {
       return studioT('Key');
     },
   },
-  'item.state': { label: 'State' },
-  'item.assignees': { label: 'Assignees', list: true },
-  'item.pullRequest': { label: 'Has pull request' },
-  'item.trusted': { label: 'Author trust', options: yesNo('Trusted', 'Outside author'), strict: true },
+  'item.state': { label: studioT('State') },
+  'item.assignees': { label: studioT('Assignees'), list: true },
+  'item.pullRequest': { label: studioT('Has pull request') },
+  'item.trusted': { label: studioT('Author trust'), options: yesNo('Trusted', 'Outside author'), strict: true },
   'pullRequest.trusted': {
-    label: 'Pull request author trust',
+    label: studioT('Pull request author trust'),
     options: yesNo('Trusted', 'Outside author'),
     strict: true,
   },
   'source.kind': {
-    label: 'Kind',
+    label: studioT('Kind'),
     options: [
-      { value: 'issue', label: 'Issue' },
-      { value: 'pull_request', label: 'Pull request' },
+      { value: 'issue', label: studioT('Issue') },
+      { value: 'pull_request', label: studioT('Pull request') },
     ],
   },
   'source.integration': {
@@ -354,45 +362,45 @@ const FIELD_SHAPES: Record<string, FieldShape> = {
     options: INTEGRATIONS,
   },
   // Suggested from the project's repositories, teams and projects, but any value can be typed: `strict: false`.
-  'source.repository': { label: 'Repository, team or project', strict: false },
-  'pullRequest.closesIssue': { label: 'Pull request closes an issue', options: yesNo(), strict: true },
-  'closedIssue.phase': { label: 'Closed issue phase' },
-  'card.phase': { label: 'Card phase' },
-  'actor.trusted': { label: 'Who acted', options: yesNo('Has write access', 'Outsider'), strict: true },
+  'source.repository': { label: studioT('Repository, team or project'), strict: false },
+  'pullRequest.closesIssue': { label: studioT('Pull request closes an issue'), options: yesNo(), strict: true },
+  'closedIssue.phase': { label: studioT('Closed issue phase') },
+  'card.phase': { label: studioT('Card phase') },
+  'actor.trusted': { label: studioT('Who acted'), options: yesNo('Has write access', 'Outsider'), strict: true },
   'pullRequest.working': {
-    label: 'Pull request the card works on',
+    label: studioT('Pull request the card works on'),
     options: yesNo('The card’s', 'Another'),
     strict: true,
   },
-  'closedIssue.hasPullRequest': { label: 'Closed issue has a pull request', options: yesNo(), strict: true },
-  'event.labels.added': { label: 'Label added', list: true },
-  'event.labels.removed': { label: 'Label removed', list: true },
-  'event.assignees.added': { label: 'Assignee added', list: true },
-  'event.assignees.removed': { label: 'Assignee removed', list: true },
+  'closedIssue.hasPullRequest': { label: studioT('Closed issue has a pull request'), options: yesNo(), strict: true },
+  'event.labels.added': { label: studioT('Label added'), list: true },
+  'event.labels.removed': { label: studioT('Label removed'), list: true },
+  'event.assignees.added': { label: studioT('Assignee added'), list: true },
+  'event.assignees.removed': { label: studioT('Assignee removed'), list: true },
   'event.type': {
-    label: 'Event',
+    label: studioT('Event'),
     strict: true,
     options: [
-      { value: 'work_item.opened', label: 'Issue opened' },
-      { value: 'work_item.closed', label: 'Issue closed' },
-      { value: 'work_item.reopened', label: 'Issue reopened' },
-      { value: 'work_item.updated', label: 'Issue labels or assignees changed' },
+      { value: 'work_item.opened', label: studioT('Issue opened') },
+      { value: 'work_item.closed', label: studioT('Issue closed') },
+      { value: 'work_item.reopened', label: studioT('Issue reopened') },
+      { value: 'work_item.updated', label: studioT('Issue labels or assignees changed') },
       {
         value: 'pull_request.opened',
         get label() {
           return studioT('Pull request opened');
         },
       },
-      { value: 'pull_request.reopened', label: 'Pull request reopened' },
-      { value: 'pull_request.updated', label: 'Pull request labels or assignees changed' },
-      { value: 'pull_request.synchronized', label: 'Pull request got new commits' },
-      { value: 'pull_request.review_requested', label: 'Review requested' },
-      { value: 'pull_request.merged', label: 'Pull request merged' },
-      { value: 'pull_request.closed', label: 'Pull request closed' },
+      { value: 'pull_request.reopened', label: studioT('Pull request reopened') },
+      { value: 'pull_request.updated', label: studioT('Pull request labels or assignees changed') },
+      { value: 'pull_request.synchronized', label: studioT('Pull request got new commits') },
+      { value: 'pull_request.review_requested', label: studioT('Review requested') },
+      { value: 'pull_request.merged', label: studioT('Pull request merged') },
+      { value: 'pull_request.closed', label: studioT('Pull request closed') },
     ],
   },
   'event.reason': {
-    label: 'Close reason',
+    label: studioT('Close reason'),
     strict: true,
     options: [
       {
@@ -401,7 +409,7 @@ const FIELD_SHAPES: Record<string, FieldShape> = {
           return studioT('Completed');
         },
       },
-      { value: 'canceled', label: 'Not planned' },
+      { value: 'canceled', label: studioT('Not planned') },
     ],
   },
 };

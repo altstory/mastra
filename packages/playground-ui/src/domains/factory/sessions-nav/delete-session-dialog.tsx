@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-
 import {
   Dialog,
   DialogAction,
@@ -10,11 +9,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/ds/components/Dialog';
+import { t as studioT } from '@/lib/i18n';
 
 export function DeleteSessionDialog({
   name,
-  title = 'Delete session?',
-  ariaLabel = 'Delete session',
+  title = studioT('Delete session?'),
+  ariaLabel = studioT('Delete session'),
   description,
   pending,
   onCancel,
@@ -37,15 +37,16 @@ export function DeleteSessionDialog({
           <DialogDescription>
             {description ?? (
               <>
-                This deletes the <span className="text-foreground">{name}</span> session and its conversation. This
-                can’t be undone.
+                {studioT('This deletes the')}
+                <span className="text-foreground">{name}</span>{' '}
+                {studioT('session and its conversation. This can’t be undone.')}
               </>
             )}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <DialogCancel>Cancel</DialogCancel>
-          <DialogAction onConfirm={onConfirm}>Delete</DialogAction>
+          <DialogCancel>{studioT('Cancel')}</DialogCancel>
+          <DialogAction onConfirm={onConfirm}>{studioT('Delete')}</DialogAction>
         </DialogFooter>
       </DialogContent>
     </Dialog>

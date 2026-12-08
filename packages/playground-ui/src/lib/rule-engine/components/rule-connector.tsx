@@ -1,7 +1,8 @@
 import type { RuleGroup } from '../types';
-
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/ds/components/Select/select';
 import { Txt } from '@/ds/components/Txt';
+
+import { t as studioT } from '@/lib/i18n';
 
 const connectorClassName = 'flex h-control-sm shrink-0 items-center sm:w-16 sm:justify-center';
 
@@ -19,7 +20,7 @@ export function RuleConnector({
     return (
       <span className={connectorClassName}>
         <Txt as="span" variant="caption" tone="muted">
-          Where
+          {studioT('Where')}
         </Txt>
       </span>
     );
@@ -30,28 +31,28 @@ export function RuleConnector({
         <SelectTrigger
           size="sm"
           variant="ghost"
-          aria-label="Match all or any"
+          aria-label={studioT('Match all or any')}
           // Below `sm` the connector sits flush left, so the ghost trigger's own inset would push "and" past "Where".
           className="w-fit max-sm:-ml-(--control-px)"
         >
           <Txt as="span" variant="caption" tone="muted">
-            {operator === 'AND' ? 'and' : 'or'}
+            {operator === 'AND' ? studioT('and') : studioT('or')}
           </Txt>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="AND">
             <span className="flex items-baseline gap-2">
-              and
+              {studioT('and')}
               <Txt as="span" variant="caption" tone="muted">
-                all must match
+                {studioT('all must match')}
               </Txt>
             </span>
           </SelectItem>
           <SelectItem value="OR">
             <span className="flex items-baseline gap-2">
-              or
+              {studioT('or')}
               <Txt as="span" variant="caption" tone="muted">
-                any can match
+                {studioT('any can match')}
               </Txt>
             </span>
           </SelectItem>

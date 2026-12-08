@@ -2,8 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { PendingSignalProgress } from './components/signals-empty-state';
 import { SignalsOverviewPage as SignalsEmptyState } from './components/signals-overview-page';
-
 import { fetchThemeFlow, fetchThemePaths, fetchThemeSnapshots, serializeThemeFilters } from './entity-learning-api';
+
 import { FlowCard } from './flow-card';
 import { useEntityLearningProgress } from './hooks/use-entity-learning-progress';
 import { useSnapshotPlayback } from './hooks/use-snapshot-playback';
@@ -291,7 +291,7 @@ export function SankeySignals({
 
   if (isFlowPending) {
     return (
-      <div className="min-w-0 space-y-5 p-4 lg:p-6">
+      <div className="min-w-0 space-y-6 p-4 lg:p-6">
         {dateRangePicker && <div className="flex justify-end">{dateRangePicker}</div>}
         <SnapshotTimeline
           snapshots={snapshots}
@@ -370,7 +370,7 @@ export function SankeySignals({
 
   return (
     <TraceIntelligenceContext.Provider value={traceIntelligenceContext}>
-      <div className="min-w-0 space-y-5 p-4 lg:p-6">
+      <div className="min-w-0 space-y-6 p-4 lg:p-6">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-4">
             <Tabs<SignalsViewMode>
@@ -487,7 +487,7 @@ export function SankeySignals({
               </Txt>
             ) : null}
             {perspectiveMutation.isError ? (
-              <Txt variant="caption" className="text-destructive-foreground" role="alert">
+              <Txt variant="caption" tone="destructive" role="alert">
                 {studioT('Unable to load that trace signal perspective. Try reordering the columns again.')}
               </Txt>
             ) : null}

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ChatLayoutSide } from './chat-layout-side';
 import { SideDrawer } from './side-drawer';
+import { t as studioT } from '@/lib/i18n';
 
 export function ChatLayoutDetails({
   mobile,
@@ -15,7 +16,7 @@ export function ChatLayoutDetails({
 }) {
   if (mobile) {
     return (
-      <SideDrawer side="right" title="Details" open={open} onOpenChange={onOpenChange}>
+      <SideDrawer side="right" title={studioT('Details')} open={open} onOpenChange={onOpenChange}>
         {children}
       </SideDrawer>
     );

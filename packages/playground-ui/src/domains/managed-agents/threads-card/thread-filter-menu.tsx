@@ -4,7 +4,7 @@ import { Avatar } from '@/ds/components/Avatar';
 import { DropdownMenu } from '@/ds/components/DropdownMenu';
 import { InputGroupButton } from '@/ds/components/InputGroup';
 import { IconFilter2 } from '@/ds/icons/central/IconFilter2';
-import { cn } from '@/lib/utils';
+import { t as studioT } from '@/lib/i18n';
 
 export type ThreadVisibilityFilter = 'all' | 'private' | 'shared';
 
@@ -15,9 +15,9 @@ export interface ThreadFilterAgent {
 }
 
 const VISIBILITY = [
-  { value: 'all', label: 'All threads' },
-  { value: 'private', label: 'Private' },
-  { value: 'shared', label: 'Shared with the project' },
+  { value: 'all', label: studioT('All threads') },
+  { value: 'private', label: studioT('Private') },
+  { value: 'shared', label: studioT('Shared with the project') },
 ] as const;
 
 export interface ThreadFilterMenuProps {
@@ -67,8 +67,8 @@ export function ThreadFilterMenu({
         render={
           <InputGroupButton
             size={activeCount ? 'sm' : 'icon-sm'}
+            variant={activeCount ? 'subtle' : 'ghost'}
             aria-label={filterLabel({ picked, visibility, recency })}
-            className={cn(activeCount > 0 && 'gap-1 bg-fill px-1.5 text-foreground')}
           >
             <IconFilter2 />
             {activeCount > 0 ? (
@@ -80,7 +80,7 @@ export function ThreadFilterMenu({
         }
       />
       <DropdownMenu.Content align="end" className="max-h-(--available-height) w-60">
-        <DropdownMenu.Label>Agents</DropdownMenu.Label>
+        <DropdownMenu.Label>{studioT('Agents')}</DropdownMenu.Label>
         {agents.map(agent => (
           <DropdownMenu.CheckboxItem
             key={agent.id}
@@ -95,10 +95,10 @@ export function ThreadFilterMenu({
           </DropdownMenu.CheckboxItem>
         ))}
         <DropdownMenu.Separator />
-        <DropdownMenu.Label>Updated</DropdownMenu.Label>
+        <DropdownMenu.Label>{studioT('Updated')}</DropdownMenu.Label>
         <DropdownMenu.RadioOptions options={THREAD_RECENCY} value={recency} onValueChange={onRecencyChange} />
         <DropdownMenu.Separator />
-        <DropdownMenu.Label>Visibility</DropdownMenu.Label>
+        <DropdownMenu.Label>{studioT('Visibility')}</DropdownMenu.Label>
         <DropdownMenu.RadioOptions options={VISIBILITY} value={visibility} onValueChange={onVisibilityChange} />
         {activeCount > 0 ? (
           <>
@@ -110,7 +110,7 @@ export function ThreadFilterMenu({
                 onRecencyChange('any');
               }}
             >
-              Clear filters
+              {studioT('Clear filters')}
             </DropdownMenu.Item>
           </>
         ) : null}

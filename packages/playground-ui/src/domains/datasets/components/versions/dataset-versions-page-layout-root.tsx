@@ -1,7 +1,7 @@
-import { t as studioT } from '@/lib/i18n';
 import type { ReactNode } from 'react';
 import { Column, Columns } from '@/ds/components/Columns';
 import { PageLayout } from '@/ds/components/PageLayout';
+import { t as studioT } from '@/lib/i18n';
 
 export interface DatasetVersionsPageLayoutProps {
   breadcrumbs: ReactNode;
@@ -23,7 +23,7 @@ export function DatasetVersionsPageLayoutRoot({
   return (
     <PageLayout variant="page" body="fixed" breadcrumbs={breadcrumbs}>
       <h1 className="sr-only">{studioT('Versions')}</h1>
-      <div className="h-full overflow-hidden px-[3vw] pb-4">
+      <div className="h-full overflow-hidden px-4 pb-4 md:px-8">
         <div className="grid h-full grid-rows-[auto_1fr] gap-4">
           {header ?? <div />}
           <Columns>

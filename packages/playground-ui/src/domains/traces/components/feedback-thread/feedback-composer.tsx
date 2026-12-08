@@ -1,5 +1,6 @@
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/ds/components/InputGroup';
 import { IconArrowUp } from '@/ds/icons/central/IconArrowUp';
+import { t as studioT } from '@/lib/i18n';
 
 type FeedbackComposerProps = {
   value: string;
@@ -13,7 +14,7 @@ type FeedbackComposerProps = {
 export function FeedbackComposer({ value, onChange, sendBlocked, onSubmit, disabled = false }: FeedbackComposerProps) {
   return (
     <form
-      aria-label="Leave feedback"
+      aria-label={studioT('Leave feedback')}
       className="flex w-full items-center gap-2"
       onSubmit={event => {
         event.preventDefault();
@@ -22,14 +23,14 @@ export function FeedbackComposer({ value, onChange, sendBlocked, onSubmit, disab
     >
       <InputGroup size="sm">
         <InputGroupInput
-          aria-label="Leave feedback"
-          placeholder="Leave feedback"
+          aria-label={studioT('Leave feedback')}
+          placeholder={studioT('Leave feedback')}
           value={value}
           disabled={disabled}
           onChange={event => onChange(event.target.value)}
         />
         <InputGroupAddon align="inline-end">
-          <InputGroupButton type="submit" aria-label="Send feedback" disabled={sendBlocked || disabled}>
+          <InputGroupButton type="submit" aria-label={studioT('Send feedback')} disabled={sendBlocked || disabled}>
             <IconArrowUp />
           </InputGroupButton>
         </InputGroupAddon>

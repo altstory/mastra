@@ -1,5 +1,4 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { useState } from 'react';
 import type { NewDatasetFields } from '../utils/dataset-item-copy';
@@ -10,6 +9,7 @@ import { Field, FieldLabel } from '@/ds/components/Field';
 import { Form } from '@/ds/components/Form';
 import { Input } from '@/ds/components/Input';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 import { pluralize } from '@/lib/string';
 
 export type CreationAction = ReturnType<typeof useDatasetCopyAction<[NewDatasetFields]>>;

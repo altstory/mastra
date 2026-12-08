@@ -1,5 +1,4 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { MetricRow } from '../comparison/metric-row';
 import { useExperimentResultPanel } from './experiment-result-panel-context';
@@ -8,6 +7,7 @@ import { CopyButton } from '@/ds/components/CopyButton';
 import { IconCalendar1 } from '@/ds/icons/central/IconCalendar1';
 import { IconFingerPrint1 } from '@/ds/icons/central/IconFingerPrint1';
 import { CircleDotIcon } from '@/ds/icons/CircleDotIcon';
+import { t as studioT } from '@/lib/i18n';
 import { formatDate } from '@/utils/date-format';
 import { getShortId } from '@/utils/id';
 

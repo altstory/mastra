@@ -3,6 +3,7 @@ import { FLOAT_IN } from './canvas-frame';
 import { Button } from '@/ds/components/Button';
 import { Txt } from '@/ds/components/Txt';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 /**
@@ -27,13 +28,13 @@ export function UnsavedPill({
 }) {
   useLocale();
   return (
-    <div className={cn('flex h-10 items-center gap-1 rounded-full bg-card pr-1 pl-3.5 shadow-overlay', FLOAT_IN)}>
+    <div className={cn('flex h-10 items-center gap-1 rounded-full bg-card pr-1 pl-4 shadow-overlay', FLOAT_IN)}>
       {held ? (
         <TriangleAlert className="size-icon-xs shrink-0 text-warning-indicator" aria-hidden />
       ) : (
         <span className="size-1.75 shrink-0 rounded-full bg-foreground" aria-hidden />
       )}
-      <Txt as="span" variant="body-sm" tone="ink" role="status" className="ml-1 pr-1.5">
+      <Txt as="span" variant="body-sm" tone="ink" role="status" className="mr-1.5 ml-1">
         {label}
       </Txt>
       <Button size="sm" variant="ghost" disabled={saving} onClick={onDiscard}>

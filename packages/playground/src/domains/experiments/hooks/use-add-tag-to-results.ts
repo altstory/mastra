@@ -47,7 +47,8 @@ export function useAddTagToResults({ datasetId, experimentId }: UseAddTagToResul
 
       const failed = targets.length - added;
       if (added > 0) toast(`Tag "${tag}" added to ${resultCount(added)}`);
-      if (failed > 0) toast.error(`Could not add tag "${tag}" to ${resultCount(failed)}`);
+      if (failed > 0)
+        toast.error(studioT('Could not add tag "{value0}" to {value1}', { value0: tag, value1: resultCount(failed) }));
     },
     [datasetId, experimentId, isPending, updateExperimentResult, studioLocale],
   );

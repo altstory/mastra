@@ -1,5 +1,4 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import type { DatasetExperiment } from '@mastra/client-js';
 import { useState } from 'react';
@@ -18,6 +17,7 @@ import { IconPencil } from '@/ds/icons/central/IconPencil';
 import { IconStar } from '@/ds/icons/central/IconStar';
 import { focusRing } from '@/ds/primitives/transitions';
 import { useLinkComponent } from '@/lib/framework';
+import { t as studioT } from '@/lib/i18n';
 import { cn } from '@/utils/cn';
 
 export interface ComparisonSideTitleProps {
@@ -87,11 +87,7 @@ export function ComparisonSideTitle({ role, label, experiment, onSetBaseline, on
             <TooltipContent>{studioT('Set as baseline')}</TooltipContent>
           </Tooltip>
         ) : (
-          <Badge
-            variant={sideVariant[role]}
-            size="md"
-            icon={role === 'baseline' ? <IconStar className="fill-current" /> : <IconStar />}
-          >
+          <Badge variant={sideVariant[role]} size="md" icon={<IconStar filled={role === 'baseline'} />}>
             {label}
           </Badge>
         )}

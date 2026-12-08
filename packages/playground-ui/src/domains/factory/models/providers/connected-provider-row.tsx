@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import { MAX_OAUTH_ACCOUNTS_PER_PROVIDER } from '@internal/factory-contract';
 import type { OAuthStartResponse, ProviderAccountInfo, ProviderInfo } from '@mastra/client-js';
 import { useState } from 'react';
@@ -22,14 +21,15 @@ import type { StatusPresentation } from '@/ds/components/StatusIndicators';
 import { Status } from '@/ds/components/StatusIndicators';
 import { toast } from '@/ds/components/Toaster';
 import { IconArrowBoxLeft } from '@/ds/icons/central/IconArrowBoxLeft';
-
 import { IconArrowRotateClockwise } from '@/ds/icons/central/IconArrowRotateClockwise';
 import { IconDotGrid1x3Horizontal } from '@/ds/icons/central/IconDotGrid1x3Horizontal';
+
 import { IconKey2 } from '@/ds/icons/central/IconKey2';
 import { IconPencil } from '@/ds/icons/central/IconPencil';
 import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
 import { TrashIcon } from '@/ds/icons/TrashIcon';
 import { SettingsItem, SettingsItemIcon } from '@/ds/new/settings';
+import { t as studioT } from '@/lib/i18n';
 
 /** The writes a connected provider's row makes. */
 export type ConnectedProviderActions = Pick<
@@ -51,26 +51,26 @@ const SIGNING_OUT_STATUS: StatusPresentation = {
     return studioT('Signing out…');
   },
   tone: 'progress',
-  description: 'Ending the provider sign-in',
+  description: studioT('Ending the provider sign-in'),
 };
 const REMOVING_STATUS: StatusPresentation = {
   get label() {
     return studioT('Removing…');
   },
   tone: 'progress',
-  description: 'Deleting the saved API key',
+  description: studioT('Deleting the saved API key'),
 };
 const REMOVING_ACCOUNT_STATUS: StatusPresentation = {
   get label() {
     return studioT('Removing…');
   },
   tone: 'progress',
-  description: 'Signing this account out',
+  description: studioT('Signing this account out'),
 };
 const STARTING_SIGN_IN_STATUS: StatusPresentation = {
-  label: 'Starting sign-in…',
+  label: studioT('Starting sign-in…'),
   tone: 'progress',
-  description: 'Opening the provider sign-in',
+  description: studioT('Opening the provider sign-in'),
 };
 
 const ROW_ACTION_STATUS: Record<RowAction, StatusPresentation> = {
@@ -148,7 +148,7 @@ export function ConnectedProviderRow({
     try {
       await actions.removeAccount({ provider: provider.provider, accountId, scope: requestScope });
     } catch (error) {
-      toast.error((error instanceof Error && error.message) || 'Failed to remove account');
+      toast.error((error instanceof Error && error.message) || studioT('Failed to remove account'));
     } finally {
       setRemovingAccountId(undefined);
     }
@@ -189,7 +189,9 @@ export function ConnectedProviderRow({
       name={renaming.name}
       heading="Rename account"
       inputLabel="Account name"
-      description={renaming.account.owner ? `Signed in as ${renaming.account.owner}.` : undefined}
+      description={
+        renaming.account.owner ? studioT('Signed in as {value0}.', { value0: renaming.account.owner }) : undefined
+      }
       onRename={label =>
         actions.renameAccount({
           provider: provider.provider,
@@ -294,7 +296,12 @@ function AccountRow({
       <DropdownMenu>
         <DropdownMenu.Trigger
           render={
-            <Button variant="ghost" size="icon-sm" aria-label={`${providerName} ${label} actions`} disabled={disabled}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={studioT('{value0} {value1} actions', { value0: providerName, value1: label })}
+              disabled={disabled}
+            >
               <IconDotGrid1x3Horizontal />
             </Button>
           }
@@ -303,7 +310,7 @@ function AccountRow({
           {account.expired && onSignInAgain && (
             <>
               <DropdownMenu.Item onClick={onSignInAgain}>
-                <IconArrowRotateClockwise /> Sign in again
+                <IconArrowRotateClockwise /> {studioT('Sign in again')}
               </DropdownMenu.Item>
               <DropdownMenu.Separator />
             </>
@@ -314,7 +321,7 @@ function AccountRow({
           </DropdownMenu.Item>
           <DropdownMenu.Separator />
           <DropdownMenu.Item variant="destructive" onClick={onRemove}>
-            <IconArrowBoxLeft /> Remove account
+            <IconArrowBoxLeft /> {studioT('Remove account')}
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu>
@@ -364,17 +371,17 @@ function CredentialMenu({
           <>
             {onSignInAgain && (
               <DropdownMenu.Item onClick={onSignInAgain}>
-                <IconArrowRotateClockwise /> Sign in again
+                <IconArrowRotateClockwise /> {studioT('Sign in again')}
               </DropdownMenu.Item>
             )}
             {onAddAccount && (
               <DropdownMenu.Item onClick={onAddAccount}>
-                <IconPlusMedium /> Add another account
+                <IconPlusMedium /> {studioT('Add another account')}
               </DropdownMenu.Item>
             )}
             {onRename && (
               <DropdownMenu.Item onClick={onRename}>
-                <IconPencil /> Rename account
+                <IconPencil /> {studioT('Rename account')}
               </DropdownMenu.Item>
             )}
             {(onSignInAgain || onAddAccount || onRename) && <DropdownMenu.Separator />}
@@ -387,13 +394,13 @@ function CredentialMenu({
             {onUpdateKey && (
               <>
                 <DropdownMenu.Item onClick={onUpdateKey}>
-                  <IconKey2 /> Update key
+                  <IconKey2 /> {studioT('Update key')}
                 </DropdownMenu.Item>
                 <DropdownMenu.Separator />
               </>
             )}
             <DropdownMenu.Item variant="destructive" onClick={onRemoveKey}>
-              <TrashIcon /> Remove key
+              <TrashIcon /> {studioT('Remove key')}
             </DropdownMenu.Item>
           </>
         )}

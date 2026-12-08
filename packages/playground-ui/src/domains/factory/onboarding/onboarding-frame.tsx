@@ -2,6 +2,8 @@ import { forwardRef } from 'react';
 import type { ReactNode } from 'react';
 import { LogoWithoutText } from '@/ds/components/Logo';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
+
 import './onboarding.css';
 
 export interface OnboardingFrameProps {
@@ -25,12 +27,12 @@ export const OnboardingFrame = forwardRef<HTMLElement, OnboardingFrameProps>(fun
           <div className="flex items-center gap-3">
             <LogoWithoutText className="w-6" aria-hidden="true" />
             <Txt as="span" variant="label">
-              Factory
+              {studioT('Factory')}
             </Txt>
           </div>
           {headerEnd}
         </header>
-        <main ref={mainRef} className="mx-auto flex w-full max-w-[520px] flex-col gap-2 px-4 py-6 min-[900px]:px-5">
+        <main ref={mainRef} className="mx-auto flex w-full max-w-[520px] flex-col gap-2 px-4 py-6 min-[900px]:px-6">
           <Txt as="h1" variant="display" className="mb-4">
             {title}
           </Txt>

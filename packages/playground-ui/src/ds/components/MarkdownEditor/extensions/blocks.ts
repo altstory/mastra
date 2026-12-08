@@ -1,6 +1,7 @@
 import { syntaxTree } from '@codemirror/language';
 import type { ChangeSpec, EditorState, Line, StateCommand, TransactionSpec } from '@codemirror/state';
 import type { SyntaxNode } from '@lezer/common';
+import { t as studioT } from '@/lib/i18n';
 
 export type BlockId =
   | 'text'
@@ -35,7 +36,7 @@ export type Block = LineBlock | InsertBlock;
 const text: LineBlock = {
   kind: 'line',
   id: 'text',
-  label: 'Text',
+  label: studioT('Text'),
   markdown: '',
   terms: ['paragraph', 'plain'],
   prefix: '',
@@ -45,7 +46,7 @@ const typedLineBlocks: readonly (LineBlock & { pattern: RegExp })[] = [
   {
     kind: 'line',
     id: 'h1',
-    label: 'Heading 1',
+    label: studioT('Heading 1'),
     markdown: '#',
     terms: ['h1', '#', 'title'],
     prefix: '# ',
@@ -54,7 +55,7 @@ const typedLineBlocks: readonly (LineBlock & { pattern: RegExp })[] = [
   {
     kind: 'line',
     id: 'h2',
-    label: 'Heading 2',
+    label: studioT('Heading 2'),
     markdown: '##',
     terms: ['h2', '##', 'subheading'],
     prefix: '## ',
@@ -63,7 +64,7 @@ const typedLineBlocks: readonly (LineBlock & { pattern: RegExp })[] = [
   {
     kind: 'line',
     id: 'h3',
-    label: 'Heading 3',
+    label: studioT('Heading 3'),
     markdown: '###',
     terms: ['h3', '###'],
     prefix: '### ',
@@ -72,7 +73,7 @@ const typedLineBlocks: readonly (LineBlock & { pattern: RegExp })[] = [
   {
     kind: 'line',
     id: 'bullet',
-    label: 'Bulleted list',
+    label: studioT('Bulleted list'),
     markdown: '-',
     terms: ['bullet', 'ul', 'unordered', '-'],
     prefix: '- ',
@@ -82,7 +83,7 @@ const typedLineBlocks: readonly (LineBlock & { pattern: RegExp })[] = [
   {
     kind: 'line',
     id: 'numbered',
-    label: 'Numbered list',
+    label: studioT('Numbered list'),
     markdown: '1.',
     terms: ['ol', 'ordered', '1.'],
     prefix: '1. ',
@@ -92,7 +93,7 @@ const typedLineBlocks: readonly (LineBlock & { pattern: RegExp })[] = [
   {
     kind: 'line',
     id: 'task',
-    label: 'Task list',
+    label: studioT('Task list'),
     markdown: '- [ ]',
     terms: ['todo', 'checkbox', 'checklist', '[]', '-[]'],
     prefix: '- [ ] ',
@@ -102,7 +103,7 @@ const typedLineBlocks: readonly (LineBlock & { pattern: RegExp })[] = [
   {
     kind: 'line',
     id: 'quote',
-    label: 'Quote',
+    label: studioT('Quote'),
     markdown: '>',
     terms: ['blockquote', '>'],
     prefix: '> ',
@@ -118,7 +119,7 @@ export const blocks: readonly Block[] = [
   {
     kind: 'insert',
     id: 'code',
-    label: 'Code block',
+    label: studioT('Code block'),
     markdown: '```',
     terms: ['codeblock', 'fence', 'snippet', '```'],
     insert: '```\n\n```',
@@ -127,7 +128,7 @@ export const blocks: readonly Block[] = [
   {
     kind: 'insert',
     id: 'table',
-    label: 'Table',
+    label: studioT('Table'),
     markdown: '|',
     terms: ['grid', '|'],
     insert: '| Column | Column |\n| --- | --- |\n|  |  |',
@@ -136,7 +137,7 @@ export const blocks: readonly Block[] = [
   {
     kind: 'insert',
     id: 'divider',
-    label: 'Divider',
+    label: studioT('Divider'),
     markdown: '***',
     terms: ['hr', 'rule', 'separator', 'line', '---', '***'],
     // `***`, not `---`: under a paragraph, `---` would turn that paragraph into a heading.

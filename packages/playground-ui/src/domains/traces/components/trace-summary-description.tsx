@@ -10,8 +10,8 @@ import { IconCalendarClock4 } from '@/ds/icons/central/IconCalendarClock4';
 import { IconDollar } from '@/ds/icons/central/IconDollar';
 import { IconStopwatch } from '@/ds/icons/central/IconStopwatch';
 import { formatCompactNumber, formatCost } from '@/lib/cost';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { formatDate, formatTimestampPrecise } from '@/utils/date-format';
 import { formatDuration, formatDurationPrecise } from '@/utils/duration';
 
@@ -79,8 +79,8 @@ export interface TraceStatusMetaProps {
 export function TraceStatusMeta({ rootSpan }: TraceStatusMetaProps) {
   useLocale();
   return (
-    // `px-0`: the badge is already a pill, so it sits flush with the panel's content edge.
-    <DataPanel.Meta tooltip={studioT('Trace status')} className="px-0">
+    // `flush`: the badge is already a pill, so it sits flush with the panel's content edge.
+    <DataPanel.Meta tooltip={studioT('Trace status')} flush>
       <TraceStatusValue status={computeTraceStatus(rootSpan)} outcome={rootSpan.outcome} />
     </DataPanel.Meta>
   );

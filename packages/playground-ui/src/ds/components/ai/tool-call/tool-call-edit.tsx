@@ -2,8 +2,8 @@ import type { ToolEdit } from './tool-presentation';
 import { useHighlight } from '@/ds/components/Code';
 import { CodeBlock } from '@/ds/components/CodeBlock';
 import { languageForPath } from '@/ds/components/CodeEditor/highlight';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { truncateString } from '@/lib/truncate-string';
 import { cn } from '@/lib/utils';
 
@@ -32,7 +32,7 @@ function DiffSide({ lines, side, lang }: { lines: string[]; side: keyof typeof D
       {lines.map((line, index) => (
         <div key={index} className={cn('flex whitespace-pre', row)}>
           <span className={cn('w-5 shrink-0 text-center opacity-70 select-none', gutter)}>{sign}</span>
-          <span className="flex-1 pr-2.5 text-foreground">
+          <span className="flex-1 pr-2 text-foreground">
             {tokens?.[index]?.map((token, tokenIndex) => (
               <span key={tokenIndex} className={token.className}>
                 {token.content}
@@ -76,8 +76,8 @@ export function ToolCallEdit({ edit, showFullContent = false }: { edit: ToolEdit
       <DiffSide lines={removed.lines} side="removed" lang={lang} />
       <DiffSide lines={added.lines} side="added" lang={lang} />
       {hidden > 0 && (
-        <div className="px-2.5 py-1 text-muted-foreground select-none">
-          … {hidden} {' ' + studioT('more lines')}
+        <div className="px-2 py-1 text-muted-foreground select-none">
+          … {hidden} {studioT('more lines')}
         </div>
       )}
     </div>

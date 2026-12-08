@@ -11,11 +11,9 @@ export function WorkflowDebugModeSwitch() {
   return (
     <Field orientation="horizontal" className="min-w-0">
       <Switch checked={debugMode} onCheckedChange={setDebugMode} />
-      <FieldContent className="gap-0.5">
+      <FieldContent>
         <FieldLabel size="smaller">{studioT('Step by step')}</FieldLabel>
-        <FieldDescription className="text-meta text-muted-foreground">
-          {studioT('Pause to inspect outputs')}
-        </FieldDescription>
+        <FieldDescription>{studioT('Pause to inspect outputs')}</FieldDescription>
       </FieldContent>
     </Field>
   );

@@ -52,7 +52,7 @@ export function McpEventFeedStatus({ status, canStream, cursor }: McpEventFeedSt
           <Txt as="span" variant="caption" tone="muted">
             {studioT('Cursor')}
           </Txt>
-          <Txt as="span" variant="caption" font="mono" className="min-w-0 truncate">
+          <Txt as="span" variant="caption" font="mono" truncate className="min-w-0">
             {cursor}
           </Txt>
           <CopyButton tooltip={studioT('Copy cursor')} content={cursor} />

@@ -1,13 +1,14 @@
 import { useSessionHost } from '../context/SessionHostContext';
 import type { SessionVoice } from '../context/SessionHostContext';
-
 import { VOICE_INPUT_ANCHOR } from '../services/sessionSettings';
 import { voiceDictationSupported } from './useVoiceDictation';
+
 import type { VoiceDictation, VoiceDictationState } from './useVoiceDictation';
 import { Button } from '@/ds/components/Button';
 import { IconMicrophone } from '@/ds/icons/central/IconMicrophone';
 import { IconMicrophoneOff } from '@/ds/icons/central/IconMicrophoneOff';
 import { IconStop } from '@/ds/icons/central/IconStop';
+import { t as studioT } from '@/lib/i18n';
 
 const TOOLTIPS: Record<VoiceDictationState, string> = {
   idle: 'Dictate',
@@ -38,7 +39,7 @@ function VoiceButton({ voice, disabled, dictation }: ComposerVoiceButtonProps) {
         type="button"
         variant="ghost"
         size="icon-sm"
-        tooltip="Set up voice input in settings"
+        tooltip={studioT('Set up voice input in settings')}
         onClick={() => navigate(links.settings('models', VOICE_INPUT_ANCHOR), { returnHere: true })}
       >
         <IconMicrophoneOff />
@@ -57,7 +58,7 @@ function VoiceButton({ voice, disabled, dictation }: ComposerVoiceButtonProps) {
       disabled={blocked}
       loading={state === 'transcribing'}
       onClick={recording ? stop : () => void start()}
-      aria-label="Dictate"
+      aria-label={studioT('Dictate')}
       aria-pressed={recording}
       tooltip={TOOLTIPS[state]}
     >

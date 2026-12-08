@@ -1,3 +1,4 @@
+import { t as studioT } from '@/lib/i18n';
 export type ActivityPeriod = 'today' | 'week' | 'month';
 export type ActivityKind = 'cameIn' | 'ran' | 'shipped';
 export type ActivityCounts = Record<ActivityKind, number>;
@@ -37,9 +38,9 @@ export interface RunsState {
 export const traySurface = 'bg-surface-panel dark:bg-card rounded-[calc(var(--radius-card)+var(--spacing)*1.5)]';
 
 export const ACTIVITY_RECAPS: Record<ActivityPeriod, { label: string; prompt: string }> = {
-  today: { label: 'Recap today', prompt: recapPrompt('today') },
-  week: { label: 'Recap the week', prompt: recapPrompt(`in the last ${PERIOD_DAYS.week} days`) },
-  month: { label: 'Recap the month', prompt: recapPrompt(`in the last ${PERIOD_DAYS.month} days`) },
+  today: { label: studioT('Recap today'), prompt: recapPrompt('today') },
+  week: { label: studioT('Recap the week'), prompt: recapPrompt(`in the last ${PERIOD_DAYS.week} days`) },
+  month: { label: studioT('Recap the month'), prompt: recapPrompt(`in the last ${PERIOD_DAYS.month} days`) },
 };
 
 function recapPrompt(since: string) {

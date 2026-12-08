@@ -2,9 +2,10 @@ import type { ThemeLearningEntity } from '@mastra/client-js';
 import { entityIndexMetadata } from './entity-index-model';
 import { EntityIndexStatus } from './entity-index-status';
 import { DataList } from '@/ds/components/DataList';
-
 import type { LinkComponent } from '@/ds/types/link-component';
+
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { Trans } from '@/lib/i18n/trans';
 
 const columns = 'minmax(12rem,1.5fr) minmax(7rem,0.6fr) minmax(8rem,0.7fr) minmax(8rem,0.7fr) minmax(12rem,1fr)';
@@ -37,7 +38,7 @@ export function EntityIndexList({ entities, hasSearch, getEntityHref, LinkCompon
           const isAnalyzing = entity.status === 'collecting';
           const cells = (
             <>
-              <DataList.Cell className="min-w-0 overflow-visible text-left">
+              <DataList.Cell>
                 {isAnalyzing ? null : (
                   <span className="sr-only">
                     <Trans id="Open agent {part0}" values={{ part0: entity.entityId }} />
@@ -52,7 +53,7 @@ export function EntityIndexList({ entities, hasSearch, getEntityHref, LinkCompon
               </DataList.Cell>
               <DataList.NumberCell>{metadata.traceCount}</DataList.NumberCell>
               <DataList.Cell>{metadata.signalsSet}</DataList.Cell>
-              <DataList.Cell className="overflow-visible">
+              <DataList.Cell interactive>
                 <EntityIndexStatus entity={entity} />
               </DataList.Cell>
               <DataList.Cell aria-label={entity.updatedAt}>{metadata.updatedAt}</DataList.Cell>

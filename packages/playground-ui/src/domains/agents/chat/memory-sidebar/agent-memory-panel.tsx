@@ -2,12 +2,14 @@ import { useMemoryConfig } from '@mastra/react/hooks/memory';
 import type { ReactNode } from 'react';
 import { getRecentMessagesSettings } from './recent-messages';
 import { useEntityRequestContext } from '@/domains/request-context/hooks/use-entity-request-context';
+import { Badge } from '@/ds/components/Badge';
 import { Skeleton } from '@/ds/components/Skeleton';
 import { Txt } from '@/ds/components/Txt';
 import { IconSquareArrowTopRight } from '@/ds/icons/central/IconSquareArrowTopRight';
 import { raisedSurfaceStyle } from '@/ds/primitives/raised-surface';
 import { controlStateColorTransition } from '@/ds/primitives/transitions';
 import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 /**
@@ -140,13 +142,7 @@ export function AgentMemoryPanel({
         <div className="border-b border-border p-4">
           <div className={cn(raisedSurfaceStyle, 'rounded-lg p-4')}>
             <div className="mb-1 flex items-center gap-2">
-              <Txt
-                as="span"
-                variant="column"
-                className="rounded bg-badge-green-strong px-2 py-0.5 text-badge-green-foreground"
-              >
-                {studioT('Remote')}
-              </Txt>
+              <Badge variant="green">{studioT('Remote')}</Badge>
               <Txt as="h3" variant="subheading" tone="ink">
                 {studioT('Gateway')}
               </Txt>

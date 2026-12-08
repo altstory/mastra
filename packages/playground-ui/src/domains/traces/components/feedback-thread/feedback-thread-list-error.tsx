@@ -1,4 +1,5 @@
 import { Notice } from '@/ds/components/Notice';
+import { t as studioT } from '@/lib/i18n';
 
 export type FeedbackThreadListErrorProps = {
   /** Asks for the page again (e.g. the feedback query's `refetch`); offers "Try again" when given. */
@@ -9,8 +10,8 @@ export type FeedbackThreadListErrorProps = {
 export function FeedbackThreadListError({ onRetry }: FeedbackThreadListErrorProps) {
   return (
     <Notice variant="destructive" role="alert">
-      <Notice.Message>Could not load feedback.</Notice.Message>
-      {onRetry && <Notice.Button onClick={onRetry}>Try again</Notice.Button>}
+      <Notice.Message>{studioT('Could not load feedback.')}</Notice.Message>
+      {onRetry && <Notice.Button onClick={onRetry}>{studioT('Try again')}</Notice.Button>}
     </Notice>
   );
 }

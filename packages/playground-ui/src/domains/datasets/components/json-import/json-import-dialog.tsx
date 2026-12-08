@@ -1,5 +1,3 @@
-import { t as studioT, useLocale } from '@/lib/i18n';
-import { Trans } from '@/lib/i18n/trans';
 import type { BatchInsertDatasetItemsParams } from '@mastra/client-js';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { MAX_IMPORT_BYTES, MAX_IMPORT_LABEL, validateImportJSON } from '../../utils/json-validation';
@@ -22,6 +20,9 @@ import { InlineCode } from '@/ds/components/InlineCode';
 import { Metadata } from '@/ds/components/Metadata';
 import { Txt } from '@/ds/components/Txt';
 import { usePendingAction } from '@/hooks/use-pending-action';
+import { t as studioT, useLocale } from '@/lib/i18n';
+
+import { Trans } from '@/lib/i18n/trans';
 import { cn } from '@/utils/cn';
 import { toast } from '@/utils/toast';
 
@@ -257,7 +258,7 @@ function JSONImportStatus({ validation }: { validation: JSONImportValidation }) 
   return (
     <div role="status" className="mr-auto flex min-w-0 items-center gap-2">
       <span className={dotClassName} />
-      <Txt tone="muted" as="span" variant="caption" className="truncate">
+      <Txt tone="muted" as="span" variant="caption" truncate>
         {message}
       </Txt>
     </div>

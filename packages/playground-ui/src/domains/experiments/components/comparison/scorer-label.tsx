@@ -1,7 +1,7 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { useLinkComponent } from '@/lib/framework';
+import { t as studioT } from '@/lib/i18n';
 
 /** Scorer key: links out to the scorer page. */
 export function ScorerLabel({ scorerId }: { scorerId: string }) {

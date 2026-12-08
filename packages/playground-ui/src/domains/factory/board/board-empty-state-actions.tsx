@@ -1,7 +1,8 @@
 import type { IntakeSetup } from './board-column-empty-state';
-
 import { useBoardNavigation } from './board-navigation';
 import { Button, buttonVariants } from '@/ds/components/Button';
+
+import { t as studioT } from '@/lib/i18n';
 
 export function BoardEmptyStateActions({
   boardId,
@@ -18,7 +19,7 @@ export function BoardEmptyStateActions({
   if (onClearFilters) {
     return (
       <Button size="sm" onClick={onClearFilters}>
-        Clear filters
+        {studioT('Clear filters')}
       </Button>
     );
   }
@@ -27,17 +28,17 @@ export function BoardEmptyStateActions({
     <>
       {onCreate && (
         <Button size="sm" onClick={onCreate}>
-          Create card
+          {studioT('Create card')}
         </Button>
       )}
       {intakeSetup === 'source' && (
         <Link href={intakeSettingsHref()} className={buttonVariants({ size: 'sm' })}>
-          Connect issue source
+          {studioT('Connect issue source')}
         </Link>
       )}
       {intakeSetup === 'route' && (
         <Link href={newIntakeRuleHref(boardId)} className={buttonVariants({ size: 'sm' })}>
-          Add intake rule
+          {studioT('Add intake rule')}
         </Link>
       )}
     </>

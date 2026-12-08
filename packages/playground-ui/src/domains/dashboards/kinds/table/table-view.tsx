@@ -15,6 +15,7 @@ import { MetricsTable } from '@/ds/components/MetricsTable';
 import type { MetricsTableSort } from '@/ds/components/MetricsTable';
 import { Txt } from '@/ds/components/Txt';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { Trans } from '@/lib/i18n/trans';
 
 const isAggregate = (query: DashboardQuery | undefined) => query !== undefined && aggregateSource(query) !== undefined;
@@ -33,6 +34,7 @@ export function TableView(props: TableTabProps & { index: number; page: Dashboar
     onRetry,
     sessionExpired,
     projectLabel,
+    columnActions,
   } = props;
   const { options, queries } = view;
   const onClick = useDrilldown(widget, view, onDrilldown);
@@ -101,7 +103,9 @@ export function TableView(props: TableTabProps & { index: number; page: Dashboar
         <ChartArea>
           <MetricsTable
             aria-label={options.ariaLabel}
-            columns={columns.map(c => tableColumn(c, page.window, comparedColumn, changeOf, projectLabel))}
+            columns={columns.map(c =>
+              tableColumn(c, page.window, comparedColumn, changeOf, projectLabel, columnActions),
+            )}
             rows={content?.rows ?? []}
             getRowKey={row => row.key}
             sort={sort}
@@ -113,10 +117,9 @@ export function TableView(props: TableTabProps & { index: number; page: Dashboar
             empty={options.emptyMessage ?? studioT('No data')}
           />
           {content?.truncated && content.limit !== undefined && (
-            <Txt variant="caption" tone="muted" className="pt-2">
+            <Txt variant="caption" tone="muted" className="mt-2">
               {studioT('Showing the')}
-              {formatCount(content.limit)}
-              {studioT('busiest; sorting covers only these.')}
+              {formatCount(content.limit)} {studioT('busiest; sorting covers only these.')}
             </Txt>
           )}
         </ChartArea>

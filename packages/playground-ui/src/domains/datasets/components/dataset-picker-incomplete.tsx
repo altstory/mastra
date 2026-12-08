@@ -1,4 +1,5 @@
 import { LoadRetryNotice } from './load-retry-notice';
+import { t as studioT } from '@/lib/i18n';
 
 export interface DatasetPickerIncompleteProps {
   /** Asks for the datasets again (e.g. the list's `refetch`). */
@@ -10,5 +11,5 @@ export interface DatasetPickerIncompleteProps {
  * to load the others again.
  */
 export function DatasetPickerIncomplete({ onRetry }: DatasetPickerIncompleteProps) {
-  return <LoadRetryNotice message="Some datasets could not be loaded." onRetry={onRetry} />;
+  return <LoadRetryNotice message={studioT('Some datasets could not be loaded.')} onRetry={onRetry} />;
 }

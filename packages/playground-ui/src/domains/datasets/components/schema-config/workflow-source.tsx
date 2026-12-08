@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import type { GetWorkflowResponse } from '@mastra/client-js';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -7,6 +6,7 @@ import type { SourceSchemas, StartImport } from './source-schemas';
 import { Notice } from '@/ds/components/Notice';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ds/components/Select';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 export interface WorkflowSourceProps {
   importFrom: ReactNode;
@@ -90,7 +90,7 @@ export function WorkflowSource({
       note={
         load === 'failed' && (
           <Notice variant="destructive" role="alert">
-            <Notice.Message>Could not load the workflow schema.</Notice.Message>
+            <Notice.Message>{studioT('Could not load the workflow schema.')}</Notice.Message>
           </Notice>
         )
       }

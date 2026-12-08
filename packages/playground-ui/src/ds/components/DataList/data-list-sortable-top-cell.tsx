@@ -5,8 +5,8 @@ import { Button } from '@/ds/components/Button';
 import { IconArrowDown } from '@/ds/icons/central/IconArrowDown';
 import { IconArrowsUpDown } from '@/ds/icons/central/IconArrowsUpDown';
 import { IconArrowUp } from '@/ds/icons/central/IconArrowUp';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export type DataListSort = 'asc' | 'desc';
@@ -51,7 +51,6 @@ export type DataListSortableTopCellProps<K extends string = string> = Omit<
   sortKey: K;
   sort?: DataListSort;
   onSortChange: (sort: DataListSort, key: K) => void;
-  align?: 'start' | 'end';
   /** Names the column in the sort button's accessible label. Defaults to `children` when it is a string, else `sortKey`. */
   label?: string;
 };
@@ -61,7 +60,6 @@ export function DataListSortableTopCell<K extends string = string>({
   sortKey,
   sort,
   onSortChange,
-  align = 'start',
   label = typeof children === 'string' ? children : sortKey,
   className,
   ...props
@@ -72,11 +70,7 @@ export function DataListSortableTopCell<K extends string = string>({
   const current = sort ? studioT('sorted {direction}', { direction: sortLabels[sort] }) : studioT('not sorted');
 
   return (
-    <DataListTopCell
-      data-sort={sort ?? 'none'}
-      className={cn('gap-1 overflow-visible', align === 'end' && 'justify-end', className)}
-      {...props}
-    >
+    <DataListTopCell data-sort={sort ?? 'none'} interactive className={cn('gap-1', className)} {...props}>
       <span className="min-w-0 truncate">{children}</span>
       <Button
         variant="ghost"

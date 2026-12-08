@@ -4,8 +4,9 @@ import { Button } from '@/ds/components/Button';
 import { IconClipboard2 } from '@/ds/icons/central/IconClipboard2';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
 import { usePendingAction } from '@/hooks/use-pending-action';
-import { toast } from '@/utils/toast';
 import { t as studioT } from '@/lib/i18n';
+
+import { toast } from '@/utils/toast';
 
 export interface ExperimentResultsBulkActionsProps {
   selectedResults: Array<Pick<DatasetExperimentResult, 'tags'>>;
@@ -29,10 +30,10 @@ export function ExperimentResultsBulkActions({
   tagVocabulary = [],
 }: ExperimentResultsBulkActionsProps) {
   const reviewRequest = usePendingAction(onRequestReview ?? noAction, {
-    onError: error => toast.error(`Failed to request review: ${errorMessage(error)}`),
+    onError: error => toast.error(studioT('Failed to request review: {value0}', { value0: errorMessage(error) })),
   });
   const tagging = usePendingAction(onAddTag ?? noAction, {
-    onError: error => toast.error(`Failed to add tag: ${errorMessage(error)}`),
+    onError: error => toast.error(studioT('Failed to add tag: {value0}', { value0: errorMessage(error) })),
   });
   const busy = reviewRequest.isRunning || tagging.isRunning;
   const isEmpty = selectedResults.length === 0;
@@ -40,13 +41,13 @@ export function ExperimentResultsBulkActions({
   return (
     <div className="flex min-h-8 items-center gap-2 whitespace-nowrap">
       <Button
+        numeric
         variant="ghost"
         size="sm"
         disabled={isEmpty}
         iconEnd={isEmpty ? undefined : <IconCrossMedium />}
         onClick={onClearSelection}
         tooltip={isEmpty ? undefined : studioT('Clear selection')}
-        className="tabular-nums"
       >
         {selectedResults.length} {' ' + studioT('selected')}
       </Button>

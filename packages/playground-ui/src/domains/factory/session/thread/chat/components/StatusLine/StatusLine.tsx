@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import { ConnectionActivity } from './ConnectionActivity';
-
 import { GoalStatus } from './GoalStatus';
 import { OperationalMemoryStatus } from './OperationalMemoryStatus';
+
 import { QueuedFollowUps } from './QueuedFollowUps';
 import { RuntimeActivity } from './RuntimeActivity';
 import { ComposerStatus, ComposerStatusEnd, ComposerStatusStart } from '@/ds/components/Composer';
+import { t as studioT } from '@/lib/i18n';
 
 /**
  * Session status footer below the composer: session context on the left, runtime readings on the
@@ -13,7 +14,7 @@ import { ComposerStatus, ComposerStatusEnd, ComposerStatusStart } from '@/ds/com
  */
 export function StatusLine({ children }: { children?: ReactNode }) {
   return (
-    <ComposerStatus aria-label="Session status line">
+    <ComposerStatus aria-label={studioT('Session status line')}>
       <ComposerStatusStart>
         {children}
         <ConnectionActivity />

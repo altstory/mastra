@@ -1,13 +1,12 @@
-import { t as studioT } from '@/lib/i18n';
 import type { OAuthStartResponse, ProviderInfo } from '@mastra/client-js';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { ListHeading } from '../list-heading';
 import { providerDisplayName } from '../model-picker-catalog';
 import { ProviderOAuthDialog } from '../provider-oauth-dialog';
-
 import { ConnectedRow, ProviderIcon, ProviderRows } from '../provider-rows';
 import { AddApiKeyDialog } from './add-api-key-dialog';
+
 import { AddProviderDrawer } from './add-provider-drawer';
 import { ConnectedProviderRow } from './connected-provider-row';
 import type { ProviderConnection } from './connected-provider-row';
@@ -23,6 +22,7 @@ import type { CredentialAccess, CredentialScope } from './provider-credential';
 import { Button } from '@/ds/components/Button';
 import { Txt } from '@/ds/components/Txt';
 import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
+import { t as studioT } from '@/lib/i18n';
 
 export const ORG_SCOPE_AUDIENCE = 'Shared with every Factory in your organization.';
 
@@ -58,7 +58,7 @@ const INCLUDED_STATUS: ProviderConnection['status'] = {
     return studioT('Connected');
   },
   tone: 'success',
-  description: 'Included with Mastra',
+  description: studioT('Included with Mastra'),
 };
 
 /** Mastra Gateway, connected by the host for every agent: no actions, nothing to configure. */
@@ -145,7 +145,7 @@ export function ProviderListRoot({
         <Button
           size="icon-sm"
           variant="ghost"
-          tooltip="Add provider"
+          tooltip={studioT('Add provider')}
           disabled={readOnly}
           onClick={() => setAddOpen(true)}
         >
@@ -154,7 +154,7 @@ export function ProviderListRoot({
       </ListHeading>
       {connections.length === 0 && !includedRows && (customEndpoints?.empty ?? true) && (
         <Txt as="p" variant="caption" tone="muted">
-          No providers yet.
+          {studioT('No providers yet.')}
         </Txt>
       )}
       <ProviderRows>

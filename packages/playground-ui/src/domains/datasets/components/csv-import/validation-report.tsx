@@ -3,10 +3,11 @@
 import type { CsvValidationResult, RowValidationResult } from '../../utils/csv-validation';
 import { InlineCode } from '@/ds/components/InlineCode';
 import { Txt } from '@/ds/components/Txt';
-
 import { IconCircleCheck } from '@/ds/icons/central/IconCircleCheck';
+
 import { IconExclamationTriangle } from '@/ds/icons/central/IconExclamationTriangle';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { Trans } from '@/lib/i18n/trans';
 import { cn } from '@/utils/cn';
 
@@ -110,7 +111,7 @@ function ValidationRow({ row }: { row: RowValidationResult }) {
     <tr className="border-t">
       <td className="px-2 py-1 text-muted-foreground">{row.rowNumber}</td>
       <td className="px-2 py-1">
-        <InlineCode className="rounded bg-muted px-1 text-caption">
+        <InlineCode size="caption">
           {row.field}
           {errorPath !== '/' ? errorPath : ''}
         </InlineCode>

@@ -1,4 +1,5 @@
 import { buttonVariants } from '@mastra/playground-ui/components/Button';
+import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 import { cn } from '@mastra/playground-ui/utils/cn';
 import { openModelSetupGuide } from '../model-setup';
 import type { ModelSetupGuide } from '../model-setup';
@@ -17,7 +18,7 @@ export function ModelSetupLink({ guide }: { guide: ModelSetupGuide }) {
         'h-auto align-baseline text-caption underline decoration-current/50 underline-offset-2',
       )}
     >
-      How to set it up?
+      {studioT('How to set it up?')}
     </button>
   );
 }

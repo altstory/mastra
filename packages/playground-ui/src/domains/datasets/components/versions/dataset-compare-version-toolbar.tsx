@@ -4,6 +4,7 @@ import { Metadata } from '@/ds/components/Metadata';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ds/components/Select';
 import { Txt } from '@/ds/components/Txt';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { formatDate } from '@/utils/date-format';
 
 export interface DatasetCompareVersionToolbarProps {
@@ -45,41 +46,43 @@ export function DatasetCompareVersionToolbar({
   });
 
   return (
-    <Column.Toolbar className="grid w-full grid-cols-[1fr_1fr_1fr_10rem] gap-4">
-      <div />
-      <Select
-        items={options}
-        value={versionA ?? ''}
-        onValueChange={(val: string) => onVersionChange?.(val, versionB ?? '')}
-      >
-        <SelectTrigger aria-label={studioT('Version A')} size="md">
-          <SelectValue placeholder={studioT('Select version')} />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map(option => (
-            <SelectItem key={option.value} value={option.value} label={option.label}>
-              {option.content}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select
-        items={options}
-        value={versionB ?? ''}
-        onValueChange={(val: string) => onVersionChange?.(versionA ?? '', val)}
-      >
-        <SelectTrigger aria-label={studioT('Version B')} size="md">
-          <SelectValue placeholder={studioT('Select an option')} />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map(option => (
-            <SelectItem key={option.value} value={option.value} label={option.label}>
-              {option.content}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <div />
+    <Column.Toolbar>
+      <div className="grid w-full grid-cols-[1fr_1fr_1fr_10rem] gap-4">
+        <div />
+        <Select
+          items={options}
+          value={versionA ?? ''}
+          onValueChange={(val: string) => onVersionChange?.(val, versionB ?? '')}
+        >
+          <SelectTrigger aria-label={studioT('Version A')} size="md">
+            <SelectValue placeholder={studioT('Select version')} />
+          </SelectTrigger>
+          <SelectContent>
+            {options.map(option => (
+              <SelectItem key={option.value} value={option.value} label={option.label}>
+                {option.content}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          items={options}
+          value={versionB ?? ''}
+          onValueChange={(val: string) => onVersionChange?.(versionA ?? '', val)}
+        >
+          <SelectTrigger aria-label={studioT('Version B')} size="md">
+            <SelectValue placeholder={studioT('Select an option')} />
+          </SelectTrigger>
+          <SelectContent>
+            {options.map(option => (
+              <SelectItem key={option.value} value={option.value} label={option.label}>
+                {option.content}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <div />
+      </div>
     </Column.Toolbar>
   );
 }

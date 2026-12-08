@@ -5,13 +5,14 @@ import {
   cardHasPullRequest,
   isPullRequestSource,
 } from '@internal/factory-contract';
-
 import type { WorkItem, WorkItemSessionRef } from '@mastra/client-js';
 import type { BoardCardState, BoardCardStatus } from './board-card-state';
+
 import { allowsMove, boardLoop, phaseKindOf } from './board-flow';
 import type { BoardInfo, BoardLoop } from './board-flow';
 import { changeRequestStatus, isOpenChangeRequest } from './change-request-state';
 import type { BoardStageId } from './stages';
+import { t as studioT } from '@/lib/i18n';
 
 type FactoryRole = 'triage' | 'plan' | 'work' | 'review';
 
@@ -85,7 +86,12 @@ export function cardMoves(item: MovableCard, columnStage: BoardStageId, board: B
     )
   ) {
     return [
-      { label: 'Prepare approval', role: loop.triage.context, stage: loop.triage.phase, awaitsHumanDecision: true },
+      {
+        label: studioT('Prepare approval'),
+        role: loop.triage.context,
+        stage: loop.triage.phase,
+        awaitsHumanDecision: true,
+      },
     ];
   }
   if (
@@ -157,9 +163,9 @@ export function triageDecisions(board: BoardInfo | undefined): TriageDecision[] 
   const loop = boardLoop(board);
   if (!loop) return [];
   const accept = loop.plan
-    ? { label: 'Accept and plan', stage: loop.plan.phase }
-    : loop.build && { label: 'Accept and build', stage: loop.build.phase };
-  const close = loop.canceled === undefined ? undefined : { label: 'Close', stage: loop.canceled };
+    ? { label: studioT('Accept and plan'), stage: loop.plan.phase }
+    : loop.build && { label: studioT('Accept and build'), stage: loop.build.phase };
+  const close = loop.canceled === undefined ? undefined : { label: studioT('Close'), stage: loop.canceled };
   return [accept, close].filter(choice => choice !== undefined);
 }
 
@@ -199,13 +205,13 @@ export function cardPrimaryAction({
   const [accept] = triageDecisions(board);
   if (columnStage !== undefined && accept !== undefined && awaitsTriageDecision(item, columnStage, board)) {
     // One word on the pill; the menu spells out the alternatives.
-    return { label: 'Accept', ariaLabel: accept.label, start: () => onMove(accept.stage) };
+    return { label: studioT('Accept'), ariaLabel: accept.label, start: () => onMove(accept.stage) };
   }
   if (waiting !== undefined) {
     return { label: waiting.label, start: () => onApproveProposal(waiting.decisionId) };
   }
   if (resumeStage !== undefined) {
-    return { label: 'Resume', start: () => onMove(resumeStage) };
+    return { label: studioT('Resume'), start: () => onMove(resumeStage) };
   }
   if (move !== undefined) {
     return { label: move.label, start: () => onMove(move.stage) };
@@ -213,7 +219,7 @@ export function cardPrimaryAction({
   // A board without a loop runs its phases' own steps, so the button advances the card rather than starting one.
   return nextPhase === undefined
     ? undefined
-    : { label: `Move to ${nextPhase.label}`, start: () => onMove(nextPhase.id) };
+    : { label: studioT('Move to {value0}', { value0: nextPhase.label }), start: () => onMove(nextPhase.id) };
 }
 
 export type CardAction = CardPrimaryAction & { disabled?: boolean; urgent?: boolean };
@@ -226,7 +232,7 @@ export function retryButton({
   onRetry: (decisionId: string) => void;
 }): CardPrimaryAction | undefined {
   if (decisionId === undefined) return undefined;
-  return { label: 'Retry', start: () => onRetry(decisionId) };
+  return { label: studioT('Retry'), start: () => onRetry(decisionId) };
 }
 
 /** The card's buttons, the likeliest next click first; `urgent` marks the one the card waits on a person for. */
@@ -248,7 +254,9 @@ export function cardActions({
 }
 
 function suggestedRun(run: CardPrimaryAction, status: BoardCardStatus): CardPrimaryAction {
-  return status.kind === 'waiting' ? { ...run, ariaLabel: `Start suggested run: ${status.label}` } : run;
+  return status.kind === 'waiting'
+    ? { ...run, ariaLabel: studioT('Start suggested run: {value0}', { value0: status.label }) }
+    : run;
 }
 
 function freeCardActions(

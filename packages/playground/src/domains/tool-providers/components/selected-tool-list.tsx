@@ -55,7 +55,7 @@ export function SelectedToolList({ providerId, selectedTools, onToggle }: Select
                   }
                 : undefined
             }
-            className={cn('flex items-start gap-3 rounded-md bg-muted px-3 py-2.5', onToggle && 'cursor-pointer')}
+            className={cn('flex items-start gap-3 rounded-md bg-muted p-3', onToggle && 'cursor-pointer')}
           >
             {onToggle && (
               <div className="pt-0.5">
@@ -72,7 +72,7 @@ export function SelectedToolList({ providerId, selectedTools, onToggle }: Select
                 {tool.slug}
               </Txt>
               {tool.description && (
-                <Txt variant="caption" tone="muted" className="line-clamp-2">
+                <Txt variant="caption" tone="muted" lines={2}>
                   {tool.description}
                 </Txt>
               )}

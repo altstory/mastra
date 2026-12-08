@@ -8,6 +8,8 @@ import { DropdownMenu } from '@/ds/components/DropdownMenu';
 import { Txt } from '@/ds/components/Txt/Txt';
 import { IconFilter2 } from '@/ds/icons/central/IconFilter2';
 import { focusRing } from '@/ds/primitives/transitions';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 /** A custom column's header: with an `is <value>` filter for each value listed, when the header filters. */
@@ -18,7 +20,7 @@ export function TracesListCustomHeaderCell({ field }: { field: TraceCustomColumn
   const filterValues = onFilterByField ? distinctCustomColumnValues(rows, field) : [];
   if (!onFilterByField || filterValues.length === 0) return <TracesDataList.TopCell>{label}</TracesDataList.TopCell>;
   return (
-    <TracesDataList.TopCell className="overflow-visible">
+    <TracesDataList.TopCell interactive>
       <DropdownMenu>
         <DropdownMenu.Trigger
           render={
@@ -32,10 +34,10 @@ export function TracesListCustomHeaderCell({ field }: { field: TraceCustomColumn
           }
         />
         <DropdownMenu.Content align="start">
-          <DropdownMenu.Label>Filter by value</DropdownMenu.Label>
+          <DropdownMenu.Label>{studioT('Filter by value')}</DropdownMenu.Label>
           {filterValues.map(value => (
             <DropdownMenu.Item key={value} onSelect={() => onFilterByField(field, value)}>
-              <Txt as="span" variant="body-sm" font="mono" className="min-w-0 truncate">
+              <Txt as="span" variant="body-sm" font="mono" truncate className="min-w-0">
                 {value}
               </Txt>
             </DropdownMenu.Item>

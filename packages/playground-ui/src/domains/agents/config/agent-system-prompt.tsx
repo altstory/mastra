@@ -1,4 +1,3 @@
-import { t as studioT, useLocale } from '@/lib/i18n';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '../../../ds/components/Button';
@@ -9,13 +8,12 @@ import { Tab, TabContent, TabList, Tabs } from '../../../ds/components/Tabs';
 import { Txt } from '../../../ds/components/Txt';
 import { IconFileText } from '../../../ds/icons/central/IconFileText';
 import { IconLinebreak } from '../../../ds/icons/central/IconLinebreak';
-import { focusRing } from '../../../ds/primitives/transitions';
-import { cn } from '../../../utils/cn';
 import { AgentMetadataSection } from './agent-metadata-section';
 import { normalizePromptIndentation } from './normalize-prompt-indentation';
+import { t as studioT, useLocale } from '@/lib/i18n';
 
-const promptTabClassName =
-  'h-control-sm px-1 underline-offset-4 data-[active]:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11';
+// A touch target stays 44px even though the list is the small rung.
+const promptTabClassName = 'pointer-coarse:min-h-11 pointer-coarse:min-w-11';
 
 export function AgentSystemPrompt({ instructions, children }: { instructions: string; children?: ReactNode }) {
   useLocale();
@@ -25,7 +23,7 @@ export function AgentSystemPrompt({ instructions, children }: { instructions: st
   const hasInstructions = Boolean(instructions.trim());
 
   return (
-    <Tabs defaultTab="read" value={activeTab} onValueChange={setActiveTab} className="min-w-0 overflow-visible">
+    <Tabs defaultTab="read" value={activeTab} onValueChange={setActiveTab} layout="flow" className="min-w-0">
       <AgentMetadataSection
         title={studioT('System Prompt')}
         accent="pink"
@@ -33,7 +31,7 @@ export function AgentSystemPrompt({ instructions, children }: { instructions: st
         actions={
           hasInstructions && (
             <div className="shrink-0">
-              <TabList variant="pill-ghost" className="[--tab-indicator-color:transparent]">
+              <TabList variant="pill-ghost" size="sm">
                 <Tab value="read" className={promptTabClassName}>
                   {studioT('Read')}
                 </Tab>
@@ -50,12 +48,12 @@ export function AgentSystemPrompt({ instructions, children }: { instructions: st
             <div className="absolute top-0 right-0 z-10 flex items-center gap-1 rounded-md bg-background opacity-0 group-focus-within/prompt:opacity-100 group-hover/prompt:opacity-100 pointer-coarse:opacity-100">
               {activeTab === 'source' && (
                 <Button
-                  variant="ghost"
+                  variant={wrapSource ? 'subtle' : 'ghost'}
                   size="icon-sm"
                   aria-label={studioT('Wrap lines')}
                   aria-pressed={wrapSource}
                   tooltip={studioT('Wrap lines')}
-                  className="aria-pressed:bg-fill-hover aria-pressed:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                  className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                   onClick={() => setWrapSource(wrapped => !wrapped)}
                 >
                   <IconLinebreak />
@@ -69,22 +67,20 @@ export function AgentSystemPrompt({ instructions, children }: { instructions: st
                 className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               />
             </div>
-            <TabContent value="read" className="overflow-visible py-0">
+            <TabContent value="read" flush>
               <MarkdownRenderer>{normalizePromptIndentation(instructions)}</MarkdownRenderer>
             </TabContent>
-            <TabContent value="source" className="overflow-visible py-0">
+            <TabContent value="source" flush>
               <Code
                 code={instructions}
                 lang="markdown"
                 role="region"
                 aria-label={studioT('System prompt source')}
                 tabIndex={0}
-                className={cn(
-                  'min-w-0 overflow-x-auto text-foreground',
-                  focusRing,
-                  wrapSource ? '[overflow-wrap:anywhere] whitespace-pre-wrap' : 'whitespace-pre',
-                  'text-caption',
-                )}
+                size="caption"
+                tone="ink"
+                overflow={wrapSource ? 'wrap' : 'scroll'}
+                className="min-w-0"
               />
             </TabContent>
           </div>

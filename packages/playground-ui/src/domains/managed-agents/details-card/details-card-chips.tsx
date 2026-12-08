@@ -1,5 +1,6 @@
 import { Badge } from '@/ds/components/Badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ds/components/Tooltip';
+import { t as studioT } from '@/lib/i18n';
 
 export interface DetailsCardChipsProps {
   items: string[];
@@ -8,7 +9,7 @@ export interface DetailsCardChipsProps {
   label?: string;
 }
 
-export function DetailsCardChips({ items, max = 4, label = 'more' }: DetailsCardChipsProps) {
+export function DetailsCardChips({ items, max = 4, label = studioT('more') }: DetailsCardChipsProps) {
   const shown = items.slice(0, max);
   const hidden = items.slice(max);
   return (

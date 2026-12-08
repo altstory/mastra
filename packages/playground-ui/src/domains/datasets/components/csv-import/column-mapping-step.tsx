@@ -6,6 +6,7 @@ import { Txt } from '@/ds/components/Txt';
 import { IconDotGrid2x3 } from '@/ds/icons/central/IconDotGrid2x3';
 import { Icon } from '@/ds/icons/Icon';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 export interface ColumnMappingStepProps {
@@ -118,7 +119,7 @@ export function ColumnMappingStep({ headers, mapping, onMappingChange }: ColumnM
                     className={`flex min-h-header-default flex-wrap items-center gap-2 rounded-lg border-2 border-dashed p-2 transition-colors ${snapshot.isDraggingOver ? 'border-border-strong bg-fill-subtle' : 'border-border'} ${needsAttention ? 'border-warning-edge bg-warning-subtle' : ''} `}
                   >
                     {isEmpty && !snapshot.isDraggingOver && (
-                      <Txt as="span" variant="caption" tone="muted" className="italic">
+                      <Txt as="span" variant="caption" tone="muted">
                         {needsAttention ? studioT('Drag at least one column here') : studioT('No columns assigned')}
                       </Txt>
                     )}
@@ -133,7 +134,7 @@ export function ColumnMappingStep({ headers, mapping, onMappingChange }: ColumnM
                               style={provided.draggableProps.style}
                               className={cn(
                                 'text-subtle-foreground',
-                                `inline-flex items-center gap-1.5 rounded-md bg-background px-2.5 py-1.5 ${snapshot.isDragging ? 'ring-2 shadow-overlay ring-border-strong' : 'hover:bg-fill-subtle'}`,
+                                `inline-flex items-center gap-1.5 rounded-md bg-background px-2 py-1.5 ${snapshot.isDragging ? 'ring-2 shadow-overlay ring-border-strong' : 'hover:bg-fill-subtle'}`,
                               )}
                             >
                               <span
@@ -171,7 +172,7 @@ export function ColumnMappingStep({ headers, mapping, onMappingChange }: ColumnM
 
         {/* Validation message */}
         {!inputHasColumns && (
-          <Txt as="p" variant="body" className="text-warning-foreground">
+          <Txt as="p" variant="body" tone="warning">
             {studioT('At least one column must be mapped to Input')}
           </Txt>
         )}

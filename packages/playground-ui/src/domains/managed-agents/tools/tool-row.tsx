@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Button } from '@/ds/components/Button';
 import { Switch } from '@/ds/components/Switch';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 export interface ToolRowProps {
   logo: ReactNode;
@@ -24,14 +25,14 @@ export function ToolRow({ logo, name, description, enabled, onEnabledChange, onC
           {name}
         </Txt>
         {description ? (
-          <Txt as="span" variant="caption" tone="muted" className="truncate">
+          <Txt as="span" variant="caption" tone="muted" truncate>
             {description}
           </Txt>
         ) : null}
       </div>
       {onConnect ? (
-        <Button size="sm" onClick={onConnect} aria-label={`Connect ${name}`}>
-          Connect
+        <Button size="sm" onClick={onConnect} aria-label={studioT('Connect {value0}', { value0: name })}>
+          {studioT('Connect')}
         </Button>
       ) : (
         <Switch aria-label={name} checked={enabled} onCheckedChange={onEnabledChange} />

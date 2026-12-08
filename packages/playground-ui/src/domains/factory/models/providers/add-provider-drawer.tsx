@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import type { OAuthStartResponse, ProviderInfo } from '@mastra/client-js';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -6,7 +5,6 @@ import { providerDisplayName } from '../model-picker-catalog';
 import { CustomEndpointIcon, OptionRow, ProviderOptionRow } from '../provider-rows';
 import { MastraGatewayBilling } from './mastra-gateway-billing';
 import type { ProviderCredentialActions } from './provider-actions';
-
 import {
   CREDENTIAL_LABEL,
   SCOPE_AUDIENCE,
@@ -17,6 +15,7 @@ import {
   signInRequest,
 } from './provider-credential';
 import type { CredentialScope } from './provider-credential';
+
 import { useSidePanelDrawer } from './use-side-panel-drawer';
 import { Button } from '@/ds/components/Button';
 import {
@@ -29,6 +28,8 @@ import {
 } from '@/ds/components/Drawer';
 import { SearchInput } from '@/ds/components/SearchInput';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
+
 import { rankBySearch } from '@/lib/search/search-score';
 
 const PROVIDER_LIST_CLASS = 'border-border divide-border min-h-0 divide-y overflow-y-auto rounded-lg border';
@@ -141,85 +142,95 @@ export function AddProviderDrawer({
     <Drawer {...sidePanel} open={open} onOpenChange={closeUnlessStarting} onOpenChangeComplete={resetOnceHidden}>
       <DrawerContent aria-busy={startingProvider !== undefined || undefined}>
         <DrawerHeader>
-          <DrawerTitle>Add provider</DrawerTitle>
+          <DrawerTitle>{studioT('Add provider')}</DrawerTitle>
           <DrawerDescription>
-            Sign in with a subscription or paste an API key. {SCOPE_AUDIENCE[credentialScope]}
+            {studioT('Sign in with a subscription or paste an API key.')}
+            {SCOPE_AUDIENCE[credentialScope]}
           </DrawerDescription>
         </DrawerHeader>
-        <DrawerBody className="flex min-h-0 flex-col gap-3">
-          <SearchInput
-            label={studioT('Search providers')}
-            className="flex-none"
-            placeholder={`Search ${providers.length} providers`}
-            value={search}
-            onValueChange={setSearch}
-          />
-          {gateway && (
-            <>
-              <Txt as="p" variant="caption" tone="muted">
-                {studioT('Recommended')}
-              </Txt>
-              <ul className={PROVIDER_LIST_CLASS}>
-                <AddProviderRow
-                  provider={gateway}
-                  credentialScope={credentialScope}
-                  startingProvider={startingProvider}
-                  gatewayBilling={gatewayBilling}
-                  onSignIn={signIn}
-                  onConnectGateway={connectGateway}
-                  onAddKey={onAddKey}
-                />
-              </ul>
-            </>
-          )}
-          <Txt as="p" variant="caption" tone="muted">
-            {query ? `${shown.length} of ${providers.length} providers` : 'Sign in with a subscription'}
-          </Txt>
-          {shown.length === 0 ? (
-            <Txt as="p" variant="caption" className="py-4 text-center">
-              {emptyMessage(search)}
-            </Txt>
-          ) : (
-            <ul className={PROVIDER_LIST_CLASS}>
-              {shown.map(provider => (
-                <AddProviderRow
-                  key={provider.provider}
-                  provider={provider}
-                  credentialScope={credentialScope}
-                  startingProvider={startingProvider}
-                  gatewayBilling={gatewayBilling}
-                  onSignIn={signIn}
-                  onConnectGateway={connectGateway}
-                  onAddKey={onAddKey}
-                />
-              ))}
-            </ul>
-          )}
-          {!query && keyOnlyCount > 0 && (
+        <DrawerBody>
+          {/* Fills the body so the search stays put and the provider lists scroll under it. */}
+          <div className="flex h-full flex-col gap-3">
+            <SearchInput
+              label={studioT('Search providers')}
+              className="flex-none"
+              placeholder={studioT('Search {value0} providers', { value0: providers.length })}
+              value={search}
+              onValueChange={setSearch}
+            />
+            {gateway && (
+              <>
+                <Txt as="p" variant="caption" tone="muted">
+                  {studioT('Recommended')}
+                </Txt>
+                <ul className={PROVIDER_LIST_CLASS}>
+                  <AddProviderRow
+                    provider={gateway}
+                    credentialScope={credentialScope}
+                    startingProvider={startingProvider}
+                    gatewayBilling={gatewayBilling}
+                    onSignIn={signIn}
+                    onConnectGateway={connectGateway}
+                    onAddKey={onAddKey}
+                  />
+                </ul>
+              </>
+            )}
             <Txt as="p" variant="caption" tone="muted">
-              {keyOnlyCount} more take an API key. Type to find one.
+              {query
+                ? studioT('{value0} of {value1} providers', { value0: shown.length, value1: providers.length })
+                : studioT('Sign in with a subscription')}
             </Txt>
-          )}
-          {/* Outside the searched list: the way out when no provider matches. */}
-          {onAddCustomProvider && (
-            <ul className="shrink-0 rounded-lg border border-border">
-              <OptionRow icon={<CustomEndpointIcon />} title="Custom endpoint" detail="Any OpenAI-compatible API">
-                <Button
-                  size="sm"
-                  aria-label="Add a custom endpoint"
-                  disabled={startingProvider !== undefined}
-                  onClick={onAddCustomProvider}
+            {shown.length === 0 ? (
+              <Txt as="p" variant="caption" align="center" className="my-4">
+                {emptyMessage(search)}
+              </Txt>
+            ) : (
+              <ul className={PROVIDER_LIST_CLASS}>
+                {shown.map(provider => (
+                  <AddProviderRow
+                    key={provider.provider}
+                    provider={provider}
+                    credentialScope={credentialScope}
+                    startingProvider={startingProvider}
+                    gatewayBilling={gatewayBilling}
+                    onSignIn={signIn}
+                    onConnectGateway={connectGateway}
+                    onAddKey={onAddKey}
+                  />
+                ))}
+              </ul>
+            )}
+            {!query && keyOnlyCount > 0 && (
+              <Txt as="p" variant="caption" tone="muted">
+                {keyOnlyCount} {studioT('more take an API key. Type to find one.')}
+              </Txt>
+            )}
+            {/* Outside the searched list: the way out when no provider matches. */}
+            {onAddCustomProvider && (
+              <ul className="shrink-0 rounded-lg border border-border">
+                <OptionRow
+                  icon={<CustomEndpointIcon />}
+                  title={studioT('Custom endpoint')}
+                  detail="Any OpenAI-compatible API"
                 >
-                  {studioT('Add')}
-                </Button>
-              </OptionRow>
-            </ul>
-          )}
-          {startError && (
-            <Txt as="p" variant="caption" className="text-destructive-foreground" role="alert">
-              {startError}
-            </Txt>
-          )}
+                  <Button
+                    size="sm"
+                    aria-label={studioT('Add a custom endpoint')}
+                    disabled={startingProvider !== undefined}
+                    onClick={onAddCustomProvider}
+                  >
+                    {studioT('Add')}
+                  </Button>
+                </OptionRow>
+              </ul>
+            )}
+            {startError && (
+              <Txt as="p" variant="caption" tone="destructive" role="alert">
+                {startError}
+              </Txt>
+            )}
+          </div>
         </DrawerBody>
       </DrawerContent>
     </Drawer>
@@ -253,7 +264,7 @@ function AddProviderRow({
       {takesApiKey(provider) && (
         <Button
           size="sm"
-          aria-label={`Add API key for ${displayName}`}
+          aria-label={studioT('Add API key for {value0}', { value0: displayName })}
           disabled={starting}
           onClick={() => onAddKey(provider)}
         >
@@ -276,7 +287,7 @@ function AddProviderRow({
         <Button
           size="sm"
           variant="primary"
-          aria-label={`Sign in to ${displayName}`}
+          aria-label={studioT('Sign in to {value0}', { value0: displayName })}
           disabled={starting}
           onClick={() => onSignIn(provider)}
           loading={startingProvider === provider.provider}

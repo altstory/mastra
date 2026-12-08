@@ -8,6 +8,7 @@ import { getSidebarLinkKey } from './sidebar-visibility';
 import { DropdownMenu } from '@/ds/components/DropdownMenu';
 import { IconDotGrid1x3Horizontal } from '@/ds/icons/central/IconDotGrid1x3Horizontal';
 import { IconSettingsSliderHor } from '@/ds/icons/central/IconSettingsSliderHor';
+import { t as studioT } from '@/lib/i18n';
 
 export type SidebarMoreLinksProps = {
   /** The group's links folded into More. */
@@ -50,20 +51,20 @@ export function SidebarMoreLinks({ links, isActive, onCustomize }: SidebarMoreLi
       <SidebarNavLink
         link={{ name: 'More', url: '', icon: <IconDotGrid1x3Horizontal /> }}
         render={
-          <DropdownMenu.Trigger ref={moreTriggerRef} render={<button type="button" />} aria-label="More">
+          <DropdownMenu.Trigger ref={moreTriggerRef} render={<button type="button" />} aria-label={studioT('More')}>
             <IconDotGrid1x3Horizontal aria-hidden="true" />
-            <SidebarNavLabel>More</SidebarNavLabel>
+            <SidebarNavLabel>{studioT('More')}</SidebarNavLabel>
           </DropdownMenu.Trigger>
         }
       />
-      <DropdownMenu.Content align="start" aria-label="More navigation" className="min-w-44">
+      <DropdownMenu.Content align="start" aria-label={studioT('More navigation')} className="min-w-44">
         {links.map(link => renderMenuLink(link))}
         {onCustomize ? (
           <>
             {links.length > 0 && <DropdownMenu.Separator />}
             <DropdownMenu.Item onClick={() => onCustomize(moreTriggerRef.current ?? undefined)}>
               <IconSettingsSliderHor />
-              Customize sidebar
+              {studioT('Customize sidebar')}
             </DropdownMenu.Item>
           </>
         ) : null}

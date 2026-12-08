@@ -1,11 +1,13 @@
 import { providerDisplayName } from '@internal/factory-contract';
 import type { ModelCatalogEntry } from '@internal/factory-contract';
 import type { SessionModelCatalog } from '@mastra/client-js';
-
 import { useSessionHost } from '../context/SessionHostContext';
 import { useChatModelCatalog } from '../context/useChatModelCatalog';
+
 import { useChatModels } from '../context/useChatModels';
 import { MODEL_DEFAULTS_ANCHORS, SETTINGS_SECTION_LABELS } from '../services/sessionSettings';
+import { t as studioT } from '@/lib/i18n';
+
 import { resolveModel } from '@/utils/model';
 
 type TakeoverBilling =
@@ -59,15 +61,16 @@ export function TakeoverBillingMessage({ ownerLabel }: { ownerLabel: string }) {
   if (billing.kind === 'missing') {
     return (
       <>
-        You have no {providerDisplayName(billing.provider)} connection, so {billing.modelName} can’t run for you.
-        Connect one in{' '}
+        {studioT('You have no')}
+        {providerDisplayName(billing.provider)} {studioT('connection, so')}
+        {billing.modelName} {studioT('can’t run for you. Connect one in')}{' '}
         <LinkComponent
           href={links.settings('models', MODEL_DEFAULTS_ANCHORS.personal)}
           className="underline underline-offset-2"
         >
           {SETTINGS_SECTION_LABELS.models}
         </LinkComponent>
-        , or pick another model once it’s yours.
+        {studioT(', or pick another model once it’s yours.')}
       </>
     );
   }

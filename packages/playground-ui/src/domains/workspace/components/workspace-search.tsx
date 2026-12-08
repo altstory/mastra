@@ -10,8 +10,8 @@ import { Skeleton } from '@/ds/components/Skeleton';
 import { Txt } from '@/ds/components/Txt';
 import { FileIcon, Icon, SearchIcon, SkillIcon } from '@/ds/icons';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 /** Icon button that swaps the tree for the search panel, like VS Code's search view. */
@@ -131,7 +131,7 @@ export function WorkspaceSearchResults() {
             )}
           >
             <Icon size="sm">{hit.kind === 'skill' ? <SkillIcon /> : <FileIcon />}</Icon>
-            <Txt as="span" variant="body-sm" className="truncate">
+            <Txt as="span" variant="body-sm" truncate>
               {hit.label}
             </Txt>
           </button>

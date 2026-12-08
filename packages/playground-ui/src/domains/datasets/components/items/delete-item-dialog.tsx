@@ -1,11 +1,11 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { usePanelClose } from './dataset-item-panel-context';
 import { AlertDialog } from '@/ds/components/AlertDialog';
 import { Button } from '@/ds/components/Button';
 import { TrashIcon } from '@/ds/icons/TrashIcon';
 import { usePendingAction } from '@/hooks/use-pending-action';
+import { t as studioT } from '@/lib/i18n';
 import { toast } from '@/utils/toast';
 
 export function DeleteItemDialog({ onDelete, onClose }: { onDelete: () => Promise<void>; onClose: () => void }) {

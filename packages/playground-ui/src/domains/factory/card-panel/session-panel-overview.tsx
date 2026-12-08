@@ -1,8 +1,8 @@
 import type { ChangeRequestProvider, PullRequestSubscription } from '@mastra/client-js';
 import type { ReactNode } from 'react';
-
 import { changeRequestsHeading, changeRequestsNoun } from '../card/change-request-state';
 import { sessionChangeRequests } from '../card/session-change-requests';
+
 import { SectionLoadError } from '../session/card-overview';
 import { overviewSectionClass } from '../session/session-layout';
 import { CardPanelOverview, CardPanelOverviewSkeleton } from './card-overview';
@@ -10,12 +10,13 @@ import type { CardPanelPullRequestsErrorSlot } from './card-overview';
 import type { CardPanelRepository, CardWorkspaceSlot } from './card-panel-host';
 import { ChangeRequestList } from './change-request-list';
 import { useOpenSessionCard } from './session-card-context';
+import { t as studioT } from '@/lib/i18n';
 
 /** Says the host couldn't read the thread's card: the session panel overview's `cardError`. */
 export function SessionPanelCardError() {
   return (
-    <section aria-label="Card" className={overviewSectionClass}>
-      <SectionLoadError>Couldn't load the card.</SectionLoadError>
+    <section aria-label={studioT('Card')} className={overviewSectionClass}>
+      <SectionLoadError>{studioT("Couldn't load the card.")}</SectionLoadError>
     </section>
   );
 }

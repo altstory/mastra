@@ -1,9 +1,9 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { useExperimentResultPanel } from './experiment-result-panel-context';
 import { Button } from '@/ds/components/Button';
 import { TraceIcon } from '@/ds/icons/TraceIcon';
+import { t as studioT } from '@/lib/i18n';
 
 /** Opens the result's trace. Renders nothing when the run recorded no trace. */
 export function ExperimentResultPanelTraceButton({ onClick }: { onClick: (traceId: string) => void }) {

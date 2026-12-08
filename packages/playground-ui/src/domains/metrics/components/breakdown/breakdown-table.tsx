@@ -21,6 +21,7 @@ import { MetricsTable } from '@/ds/components/MetricsTable';
 import type { MetricsTableProps } from '@/ds/components/MetricsTable';
 import { Txt } from '@/ds/components/Txt';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { Trans } from '@/lib/i18n/trans';
 
 const PAGE_SIZE = 10;
@@ -101,10 +102,9 @@ export function BreakdownTable({ data, onRowClick, ...state }: BreakdownTablePro
         onRowClick={onRowClick && (row => onRowClick(drilldownFor(tab, row)))}
       />
       {truncated && (
-        <Txt variant="caption" tone="muted" className="pt-2">
+        <Txt variant="caption" tone="muted" className="mt-2">
           {studioT('Showing the')}
-          {formatCount(limit)}
-          {studioT('busiest; sorting covers only these.')}
+          {formatCount(limit)} {studioT('busiest; sorting covers only these.')}
         </Txt>
       )}
     </ChartArea>

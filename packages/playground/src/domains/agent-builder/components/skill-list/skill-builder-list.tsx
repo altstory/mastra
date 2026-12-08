@@ -1,4 +1,5 @@
 import type { StoredSkillResponse } from '@mastra/client-js';
+import { Badge } from '@mastra/playground-ui/components/Badge';
 import { EmptyState } from '@mastra/playground-ui/components/EmptyState';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@mastra/playground-ui/components/Tooltip';
 import { Txt } from '@mastra/playground-ui/components/Txt';
@@ -49,7 +50,7 @@ export function SkillBuilderList({ skills, search, onSkillClick, showFavorites =
           <>
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-2">
-                <Txt as="p" variant="body" tone="ink" className="truncate">
+                <Txt as="p" variant="body" tone="ink" truncate>
                   {skill.name}
                 </Txt>
                 {skill.visibility === 'private' && (
@@ -75,25 +76,20 @@ export function SkillBuilderList({ skills, search, onSkillClick, showFavorites =
                   return (
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <Txt
-                          as="span"
-                          variant="meta"
-                          tone="muted"
-                          className="inline-flex shrink-0 items-center gap-1 rounded bg-card px-1.5 py-0.5"
+                        <Badge
+                          variant="neutral"
+                          emphasis="subtle"
+                          size="sm"
+                          icon={isCopy ? <IconSquareBehindSquare1 /> : <IconArrowInbox />}
                           aria-label={isCopy ? studioT('Copied skill') : studioT('Imported skill')}
                           data-testid="skill-builder-origin-badge"
                         >
-                          {isCopy ? (
-                            <IconSquareBehindSquare1 className="size-icon-xs" />
-                          ) : (
-                            <IconArrowInbox className="size-icon-xs" />
-                          )}
                           {origin.type === 'skills-sh'
                             ? studioT('skills.sh')
                             : isCopy
                               ? studioT('copied')
                               : studioT('imported')}
-                        </Txt>
+                        </Badge>
                       </TooltipTrigger>
                       <TooltipContent>
                         {origin.type === 'skills-sh'
@@ -107,7 +103,7 @@ export function SkillBuilderList({ skills, search, onSkillClick, showFavorites =
                 })()}
               </div>
               <div className="mt-0.5 flex items-center gap-2">
-                <Txt as="span" variant="caption" tone="muted" className="line-clamp-1">
+                <Txt as="span" variant="caption" tone="muted" lines={1}>
                   {skill.description || studioT('No description')}
                 </Txt>
               </div>

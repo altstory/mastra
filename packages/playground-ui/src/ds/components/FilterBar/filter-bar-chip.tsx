@@ -1,4 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
+
 import type { BaseUIEvent } from '@base-ui/react/types';
 import type { LucideIcon } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -556,7 +557,9 @@ function FieldEditor() {
         renderOption={f => (
           <>
             <FilterBarFieldLabel field={f} />
-            {f === customOption && <span className="min-w-0 truncate text-muted-foreground">Custom field</span>}
+            {f === customOption && (
+              <span className="min-w-0 truncate text-muted-foreground">{studioT('Custom field')}</span>
+            )}
           </>
         )}
         emptyText={studioT('No matching field.')}
@@ -785,7 +788,7 @@ export function FilterBarChipNegate() {
   const chip = useChip();
   const negated = Boolean(chip.item.negated);
   if (chip.draft) return null;
-  const word = <span className="text-destructive-foreground">not</span>;
+  const word = <span className="text-destructive-foreground">{studioT('not')}</span>;
   if (chip.readOnly || chip.leaving || !ctx.negatable) {
     return negated ? <span className={cn(segmentClass, 'filter-bar-segment-negate')}>{word}</span> : null;
   }
@@ -797,9 +800,9 @@ export function FilterBarChipNegate() {
       type="button"
       data-filter-bar-segment=""
       tabIndex={-1}
-      aria-label={`Negate ${condition}`}
+      aria-label={studioT('Negate {value0}', { value0: condition })}
       aria-pressed={negated}
-      title={negated ? 'Turn off negation' : 'Negate'}
+      title={negated ? studioT('Turn off negation') : studioT('Negate')}
       ref={el => ctx.registerSegment(chip.item.id, 'negate', el)}
       className={cn(negateSegmentClass, !negated && cn(controlIconOnly, 'px-1.5 text-muted-foreground'))}
       onClick={() => ctx.setNegated(chip.item.id, !negated)}

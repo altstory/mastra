@@ -30,6 +30,7 @@ import {
 } from '@/ds/components/Dialog';
 import { IconArrowRotateCounterClockwise } from '@/ds/icons/central/IconArrowRotateCounterClockwise';
 import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
+import { t as studioT } from '@/lib/i18n';
 
 export type SidebarCustomizeDialogProps = {
   open: boolean;
@@ -108,7 +109,7 @@ export function SidebarCustomizeDialog({
   };
 
   function addNewGroup() {
-    const [next, key] = addGroup({ layout, title: 'New group' });
+    const [next, key] = addGroup({ layout, title: studioT('New group') });
     onLayoutChange(() => next);
     setAddedKey(key);
   }
@@ -117,12 +118,14 @@ export function SidebarCustomizeDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md" finalFocus={returnFocusRef}>
         <DialogHeader>
-          <DialogTitle>Customize sidebar</DialogTitle>
+          <DialogTitle>{studioT('Customize sidebar')}</DialogTitle>
           <DialogDescription>
             {reorderable
-              ? 'Drag links by their grip to reorder them or move them between groups, and choose where each one shows.'
-              : 'Choose where each optional link shows.'}{' '}
-            Changes save automatically in this browser.
+              ? studioT(
+                  'Drag links by their grip to reorder them or move them between groups, and choose where each one shows.',
+                )
+              : studioT('Choose where each optional link shows.')}{' '}
+            {studioT('Changes save automatically in this browser.')}
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="gap-3">
@@ -165,7 +168,7 @@ export function SidebarCustomizeDialog({
           </div>
           {reorderable ? (
             <Button variant="ghost" size="sm" icon={<IconPlusMedium />} onClick={addNewGroup} className="self-start">
-              Add group
+              {studioT('Add group')}
             </Button>
           ) : null}
         </DialogBody>
@@ -177,10 +180,10 @@ export function SidebarCustomizeDialog({
             onClick={() => onLayoutChange(() => emptySidebarLayout)}
             className="mr-auto"
           >
-            Reset to default
+            {studioT('Reset to default')}
           </Button>
           <Button variant="primary" onClick={() => onOpenChange(false)}>
-            Done
+            {studioT('Done')}
           </Button>
         </DialogFooter>
       </DialogContent>

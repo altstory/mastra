@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useSessionHost } from '../context/SessionHostContext';
@@ -13,6 +12,7 @@ import {
 import { PullRequestStatusIcon } from '@/domains/factory';
 import {
   Activity,
+  ActivityDetail,
   ActivityHeader,
   ActivityIcon,
   ActivityLabel,
@@ -20,11 +20,13 @@ import {
 } from '@/ds/components/ai/activity';
 import { Badge } from '@/ds/components/Badge';
 import { Button } from '@/ds/components/Button';
-
 import { Txt } from '@/ds/components/Txt';
-
 import { IconBell2 } from '@/ds/icons/central/IconBell2';
+
 import { CircleDotIcon } from '@/ds/icons/CircleDotIcon';
+
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 /** Where a notification's "Open on …" link points; GitHub and GitLab name the provider. */
@@ -50,7 +52,7 @@ export function NotificationCard({ entry }: { entry: NotificationEntry }) {
   const activity = (
     <NotificationActivity
       state={presentation.state}
-      label={entry.source ?? 'notification'}
+      label={entry.source ?? studioT('notification')}
       message={entry.message}
       icon={<span className={cn('flex items-center', presentation.className)}>{presentation.icon}</span>}
       link={url ? { href: url, label: notificationLinkLabel(entry) } : undefined}
@@ -109,7 +111,7 @@ function WaitingSessionActions({ factoryId, waiting }: { factoryId: string; wait
       await data.answerParkedApproval(waiting.sessionId, decision, toolCallId);
       setAnswer({ status: 'answered', decision });
     } catch (error) {
-      setAnswer({ status: 'failed', message: error instanceof Error ? error.message : 'Failed to answer' });
+      setAnswer({ status: 'failed', message: error instanceof Error ? error.message : studioT('Failed to answer') });
     } finally {
       void data.invalidateSessions(factoryId);
     }
@@ -127,7 +129,7 @@ function WaitingSessionActions({ factoryId, waiting }: { factoryId: string; wait
           : undefined;
 
   return (
-    <div role="group" aria-label="Waiting session" className="flex flex-wrap items-center gap-2 pl-6">
+    <div role="group" aria-label={studioT('Waiting session')} className="flex flex-wrap items-center gap-2 pl-6">
       {toolCallId && !outcome && parked && (
         <>
           <Button
@@ -155,7 +157,7 @@ function WaitingSessionActions({ factoryId, waiting }: { factoryId: string; wait
         </Txt>
       )}
       <Button size="sm" variant="ghost" render={<LinkComponent href={links.thread(waiting)} />}>
-        Open session
+        {studioT('Open session')}
       </Button>
     </div>
   );
@@ -167,15 +169,21 @@ export function NotificationSummaryCard({ entry }: { entry: NotificationSummaryE
   const urgent = (entry.byPriority.urgent ?? 0) > 0 || (entry.byPriority.high ?? 0) > 0;
 
   return (
-    <Activity foldable={false} appearance="inline" data-notification-state="summary" aria-label="Notification summary">
+    <Activity
+      foldable={false}
+      appearance="inline"
+      prominent
+      data-notification-state="summary"
+      aria-label={studioT('Notification summary')}
+    >
       <ActivityHeader>
-        <ActivityIcon className="[&_svg]:size-icon-md">
-          <IconBell2 className={cn(urgent && 'text-warning-foreground')} aria-hidden />
+        <ActivityIcon>
+          <IconBell2 tone={urgent ? 'warning' : undefined} aria-hidden />
         </ActivityIcon>
-        <ActivityLabel className="text-subheading">Notifications</ActivityLabel>
-        <ActivityLabel wrap className="text-body">
-          {counted ? `${entry.pending} new` : entry.message}
-        </ActivityLabel>
+        <ActivityLabel>{studioT('Notifications')}</ActivityLabel>
+        <ActivityDetail wrap>
+          {counted ? studioT('{value0} new', { value0: entry.pending }) : entry.message}
+        </ActivityDetail>
         {counted &&
           sources.map(([source, count]) => (
             <Badge key={source} size="xs">

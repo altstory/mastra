@@ -98,7 +98,12 @@ export function ToolsList({
         )}
         <DataList.TopCell>{studioT('Description')}</DataList.TopCell>
         {onSortChange ? (
-          <DataList.SortableTopCell sortKey="agents" sort={sortFor('agents')} onSortChange={onSortChange} align="end">
+          <DataList.SortableTopCell
+            sortKey="agents"
+            sort={sortFor('agents')}
+            onSortChange={onSortChange}
+            align="center"
+          >
             {studioT('Agents')}
           </DataList.SortableTopCell>
         ) : (
@@ -106,7 +111,7 @@ export function ToolsList({
             long="Agents"
             short={<AgentIcon />}
             tooltip={studioT('Attached agents')}
-            className="text-center"
+            align="center"
           />
         )}
       </DataList.Top>
@@ -146,7 +151,9 @@ export function ToolsList({
             featured={tool.id === selectedToolId}
             {...getRowProps(interactive.indexOf(tool))}
           >
-            {cells}
+            <DataList.NameCell>{name}</DataList.NameCell>
+            <DataList.DescriptionCell>{description}</DataList.DescriptionCell>
+            <DataList.TextCell align="center">{agentsCount || ''}</DataList.TextCell>
           </DataList.RowLink>
         );
       })}

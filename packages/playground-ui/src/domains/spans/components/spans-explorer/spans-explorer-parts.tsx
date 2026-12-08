@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import type { SpansHistogram } from '@mastra/react/hooks/traces';
 import type { ReactNode } from 'react';
 import { ColumnsMenu } from '../../../traces/components/columns-menu';
@@ -22,6 +21,7 @@ import {
 } from '@/domains/observability/components/observability-histogram';
 import { ObservabilityListBody } from '@/domains/observability/components/observability-list-body';
 import { bucketCountRows, zoomWindow } from '@/domains/observability/lib/histogram-buckets';
+import { t as studioT } from '@/lib/i18n';
 
 const HISTOGRAM_LABEL = 'Spans over time';
 
@@ -162,5 +162,5 @@ export function SpansExplorerLoadMore(props: TracesListLoadMoreProps) {
 
 /** Under the rows while the host loads the next page. */
 export function SpansExplorerLoadingMore() {
-  return <TracesListLoadingMore label="Loading more spans" />;
+  return <TracesListLoadingMore label={studioT('Loading more spans')} />;
 }

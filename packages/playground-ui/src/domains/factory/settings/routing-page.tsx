@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import type {
   InstalledBoardInfo,
   IntakeDryRunResponse,
@@ -31,14 +30,15 @@ import {
   useBoardSettingsHost,
 } from '..';
 import type { BoardStats, CanvasFocus, RuleEvent } from '..';
-
 import { orderLines } from './order-lines';
 import { RoutingOrderRuleList } from './routing-order-rule-list';
+
 import { RoutingRerouteNotice } from './routing-reroute-notice';
 import { RoutingSourcesColumn } from './routing-sources-column';
 import { useOrderDraft } from './use-order-draft';
 import { Notice } from '@/ds/components/Notice';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 export interface RoutingPageProps {
   boardId: string;
@@ -99,12 +99,11 @@ function RoutingPageRoot({
       boardId={boardId}
       focusPanel={focusPanel}
       filed={filedByEvent}
-      routeList={order.evaluator === 'route-list'}
       unsaved={
         order.canEdit &&
         draft.changed && (
           <UnsavedPill
-            label="Order not saved"
+            label={studioT('Order not saved')}
             saveLabel="Save order"
             saving={draft.saving}
             onSave={draft.save}
@@ -113,11 +112,13 @@ function RoutingPageRoot({
         )
       }
     >
-      {!rules && <Notice variant="warning">Rules didn’t load.</Notice>}
+      {!rules && <Notice variant="warning">{studioT('Rules didn’t load.')}</Notice>}
       <RoutingRerouteNotice preview={reroute} canEdit={canEditRules} boardNames={names} onApply={onApplyReroute} />
       <IntakeOrderStatus order={order} changed={draft.changed} />
       {!draft.saved.includes(boardId) && (
-        <Notice variant="info">Not in the intake order: new issues and pull requests never reach this board.</Notice>
+        <Notice variant="info">
+          {studioT('Not in the intake order: new issues and pull requests never reach this board.')}
+        </Notice>
       )}
 
       {/* The order, then what no board took: each card linked to the one before it. */}
@@ -187,7 +188,6 @@ function RoutingLayout({
   boardId,
   focusPanel,
   filed,
-  routeList,
   unsaved,
   children,
 }: {
@@ -195,7 +195,6 @@ function RoutingLayout({
   focusPanel: ReactNode;
   /** Cards filed per trigger in the last 30 days; absent, the sources show no counts. */
   filed?: ReadonlyMap<RuleEvent, number>;
-  routeList: boolean;
   /** The unsaved order's bar. */
   unsaved?: ReactNode;
   children: ReactNode;
@@ -219,16 +218,16 @@ function RoutingLayout({
         </>
       }
     >
-      <div className="relative mx-auto flex w-max items-start gap-16 max-sm:w-full max-sm:flex-col max-sm:gap-10">
-        <RoutingSourcesColumn filed={filed} routeList={routeList} />
+      <div className="relative mx-auto flex w-max items-start gap-16 max-sm:w-full max-sm:flex-col max-sm:gap-8">
+        <RoutingSourcesColumn filed={filed} />
 
         <section
           id={INTAKE_ORDER_ANCHOR}
-          aria-label="Intake order"
+          aria-label={studioT('Intake order')}
           className="flex w-115 shrink-0 scroll-mt-4 flex-col gap-3 max-sm:w-full"
         >
-          <Txt as="h2" variant="column" tone="muted" className="flex h-5 items-center">
-            Intake order
+          <Txt as="h2" variant="column" tone="muted" className="my-0.5">
+            {studioT('Intake order')}
           </Txt>
           {children}
         </section>
@@ -249,7 +248,7 @@ function RoutingPageSkeleton({
   focusPanel?: ReactNode;
 }) {
   return (
-    <RoutingLayout boardId={boardId} focusPanel={focusPanel} routeList={false}>
+    <RoutingLayout boardId={boardId} focusPanel={focusPanel}>
       <div data-link-order className="flex flex-col">
         {notRouted}
       </div>
@@ -268,8 +267,8 @@ function RoutingPageError({
   focusPanel?: ReactNode;
 }) {
   return (
-    <RoutingLayout boardId={boardId} focusPanel={focusPanel} routeList={false}>
-      <Notice variant="destructive">The intake order didn’t load.</Notice>
+    <RoutingLayout boardId={boardId} focusPanel={focusPanel}>
+      <Notice variant="destructive">{studioT('The intake order didn’t load.')}</Notice>
       <div data-link-order className="flex flex-col">
         {notRouted}
       </div>

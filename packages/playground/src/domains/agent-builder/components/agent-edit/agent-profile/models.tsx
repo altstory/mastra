@@ -267,23 +267,20 @@ interface LockedModelChipProps {
   modelId?: string;
 }
 
-const LockedModelChip = ({ provider, modelId }: LockedModelChipProps) => {
-  useLocale();
-  return (
-    <div
-      className={cn(raisedSurfaceStyle, 'flex items-center gap-2 rounded-md px-3 py-2')}
-      data-testid="model-detail-locked-chip"
-    >
-      <IconLock className="size-icon-md shrink-0 text-muted-foreground" />
-      <Txt variant="column" tone="ink" className="truncate">
-        {provider && modelId ? `${provider}/${modelId}` : studioT('Locked by admin')}
-      </Txt>
-      <Txt variant="meta" tone="muted" className="ml-auto shrink-0">
-        {studioT('Set by admin')}
-      </Txt>
-    </div>
-  );
-};
+const LockedModelChip = ({ provider, modelId }: LockedModelChipProps) => (
+  <div
+    className={cn(raisedSurfaceStyle, 'flex items-center gap-2 rounded-md px-3 py-2')}
+    data-testid="model-detail-locked-chip"
+  >
+    <IconLock tone="muted" className="size-icon-md shrink-0" />
+    <Txt variant="column" tone="ink" truncate>
+      {provider && modelId ? `${provider}/${modelId}` : studioT('Locked by admin')}
+    </Txt>
+    <Txt variant="meta" tone="muted" className="ml-auto shrink-0">
+      {studioT('Set by admin')}
+    </Txt>
+  </div>
+);
 
 function groupModelsByProvider(
   modelInfo: ModelInfo[],

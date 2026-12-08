@@ -13,6 +13,7 @@ import { useCsvImportWizard } from './use-csv-import-wizard';
 import type { CsvImportState } from './use-csv-import-wizard';
 import { Dialog, DialogContent } from '@/ds/components/Dialog';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { Trans } from '@/lib/i18n/trans';
 import { toast } from '@/utils/toast';
 
@@ -51,7 +52,7 @@ export function CSVImportDialog({ dataset, onImport, open, onOpenChange, onSucce
 
   const finish = (complete: Extract<CsvImportState, { step: 'complete' }>) => {
     const skippedNote = complete.skipped > 0 ? ` (${complete.skipped} skipped)` : '';
-    toast.success(`Imported ${rows(complete.imported)}${skippedNote}`);
+    toast.success(studioT('Imported {value0}{value1}', { value0: rows(complete.imported), value1: skippedNote }));
     onOpenChange(false);
     onSuccess?.();
   };

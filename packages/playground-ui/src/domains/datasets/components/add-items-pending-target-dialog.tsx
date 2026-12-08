@@ -1,5 +1,4 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import type { ReactNode } from 'react';
 import type { AddItemsToDatasetDialogProps } from './add-items-to-dataset-dialog';
@@ -14,6 +13,7 @@ import {
   DialogTitle,
 } from '@/ds/components/Dialog';
 import { Field, FieldLabel } from '@/ds/components/Field';
+import { t as studioT } from '@/lib/i18n';
 
 /** The copy dialog before the host has the datasets: the target field it is given, and no way to add yet. */
 export function AddItemsPendingTargetDialog({

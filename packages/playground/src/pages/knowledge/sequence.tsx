@@ -4,6 +4,7 @@ import { KnowledgeSequenceItems } from '@mastra/playground-ui/domains/knowledge/
 import type { KnowledgeSequenceTypeFilter } from '@mastra/playground-ui/domains/knowledge/components/KnowledgeSequenceItems';
 import { bodyLinkRefs, knowledgePageRefIndex } from '@mastra/playground-ui/domains/knowledge/lib/pageRefs';
 import type { KnowledgePagePayload } from '@mastra/playground-ui/domains/knowledge/pageTypes';
+import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 import { useKnowledgeSequence } from '@mastra/react/hooks/knowledge';
 import type { KnowledgeSequenceRequest } from '@mastra/react/hooks/knowledge';
 import { useMemo, useState } from 'react';
@@ -72,11 +73,23 @@ export function KnowledgeSequenceView({
   let loaded = 0;
   while (loaded < results.length && results[loaded]?.data) loaded++;
   const items = results.slice(0, loaded).flatMap(result => result.data?.items ?? []);
+  const focusedOutsideList = !!focusItemId && !items.some(item => item.id === focusItemId);
+  const focusedRequests = useMemo(
+    () => (focusedOutsideList && focusItemId ? [{ itemId: focusItemId }] : []),
+    [focusedOutsideList, focusItemId],
+  );
+  const [focused] = useKnowledgeSequence({
+    knowledgeKey,
+    pageId,
+    requests: focusedRequests,
+    refetchInterval: knowledgePollInterval(live),
+  });
+  const linkedItems = [...items, ...(focused?.data?.items ?? [])];
   const failed = loaded > 0 && results[loaded]?.isError ? results[loaded] : undefined;
   const refKeys = onPageClick
     ? [
         ...new Set(
-          items
+          linkedItems
             .flatMap(item => (item.body ? bodyLinkRefs(item.body).map(ref => ref.trim()) : []))
             // A `[[page@itemId]]` ref also asks for its page, since no page answers to the whole ref.
             .flatMap(ref => (ref.lastIndexOf('@') > 0 ? [ref, ref.slice(0, ref.lastIndexOf('@'))] : [ref])),
@@ -131,6 +144,20 @@ export function KnowledgeSequenceView({
         onReverse={() => refilter(setReversed)(!reversed)}
         onTypeChange={refilter(setTypeFilter)}
       />
+      {focusedOutsideList && (
+        <section aria-label={studioT('Selected item')}>
+          <KnowledgeSequenceItems.List
+            items={focused?.data?.items ?? []}
+            info={info}
+            onOpenPage={onOpenPage}
+            links={links}
+            isPending={focused?.isPending}
+            isError={focused?.isError}
+            error={focused?.error}
+            focusItemId={focusItemId}
+          />
+        </section>
+      )}
       <KnowledgeSequenceItems.List
         items={items}
         info={info}

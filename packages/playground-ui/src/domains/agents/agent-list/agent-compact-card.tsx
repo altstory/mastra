@@ -9,6 +9,7 @@ import { AgentWorkflowDetails } from './agent-workflow-details';
 import { CardContent, CardDescription, CardLink, CardTitle } from '@/ds/components/Card';
 import { useLinkComponent } from '@/lib/framework';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { Trans } from '@/lib/i18n/trans';
 
 export interface AgentCompactCardProps {
@@ -62,29 +63,30 @@ export function AgentCompactCard({ agent, capabilities }: AgentCompactCardProps)
   const capabilitiesCount = agentsCount + toolsCount + workflowsCount;
 
   return (
-    <div className="group/agent relative h-full min-w-0">
+    <div className="group/card relative h-full min-w-0">
       <CardLink
         LinkComponent={Link}
         href={paths.agentLink(agent.id)}
         aria-label={studioT('Open {value0}', { value0: agent.name })}
         aria-describedby={`${accessibleId}-instructions ${accessibleId}-metadata`}
-        className="absolute inset-0 group-focus-within/agent:bg-fill-subtle group-hover/agent:bg-fill-subtle"
+        stretched
       >
         <span className="sr-only">
           <Trans id="Open {part0}" values={{ part0: agent.name }} />
         </span>
       </CardLink>
 
-      <CardContent density="compact" className="pointer-events-none relative grid h-full min-w-0 gap-2">
-        <CardTitle aria-label={agent.name} className="max-w-full min-w-0 overflow-clip text-ellipsis whitespace-nowrap">
+      <CardContent density="compact" className="pointer-events-none relative h-full min-w-0">
+        <CardTitle title={agent.name} truncate className="max-w-full min-w-0">
           {agent.name}
         </CardTitle>
 
         <CardDescription
           aria-label={instructions || instructionPreview}
           id={`${accessibleId}-instructions`}
-
-          className="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
+          title={instructions || instructionPreview}
+          truncate
+          className="min-w-0"
         >
           {instructionPreview}
         </CardDescription>
@@ -108,11 +110,13 @@ export function AgentCompactCard({ agent, capabilities }: AgentCompactCardProps)
             <AgentProviderDetails agentName={agent.name} provider={agent.provider} modelId={agent.modelId} />
           </CardDescription>
 
-          <CardDescription className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-            {showWorkflows ? <AgentWorkflowDetails agentName={agent.name} workflows={agent.workflows} /> : null}
-            {showAgents ? <AgentSubagentDetails agentName={agent.name} agents={agent.agents} /> : null}
-            {showTools ? <AgentToolsDetails agentName={agent.name} tools={agent.tools} /> : null}
-            {capabilitiesCount === 0 ? <span>—</span> : null}
+          <CardDescription className="min-w-0">
+            <span className="flex flex-wrap items-center justify-end gap-2">
+              {showWorkflows ? <AgentWorkflowDetails agentName={agent.name} workflows={agent.workflows} /> : null}
+              {showAgents ? <AgentSubagentDetails agentName={agent.name} agents={agent.agents} /> : null}
+              {showTools ? <AgentToolsDetails agentName={agent.name} tools={agent.tools} /> : null}
+              {capabilitiesCount === 0 ? <span>—</span> : null}
+            </span>
           </CardDescription>
         </div>
       </CardContent>

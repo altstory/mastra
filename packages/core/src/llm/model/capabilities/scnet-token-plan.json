@@ -44,15 +44,6 @@
         "values": ["high", "max"]
       }
     ],
-    "DeepSeek-V4.1-Flash": [
-      {
-        "type": "toggle"
-      },
-      {
-        "type": "effort",
-        "values": ["high", "max"]
-      }
-    ],
     "Qwen3.8-Flash": [
       {
         "type": "toggle"
@@ -63,7 +54,7 @@
         "type": "toggle"
       }
     ],
-    "DeepSeek-V4-Pro": [
+    "DeepSeek-V4-Pro-0813": [
       {
         "type": "toggle"
       },
@@ -72,7 +63,16 @@
         "values": ["high", "max"]
       }
     ],
-    "DeepSeek-V4-Pro-0813": [
+    "DeepSeek-V4.1-Flash": [
+      {
+        "type": "toggle"
+      },
+      {
+        "type": "effort",
+        "values": ["high", "max"]
+      }
+    ],
+    "DeepSeek-V4-Pro": [
       {
         "type": "toggle"
       },

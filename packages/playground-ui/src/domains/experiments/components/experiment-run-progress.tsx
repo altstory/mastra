@@ -8,6 +8,7 @@ import { Metadata } from '@/ds/components/Metadata';
 import { RotatingText } from '@/ds/components/RotatingText';
 import { Spinner } from '@/ds/components/Spinner';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { formatDuration } from '@/utils/duration';
 
 export interface ExperimentRunProgressProps {
@@ -36,7 +37,7 @@ export function ExperimentRunProgress({ experiment }: ExperimentRunProgressProps
       descriptionSlot={
         <span className="flex flex-col items-center gap-1">
           <span>{isQueued ? QUEUED_MESSAGE : <RotatingText messages={RUNNING_MESSAGES} />}</span>
-          <Metadata className="justify-center tabular-nums">
+          <Metadata align="center" numeric>
             <Metadata.Item>
               {finishedCount} / {totalItems} {noun} {' ' + studioT('finished')}
             </Metadata.Item>

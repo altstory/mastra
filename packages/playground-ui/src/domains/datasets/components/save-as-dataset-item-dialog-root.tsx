@@ -1,9 +1,9 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import type { SaveAsDatasetItemDialogProps } from './save-as-dataset-item-dialog-types';
 import { SaveAsDatasetItemForm } from './save-as-dataset-item-form';
 import { DataPanel } from '@/ds/components/DataPanel';
+import { t as studioT } from '@/lib/i18n';
 
 /** Saves data (a score, a trace…) as an item of the dataset the host picks. It never fetches. */
 export function SaveAsDatasetItemDialogRoot({

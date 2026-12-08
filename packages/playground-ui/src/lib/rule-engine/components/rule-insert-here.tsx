@@ -2,6 +2,8 @@ import { insertionLineClass } from './insertion-line';
 import { Button } from '@/ds/components/Button';
 import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
 import { transitions } from '@/ds/primitives/transitions';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 /**
@@ -23,7 +25,14 @@ export function InsertHere({ onInsert }: { onInsert: () => void }) {
           'duration-fast motion-reduce:transition-none',
         )}
       >
-        <Button type="button" size="icon-sm" tabIndex={-1} aria-hidden tooltip="Add rule here" onClick={onInsert}>
+        <Button
+          type="button"
+          size="icon-sm"
+          tabIndex={-1}
+          aria-hidden
+          tooltip={studioT('Add rule here')}
+          onClick={onInsert}
+        >
           <IconPlusMedium />
         </Button>
       </span>

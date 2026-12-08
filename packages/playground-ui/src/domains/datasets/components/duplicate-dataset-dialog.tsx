@@ -5,6 +5,7 @@ import { DuplicateDatasetForm } from './duplicate-dataset-form';
 import { useDatasetCopyAction } from './use-dataset-copy-action';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/ds/components/Dialog';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { Trans } from '@/lib/i18n/trans';
 import { toast } from '@/utils/toast';
 
@@ -34,7 +35,7 @@ export function DuplicateDatasetDialog({
   const duplication = useDatasetCopyAction(
     async (fields: NewDatasetFields, onProgress: OnDatasetCopyProgress) => {
       const copy = await onDuplicate(fields, onProgress);
-      toast.success('Dataset duplicated');
+      toast.success(studioT('Dataset duplicated'));
       onOpenChange(false);
       onSuccess?.(copy.id);
     },

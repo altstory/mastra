@@ -19,7 +19,7 @@ export function ExperimentBreadcrumbs({ experimentsHref, experiment }: Experimen
   const settled = experiment.status !== 'running' && experiment.status !== 'pending';
 
   return (
-    <Breadcrumb label={studioT('Breadcrumb')} className="min-w-0 flex-1 overflow-hidden" listClassName="min-w-0">
+    <Breadcrumb label={studioT('Breadcrumb')} className="flex-1">
       <ExperimentsCrumb experimentsHref={experimentsHref} />
       <Crumb
         as="span"

@@ -27,11 +27,6 @@ interface MCPClientFormSidebarProps {
   isTryingConnect?: boolean;
 }
 
-// Pin these fields to a solid surface. The filled Input/Textarea default otherwise swaps the
-// background to a translucent overlay on hover/focus, which leaks through the forced solid bg —
-// re-stating it for hover/focus-visible keeps the whole form a uniform card (incl. the Select).
-const SOLID_FIELD = 'bg-card hover:bg-card focus-visible:bg-card';
-
 export function MCPClientFormSidebar({
   form,
   onPublish,
@@ -81,17 +76,13 @@ export function MCPClientFormSidebar({
 
           <Field invalid={Boolean(errors.name)} disabled={readOnly}>
             <FieldLabel required>{studioT('Name')}</FieldLabel>
-            <Input placeholder={studioT('My MCP Client')} className={SOLID_FIELD} {...register('name')} />
+            <Input placeholder={studioT('My MCP Client')} {...register('name')} />
             <FieldError>{errors.name?.message}</FieldError>
           </Field>
 
           <Field disabled={readOnly}>
             <FieldLabel>{studioT('Description')}</FieldLabel>
-            <Textarea
-              placeholder={studioT('Describe what this MCP client connects to')}
-              className={SOLID_FIELD}
-              {...register('description')}
-            />
+            <Textarea placeholder={studioT('Describe what this MCP client connects to')} {...register('description')} />
           </Field>
 
           {!readOnly && (
@@ -120,7 +111,7 @@ export function MCPClientFormSidebar({
 
           <Field invalid={Boolean(errors.serverName)} disabled={readOnly}>
             <FieldLabel required>{studioT('Server Name')}</FieldLabel>
-            <Input placeholder={studioT('default')} className={SOLID_FIELD} {...register('serverName')} />
+            <Input placeholder={studioT('default')} {...register('serverName')} />
             <FieldError>{errors.serverName?.message}</FieldError>
           </Field>
 
@@ -131,7 +122,7 @@ export function MCPClientFormSidebar({
               control={control}
               render={({ field }) => (
                 <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger className="bg-card">
+                  <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -147,22 +138,13 @@ export function MCPClientFormSidebar({
             <>
               <Field invalid={Boolean(errors.url)} disabled={readOnly}>
                 <FieldLabel required>URL</FieldLabel>
-                <Input
-                  placeholder="http://localhost:4111/api/mcp/server/mcp"
-                  className={SOLID_FIELD}
-                  {...register('url')}
-                />
+                <Input placeholder="http://localhost:4111/api/mcp/server/mcp" {...register('url')} />
                 <FieldError>{errors.url?.message}</FieldError>
               </Field>
 
               <Field disabled={readOnly}>
                 <FieldLabel>{studioT('Timeout (ms)')}</FieldLabel>
-                <Input
-                  type="number"
-                  placeholder="30000"
-                  className={SOLID_FIELD}
-                  {...register('timeout', { valueAsNumber: true })}
-                />
+                <Input type="number" placeholder="30000" {...register('timeout', { valueAsNumber: true })} />
               </Field>
             </>
           )}
@@ -171,33 +153,29 @@ export function MCPClientFormSidebar({
             <>
               <Field invalid={Boolean(errors.command)} disabled={readOnly}>
                 <FieldLabel required>{studioT('Command')}</FieldLabel>
-                <Input placeholder="npx" className={SOLID_FIELD} {...register('command')} />
+                <Input placeholder="npx" {...register('command')} />
                 <FieldError>{errors.command?.message}</FieldError>
               </Field>
 
               <Field disabled={readOnly}>
                 <FieldLabel>{studioT('Arguments (one per line)')}</FieldLabel>
-                <Textarea
-                  placeholder={studioT('-y\n@modelcontextprotocol/server')}
-                  className={SOLID_FIELD}
-                  {...register('args')}
-                />
+                <Textarea placeholder={studioT('-y @modelcontextprotocol/server')} {...register('args')} />
               </Field>
 
-              <Fieldset disabled={readOnly} className="gap-1.5">
+              <Fieldset disabled={readOnly}>
                 <FieldsetLegend>{studioT('Environment Variables')}</FieldsetLegend>
                 <div className="flex flex-col gap-2">
                   {env.map((_, index) => (
                     <div key={index} className="flex items-center gap-2">
                       <Input
                         placeholder={studioT('KEY')}
-                        className={`${SOLID_FIELD} flex-1`}
+                        className="flex-1"
                         disabled={readOnly}
                         {...register(`env.${index}.key`)}
                       />
                       <Input
                         placeholder={studioT('VALUE')}
-                        className={`${SOLID_FIELD} flex-1`}
+                        className="flex-1"
                         disabled={readOnly}
                         {...register(`env.${index}.value`)}
                       />

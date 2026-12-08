@@ -9,8 +9,8 @@ import { IconChevronLeftMedium } from '@/ds/icons/central/IconChevronLeftMedium'
 import { TraceIcon } from '@/ds/icons/TraceIcon';
 import { raisedSurfaceStyle } from '@/ds/primitives/raised-surface';
 import { textStyle } from '@/ds/primitives/text';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 interface TraceInsightViewProps {
@@ -34,9 +34,7 @@ export function TraceInsightView({ traceId, onBack }: TraceInsightViewProps) {
         </Button>
       </div>
       {insightQuery.isPending && <Txt tone="muted">{studioT('Loading trace insight…')}</Txt>}
-      {insightQuery.isError && (
-        <Txt className="text-destructive-foreground">{studioT('Unable to load the trace insight.')}</Txt>
-      )}
+      {insightQuery.isError && <Txt tone="destructive">{studioT('Unable to load the trace insight.')}</Txt>}
       {insightQuery.data && <TraceInsightBody insight={insightQuery.data} />}
     </div>
   );
@@ -85,11 +83,9 @@ function ObservationItem({ observation }: { observation: string }) {
   return (
     <li className={`rounded-md p-3 ${OBSERVATION_SEVERITY_CARD[severity ?? 'info']}`}>
       {kind !== undefined && (
-        <Txt variant="meta" tone="muted" className="uppercase">
+        <Txt variant="eyebrow" tone="muted">
           <Metadata>
-            {severity === 'problem' && (
-              <Metadata.Item className="text-destructive-foreground">{studioT('problem')}</Metadata.Item>
-            )}
+            {severity === 'problem' && <Metadata.Item tone="destructive">{studioT('problem')}</Metadata.Item>}
             <Metadata.Item>{kind}</Metadata.Item>
           </Metadata>
         </Txt>
@@ -123,7 +119,7 @@ function TraceInsightBody({ insight }: { insight: TraceInsightResponse }) {
             </dl>
           )}
           {insight.summary.degenerate === true && (
-            <Txt className="mt-4 text-destructive-foreground">
+            <Txt tone="destructive" className="mt-4">
               {studioT('This trace was flagged as degenerate or looping.')}
             </Txt>
           )}

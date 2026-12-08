@@ -10,8 +10,8 @@ import {
 import { useState } from 'react';
 import { getSignalColor } from './signal-colors';
 import { signalDescription, signalLabel } from './signal-formatting';
-
 import type { TraceSignalName } from './types';
+
 import { useTraceIntelligence } from './use-trace-intelligence';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ds/components/Tooltip';
 import { Txt } from '@/ds/components/Txt';
@@ -19,8 +19,8 @@ import { IconDotGrid2x3 } from '@/ds/icons/central/IconDotGrid2x3';
 import { overlaySurfaceStyle } from '@/ds/primitives/raised-surface';
 import { controlStateColorTransition } from '@/ds/primitives/transitions';
 import { quietTextHover } from '@/ds/primitives/typography';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 const DRAG_SENSORS = [useMouseSensor, useTouchSensor, useKeyboardSensor];
@@ -148,8 +148,8 @@ export function SortableSignalHeaders({
                           >
                             <Tooltip>
                               <TooltipTrigger
+                                focusable
                                 render={<Txt as="span" variant="eyebrow" />}
-                                className="cursor-default"
                                 data-testid="signal-column-header"
                                 style={{ color: getSignalColor(signalName) }}
                               >

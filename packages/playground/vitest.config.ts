@@ -9,15 +9,15 @@ export default defineConfig({
       // Match only these modules so child paths such as i18n/language-select retain their package exports.
       {
         find: /^@mastra\/playground-ui\/lib\/i18n\/trans$/,
-        replacement: path.resolve(__dirname, '../playground-ui/dist/lib/i18n/trans.es.js'),
+        replacement: path.resolve(__dirname, '../playground-ui/src/lib/i18n/trans.tsx'),
       },
       {
         find: /^@mastra\/playground-ui\/lib\/framework$/,
-        replacement: path.resolve(__dirname, '../playground-ui/dist/lib/framework.es.js'),
+        replacement: path.resolve(__dirname, '../playground-ui/src/lib/framework.tsx'),
       },
       {
         find: /^@mastra\/playground-ui\/lib\/i18n$/,
-        replacement: path.resolve(__dirname, '../playground-ui/dist/lib/i18n.es.js'),
+        replacement: path.resolve(__dirname, '../playground-ui/src/lib/i18n/index.ts'),
       },
       // Force a single React instance across all workspace packages (e.g.
       // @mastra/react, @mastra/playground-ui) so hooks share the same

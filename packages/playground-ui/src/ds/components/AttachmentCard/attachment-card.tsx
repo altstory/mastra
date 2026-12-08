@@ -1,8 +1,8 @@
 import type { ReactNode, Ref } from 'react';
 import { Txt } from '../Txt';
 import { messageSurfaceStyle } from '@/ds/primitives/message-surface';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export interface AttachmentCardProps {

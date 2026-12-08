@@ -14,6 +14,7 @@ import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
 import { focusRing } from '@/ds/primitives/transitions';
 import type { LinkComponent } from '@/ds/types/link-component';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 /** One phase of the flow with what its row shows. */
@@ -244,7 +245,7 @@ export function PhaseFlow({
                     </span>
                   )}
                 </div>
-                <div className={cn(SESSION_SIDE, 'pl-2.5 text-caption text-muted-foreground', span && RAIL)}>
+                <div className={cn(SESSION_SIDE, 'pl-2 text-caption text-muted-foreground', span && RAIL)}>
                   {span?.from === index && span.label}
                 </div>
                 {!phone && <PhaseInlet />}
@@ -357,7 +358,7 @@ function RowIn({
       data-rules-in=""
       className={cn(
         RULES_SIDE,
-        'relative flex flex-col items-end gap-1.5 pt-2 pl-7 max-sm:items-start max-sm:pt-0 max-sm:pl-10',
+        'relative flex flex-col items-end gap-1.5 pt-2 pl-8 max-sm:items-start max-sm:pt-0 max-sm:pl-8',
       )}
     >
       {linkedFrom && (
@@ -379,7 +380,7 @@ function RowIn({
           <div
             key={`${line.event}:${line.ruleId}`}
             className={cn(
-              'flex max-w-full min-w-0 flex-wrap items-center justify-end gap-x-2.5 gap-y-1 max-sm:justify-start',
+              'flex max-w-full min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 max-sm:justify-start',
               inlet && 'w-full',
             )}
           >
@@ -395,7 +396,7 @@ function RowIn({
           data-join=""
           onClick={() => setOpen(true)}
           className={cn(
-            'h-6.5 rounded-full border border-border px-2.5 text-caption text-muted-foreground hover:text-foreground',
+            'h-6.5 rounded-full border border-border px-3 text-caption text-muted-foreground hover:text-foreground',
             focusRing,
           )}
         >
@@ -411,7 +412,7 @@ function RowIn({
           aria-label={studioT('Add a rule into {value0}', { value0: row.phase.name })}
           className={cn(
             ADD_HERE,
-            'h-6.5 px-2.5',
+            'h-6.5 px-3',
             selected
               ? 'opacity-100'
               : 'opacity-0 group-has-[[data-rules-in]:hover,[data-inlet-card]:hover]/phase:opacity-100 pointer-coarse:opacity-100',

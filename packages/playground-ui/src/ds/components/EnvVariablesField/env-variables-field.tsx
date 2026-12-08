@@ -7,6 +7,8 @@ import { IconEyeOpen } from '@/ds/icons/central/IconEyeOpen';
 import { IconEyeSlash } from '@/ds/icons/central/IconEyeSlash';
 import { IconSquareBehindSquare1 } from '@/ds/icons/central/IconSquareBehindSquare1';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export interface EnvVariable {
@@ -55,7 +57,7 @@ export function EnvVariablesField({
   return (
     <InputGroup
       size="lg"
-      aria-label="Environment variables"
+      aria-label={studioT('Environment variables')}
       className={cn('min-w-0 flex-1', block && 'h-auto items-start rounded-2xl', className)}
     >
       <div
@@ -85,8 +87,8 @@ export function EnvVariablesField({
           <InputGroupButton
             size="icon-sm"
             variant="ghost"
-            tooltip={revealed ? 'Hide' : 'Show'}
-            aria-label={revealed ? 'Hide key' : 'Show key'}
+            tooltip={revealed ? studioT('Hide') : studioT('Show')}
+            aria-label={revealed ? studioT('Hide key') : studioT('Show key')}
             onClick={() => onRevealedChange(!revealed)}
           >
             {revealed ? <IconEyeSlash /> : <IconEyeOpen />}
@@ -95,8 +97,14 @@ export function EnvVariablesField({
         <InputGroupButton
           size="icon-sm"
           variant="ghost"
-          tooltip={isCopied ? 'Copied' : 'Copy'}
-          aria-label={isCopied ? 'Copied' : block ? 'Copy variables' : `Copy ${variables[0]?.name ?? 'variable'}`}
+          tooltip={isCopied ? studioT('Copied') : studioT('Copy')}
+          aria-label={
+            isCopied
+              ? studioT('Copied')
+              : block
+                ? studioT('Copy variables')
+                : studioT('Copy {value0}', { value0: variables[0]?.name ?? 'variable' })
+          }
           onClick={() => copyToClipboard(text)}
         >
           {isCopied ? <IconCheckmark2Medium /> : <IconSquareBehindSquare1 />}

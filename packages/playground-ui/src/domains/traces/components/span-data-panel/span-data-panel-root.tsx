@@ -1,9 +1,8 @@
-import { t as studioT } from '@/lib/i18n';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-
 import type { SpanRecord, SpanTab } from '../../types';
 import type { TraceNavigation } from '../trace-navigation';
+
 import { TraceNavigationScope } from '../trace-navigation-scope';
 import { TracesErrorContent } from '../traces-error-content';
 import { collectSpanTabs } from './collect-span-tabs';
@@ -14,6 +13,8 @@ import { SPAN_TAB_LABELS } from './span-tab-labels';
 import { DataPanel } from '@/ds/components/DataPanel';
 import { Tab, TabList, Tabs } from '@/ds/components/Tabs';
 import { Icon } from '@/ds/icons/Icon';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 // Mirrors `DataPanel.Content` without requiring the Drawer root (this panel also renders standalone).
@@ -89,7 +90,7 @@ export function SpanDataPanelRoot({
             : tab && (
                 <>
                   <Tabs<SpanTab> defaultTab={tab.props.value} value={tab.props.value} onValueChange={changeTab}>
-                    <DataPanel.Header className="flex-nowrap border-b border-surface-rim">
+                    <DataPanel.Header wrap={false} divided>
                       <div className="min-w-0 flex-1">
                         <TabList variant="pill-ghost" size="sm">
                           {tabs.map(item => (
@@ -127,7 +128,7 @@ export function SpanDataPanelNotFound() {
 /** Stands in for the tabs while the host loads the span record: pass it as the root's `fallback`. */
 export function SpanDataPanelSkeleton() {
   return (
-    <div role="status" aria-label="Loading span details">
+    <div role="status" aria-label={studioT('Loading span details')}>
       <DataPanel.LoadingData>{studioT('Loading span details...')}</DataPanel.LoadingData>
     </div>
   );
@@ -147,7 +148,7 @@ export function SpanDataPanelError({ error, sessionExpired }: SpanDataPanelError
       <TracesErrorContent
         error={error}
         resource="span"
-        errorTitle="Failed to load span"
+        errorTitle={studioT('Failed to load span')}
         sessionExpired={sessionExpired}
       />
     </div>

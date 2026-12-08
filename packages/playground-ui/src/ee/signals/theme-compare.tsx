@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { useThemeFlows } from './hooks/use-theme-flows';
 import { SignalDeltaColumn } from './signal-delta-column';
-
 import { SignalsFrameLoadingSkeleton } from './signals-loading-skeleton';
+
 import { SnapshotSummary } from './snapshot-summary';
 import { TimelineTrack } from './snapshot-timeline';
 import type { TimelineMarkerKind } from './snapshot-timeline';
 import { timelineTickPositions } from './snapshot-timeline-data';
 import type { ThemeSelection } from './theme-drilldown-data';
 import type { ThemeSnapshot, TraceSignalName } from './types';
+import { Badge } from '@/ds/components/Badge';
+import { CardInset } from '@/ds/components/Card';
 import { Txt } from '@/ds/components/Txt';
 import { t as studioT, useLocale } from '@/lib/i18n';
 
@@ -92,7 +94,7 @@ export function ThemeCompare({
 
   return (
     <section aria-label={studioT('Snapshot comparison')} className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3 px-3 py-2.5 sm:px-4">
+      <div className="flex flex-wrap items-center gap-3 p-3 sm:px-4">
         <TimelineTrack
           snapshots={snapshots}
           totalCount={totalSnapshots}
@@ -102,25 +104,15 @@ export function ThemeCompare({
         />
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <Txt
-          variant="caption"
-          tone="muted"
-
-          className="rounded-md border border-border px-2 py-1 tabular-nums"
-        >
+        <Badge emphasis="subtle" numeric wrap>
           <SnapshotSummary snapshot={fromSnapshot} flow={flows[fromIndex]} label={studioT('Earlier snapshot')} />
-        </Txt>
+        </Badge>
         <Txt as="span" variant="caption" tone="muted" aria-hidden="true">
           →
         </Txt>
-        <Txt
-          variant="caption"
-          tone="muted"
-
-          className="rounded-md border border-border px-2 py-1 tabular-nums"
-        >
+        <Badge emphasis="subtle" numeric wrap>
           <SnapshotSummary snapshot={toSnapshot} flow={flows[toIndex]} label={studioT('Later snapshot')} />
-        </Txt>
+        </Badge>
         <Txt variant="caption" tone="muted">
           {grabbedPoint === undefined
             ? studioT('Click a landmark to move the nearest point. Click a point to grab it.')
@@ -128,9 +120,9 @@ export function ThemeCompare({
         </Txt>
       </div>
       {fromIndex === toIndex ? (
-        <Txt tone="muted" className="rounded-lg bg-nested p-6">
-          {studioT('Pick two different landmarks on the timeline to compare them.')}
-        </Txt>
+        <CardInset>
+          <Txt tone="muted">{studioT('Pick two different landmarks on the timeline to compare them.')}</Txt>
+        </CardInset>
       ) : !fromFlow || !toFlow ? (
         <SignalsFrameLoadingSkeleton />
       ) : (

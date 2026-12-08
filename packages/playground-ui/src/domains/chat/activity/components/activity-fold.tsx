@@ -3,10 +3,10 @@ import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ActivityCallState } from '../model/activity-members';
 import { callsOutcome, liveWords, outcomeText, settledWords, stretchPose, wordsName } from '../model/activity-words';
-
 import { useFadingEdge } from './use-fading-edge';
 import { useRollingWords } from './use-rolling-words';
 import { AgentIndicator, agentGlyph } from '@/ds/components/AgentIndicator';
+
 import type { AgentIndicatorState } from '@/ds/components/AgentIndicator';
 import {
   Activity,
@@ -23,9 +23,7 @@ import { Unwatched } from '@/ds/components/Arrival';
 import { Shimmer } from '@/ds/components/Shimmer';
 import { Txt } from '@/ds/components/Txt';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
 
 export interface ActivityFoldProps {
   calls: readonly ActivityCallState[];
@@ -59,8 +57,6 @@ function FoldIcon({
   }
   return <AgentIndicator state={pose} still={!live} />;
 }
-
-const UNTRUNCATED = 'shrink-0 whitespace-nowrap text-clip';
 
 function foldStatus(live: boolean, failed: boolean): ActivityStatus {
   if (live) return 'running';
@@ -98,6 +94,7 @@ export function ActivityFold({
     <Activity
       data-slot={slot}
       appearance="inline"
+      prominent={prominent}
       status={foldStatus(live, failed)}
       open={foldable && open}
       onOpenChange={onOpenChange}
@@ -106,40 +103,36 @@ export function ActivityFold({
     >
       <ActivityTrigger>
         <ActivityHeader>
-          <ActivityIcon className={cn(pose && '[&_svg]:size-icon-md')}>
+          <ActivityIcon>
             <FoldIcon pose={pose} animates={animates} live={live} fallback={words.icon} />
           </ActivityIcon>
           <span ref={box} className="relative flex min-w-0">
-            <Shimmer ref={said} active={live} className="-my-1 flex min-w-0 items-center gap-2 overflow-hidden py-1">
-              <Unwatched>
-                <ActivityLabel className={cn(prominent && 'text-subheading', UNTRUNCATED)}>{words.label}</ActivityLabel>
-                {words.detail && (
-                  <ActivityDetail className={cn(prominent && 'text-body', UNTRUNCATED)}>{words.detail}</ActivityDetail>
-                )}
-                {words.duration && (
-                  <ActivityLabel className={cn(prominent && 'text-subheading', 'tabular-nums')}>
-                    {words.duration}
-                  </ActivityLabel>
-                )}
-                {failed && (
-                  <IconCrossMedium
-                    role="img"
-                    aria-label={studioT('Failed')}
-                    className="shrink-0 text-destructive-foreground"
-                  />
-                )}
-                {outcomeLabel && (
-                  <Txt
-                    as="span"
-                    variant="meta"
-                    tone="muted"
-                    className={cn('shrink-0 tabular-nums', prominent && 'text-body-sm')}
-                  >
-                    {outcomeLabel}
-                  </Txt>
-                )}
-              </Unwatched>
-            </Shimmer>
+            {/* The line clips what it says to the box and fades the words it hides; `py-1` keeps descenders inside
+                the clip. The shimmer sweeps the words inside it, so a rolled-out copy of the line keeps its sweep. */}
+            <span ref={said} className="-my-1 flex min-w-0 overflow-hidden py-1">
+              <Shimmer active={live}>
+                <span className="flex items-center gap-2">
+                  <Unwatched>
+                    <ActivityLabel clip>{words.label}</ActivityLabel>
+                    {words.detail && <ActivityDetail clip>{words.detail}</ActivityDetail>}
+                    {words.duration && <ActivityLabel numeric>{words.duration}</ActivityLabel>}
+                    {failed && (
+                      <IconCrossMedium
+                        role="img"
+                        aria-label={studioT('Failed')}
+                        tone="destructive"
+                        className="size-icon-sm shrink-0"
+                      />
+                    )}
+                    {outcomeLabel && (
+                      <Txt as="span" variant={prominent ? 'body-sm' : 'meta'} tone="muted" numeric className="shrink-0">
+                        {outcomeLabel}
+                      </Txt>
+                    )}
+                  </Unwatched>
+                </span>
+              </Shimmer>
+            </span>
           </span>
           <ActivityDisclosure />
         </ActivityHeader>

@@ -1,8 +1,8 @@
-import { t as studioT } from '@/lib/i18n';
 import { LoadRetryNotice } from './load-retry-notice';
 import { Button } from '@/ds/components/Button';
 import { Field, FieldLabel } from '@/ds/components/Field';
 import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
+import { t as studioT } from '@/lib/i18n';
 
 export interface DatasetPickerLoadErrorProps {
   /** Asks for the datasets again (e.g. the list's `refetch`). */
@@ -16,7 +16,7 @@ export function DatasetPickerLoadError({ onRetry, onCreateDataset }: DatasetPick
   return (
     <Field>
       <FieldLabel required>{studioT('Dataset')}</FieldLabel>
-      <LoadRetryNotice message="Could not load the datasets." onRetry={onRetry}>
+      <LoadRetryNotice message={studioT('Could not load the datasets.')} onRetry={onRetry}>
         {onCreateDataset && (
           <Button type="button" size="sm" variant="ghost" icon={<IconPlusMedium />} onClick={onCreateDataset}>
             {studioT('Create dataset')}

@@ -44,7 +44,7 @@ function ConnectionRow({
   return (
     <li className="flex items-center justify-between gap-4 border-b py-2">
       <div className="flex min-w-0 flex-col gap-2">
-        <Txt as="p" variant="caption" font="mono" className="wrap-anywhere">
+        <Txt as="p" variant="caption" font="mono" wrap="anywhere">
           {connection.connectionId}
         </Txt>
         <Metadata>
@@ -152,7 +152,9 @@ function ConnectionGroups({
       {groups.map(([authorKey, rows]) => (
         <div key={authorKey}>
           <Txt as="h3" variant="subheading" tone="ink" data-testid={`integration-author-group-${authorKey}`}>
-            {authorKey === 'shared' ? studioT('Shared') : studioT('Owned by {value0}', { value0: String(ownerLabels.get(authorKey)) })}
+            {authorKey === 'shared'
+              ? studioT('Shared')
+              : studioT('Owned by {value0}', { value0: String(ownerLabels.get(authorKey)) })}
           </Txt>
           <ConnectionList
             connections={rows}

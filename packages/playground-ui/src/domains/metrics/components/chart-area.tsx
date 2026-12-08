@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Txt } from '@/ds/components/Txt';
 import { CHART_MARGIN, ChartHideYAxis, X_AXIS_HEIGHT } from '@/ds/primitives/chart-layout';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export type ChartAreaProps = {
@@ -61,7 +62,7 @@ function ChartEmpty({ message }: { message: string }) {
       <Ruler />
       <div className="flex items-center gap-3">
         <Ruler className="flex-1" />
-        <Txt as="span" variant="body-sm" tone="muted" className="max-w-[70%] text-center font-[450] text-balance">
+        <Txt as="span" variant="body-sm" tone="muted" align="center" wrap="balance" className="max-w-[70%]">
           {message}
         </Txt>
         <Ruler className="flex-1" />

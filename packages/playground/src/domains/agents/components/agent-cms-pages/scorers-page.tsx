@@ -134,7 +134,7 @@ export function ScorersPage() {
 
                 return (
                   <div key={scorer.value} className="flex flex-col">
-                    <Entity className="bg-nested">
+                    <Entity surface="nested">
                       <EntityContent>
                         <EntityName>{scorer.label}</EntityName>
                         <EntityDescription>
@@ -218,8 +218,8 @@ function ScorerConfigPanel({ samplingConfig, onSamplingChange, readOnly = false 
     <div>
       <div className="flex flex-col gap-2">
         <Field disabled={readOnly}>
-          <Fieldset className="gap-2" render={<RadioGroup value={samplingType} onValueChange={handleTypeChange} />}>
-            <FieldsetLegend className="text-muted-foreground">{studioT('Sampling')}</FieldsetLegend>
+          <Fieldset render={<RadioGroup value={samplingType} onValueChange={handleTypeChange} />}>
+            <FieldsetLegend>{studioT('Sampling')}</FieldsetLegend>
             <FieldItem>
               <RadioGroupItem value="none" />
               <FieldLabel>{studioT('None (evaluate all)')}</FieldLabel>
@@ -232,7 +232,7 @@ function ScorerConfigPanel({ samplingConfig, onSamplingChange, readOnly = false 
         </Field>
 
         {samplingType === 'ratio' && (
-          <Field disabled={readOnly} className="mt-2 gap-1.5">
+          <Field disabled={readOnly} className="mt-2">
             <FieldLabel>{studioT('Sample Rate (0-1)')}</FieldLabel>
             <Input
               type="number"

@@ -1,14 +1,14 @@
-import { t as studioT } from '@/lib/i18n';
 import type { BoardCatalogResponse, InstalledPhaseInfo } from '@mastra/client-js';
 import type { ReactNode } from 'react';
 import { approvalText, phaseAgentName, phaseModelName, toolLabel } from '../rules/phase-summary';
 import { useBoardNavigation } from './board-navigation';
 import { Muted, PhaseSetupCard } from './phase-walkthrough';
-
 import type { PhaseOutline } from './phase-walkthrough';
 import { Button } from '@/ds/components/Button';
+
 import { Txt } from '@/ds/components/Txt';
 import { IconSettingsSliderHor } from '@/ds/icons/central/IconSettingsSliderHor';
+import { t as studioT } from '@/lib/i18n';
 
 /** A phase as the walkthrough reads it, with Factory's tool labels and approval wording. */
 function installedPhaseOutline(phase: InstalledPhaseInfo, agents: BoardCatalogResponse['agents']): PhaseOutline {
@@ -66,7 +66,7 @@ export function BoardPhaseSetupCard({
         <Button
           variant="ghost"
           size="icon-sm"
-          tooltip="Phase settings"
+          tooltip={studioT('Phase settings')}
           render={<Link href={boardConfigHref(boardId, phase.id)} />}
         >
           <IconSettingsSliderHor />
@@ -82,12 +82,12 @@ export function BoardPhaseSetupCard({
       agent={
         <>
           {agent && (
-            <Txt as="span" variant="caption" tone="ink" className="truncate">
+            <Txt as="span" variant="caption" tone="ink" truncate>
               {agent}
             </Txt>
           )}
           {phase.skill && (
-            <Txt as="span" variant="caption" tone="ink" className="truncate">
+            <Txt as="span" variant="caption" tone="ink" truncate>
               {phase.skill}
             </Txt>
           )}

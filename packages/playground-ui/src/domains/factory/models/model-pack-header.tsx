@@ -13,12 +13,13 @@ import { IconDotGrid1x3Horizontal } from '@/ds/icons/central/IconDotGrid1x3Horiz
 import { IconPencil } from '@/ds/icons/central/IconPencil';
 import { IconStar } from '@/ds/icons/central/IconStar';
 import { TrashIcon } from '@/ds/icons/TrashIcon';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
+// On the plain wrapper around the actions button: shown on hover, on focus, or while its menu is open.
 const packActionsVisibility =
-  'pointer-fine:opacity-0 pointer-fine:group-hover/pack:opacity-100 pointer-fine:group-focus-within/pack:opacity-100 pointer-fine:aria-expanded:opacity-100';
+  'pointer-fine:opacity-0 pointer-fine:group-hover/pack:opacity-100 pointer-fine:group-focus-within/pack:opacity-100 pointer-fine:has-aria-expanded:opacity-100';
 
 export function ModelPackHeader({
   pack,
@@ -63,55 +64,56 @@ export function ModelPackHeader({
 
   return (
     <>
-      <Txt as="span" variant="caption" tone="muted" className="min-w-0 px-3 py-1 wrap-break-word">
+      <Txt as="span" variant="caption" tone="muted" wrap="anywhere" className="mx-3 my-1 min-w-0">
         {pack.name}
       </Txt>
       {!readOnly && (
-        <DropdownMenu>
-          <DropdownMenu.Trigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={studioT('{value0} actions', { value0: pack.name })}
-                tooltip={studioT('{value0} actions', { value0: pack.name })}
-                disabled={disabled}
-                className={cn('shrink-0', packActionsVisibility)}
-                ref={button => {
-                  if (button && !disabled && restoreFocus.current) {
-                    restoreFocus.current = false;
-                    button.focus();
-                  }
+        <span className={cn('flex shrink-0', packActionsVisibility)}>
+          <DropdownMenu>
+            <DropdownMenu.Trigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={studioT('{value0} actions', { value0: pack.name })}
+                  tooltip={studioT('{value0} actions', { value0: pack.name })}
+                  disabled={disabled}
+                  ref={button => {
+                    if (button && !disabled && restoreFocus.current) {
+                      restoreFocus.current = false;
+                      button.focus();
+                    }
+                  }}
+                >
+                  <IconDotGrid1x3Horizontal />
+                </Button>
+              }
+            />
+            <DropdownMenu.Content align="end" finalFocus={() => !renameChosen.current}>
+              <DropdownMenu.Item
+                onClick={() => {
+                  renameChosen.current = true;
+                  setRenaming(true);
                 }}
               >
-                <IconDotGrid1x3Horizontal />
-              </Button>
-            }
-          />
-          <DropdownMenu.Content align="end" finalFocus={() => !renameChosen.current}>
-            <DropdownMenu.Item
-              onClick={() => {
-                renameChosen.current = true;
-                setRenaming(true);
-              }}
-            >
-              <IconPencil /> {studioT('Rename')}
-            </DropdownMenu.Item>
-            {!isDefault && (
-              <DropdownMenu.Item onClick={onMakeDefault}>
-                <IconStar /> {studioT('Make default')}
+                <IconPencil /> {studioT('Rename')}
               </DropdownMenu.Item>
-            )}
-            {canDelete && (
-              <>
-                <DropdownMenu.Separator />
-                <DropdownMenu.Item variant="destructive" onClick={onDelete}>
-                  <TrashIcon /> {studioT('Delete pack')}
+              {!isDefault && (
+                <DropdownMenu.Item onClick={onMakeDefault}>
+                  <IconStar /> {studioT('Make default')}
                 </DropdownMenu.Item>
-              </>
-            )}
-          </DropdownMenu.Content>
-        </DropdownMenu>
+              )}
+              {canDelete && (
+                <>
+                  <DropdownMenu.Separator />
+                  <DropdownMenu.Item variant="destructive" onClick={onDelete}>
+                    <TrashIcon /> {studioT('Delete pack')}
+                  </DropdownMenu.Item>
+                </>
+              )}
+            </DropdownMenu.Content>
+          </DropdownMenu>
+        </span>
       )}
     </>
   );
@@ -186,7 +188,7 @@ function PackNameForm({
         </Button>
       </div>
       {submitted && nameError && (
-        <Txt as="p" variant="caption" className="text-destructive-foreground" role="alert">
+        <Txt as="p" variant="caption" tone="destructive" role="alert">
           {nameError}
         </Txt>
       )}

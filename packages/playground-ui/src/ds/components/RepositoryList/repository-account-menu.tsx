@@ -1,6 +1,7 @@
 import { DropdownMenu } from '@/ds/components/DropdownMenu';
 import { InputGroupButton } from '@/ds/components/InputGroup';
 import { IconFilter2 } from '@/ds/icons/central/IconFilter2';
+import { t as studioT } from '@/lib/i18n';
 
 export interface RepositoryAccount {
   key: string;
@@ -20,7 +21,7 @@ export interface RepositoryAccountMenuProps {
 export function RepositoryAccountMenu({ accounts, accountKey, onAccountKeyChange }: RepositoryAccountMenuProps) {
   const picked = accounts.find(account => account.key === accountKey);
   const options = [
-    { value: ALL_ACCOUNTS, label: 'All accounts' },
+    { value: ALL_ACCOUNTS, label: studioT('All accounts') },
     ...accounts.map(account => ({ value: account.key, label: account.name })),
   ];
 
@@ -30,8 +31,13 @@ export function RepositoryAccountMenu({ accounts, accountKey, onAccountKeyChange
         render={
           <InputGroupButton
             size={picked ? 'sm' : 'icon-sm'}
-            aria-label={picked ? `Filter by account, showing ${picked.name}` : 'Filter by account'}
-            className={picked ? 'max-w-40 gap-1 bg-fill px-1.5 text-foreground' : undefined}
+            aria-label={
+              picked
+                ? studioT('Filter by account, showing {value0}', { value0: picked.name })
+                : studioT('Filter by account')
+            }
+            variant={picked ? 'subtle' : 'ghost'}
+            className={picked ? 'max-w-40' : undefined}
           >
             <IconFilter2 />
             {picked && (
@@ -43,7 +49,7 @@ export function RepositoryAccountMenu({ accounts, accountKey, onAccountKeyChange
         }
       />
       <DropdownMenu.Content align="end" className="w-60">
-        <DropdownMenu.Label>Accounts</DropdownMenu.Label>
+        <DropdownMenu.Label>{studioT('Accounts')}</DropdownMenu.Label>
         <DropdownMenu.RadioOptions
           options={options}
           value={accountKey ?? ALL_ACCOUNTS}

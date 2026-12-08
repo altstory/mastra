@@ -194,7 +194,7 @@ export function PhaseSettingsPanel<Tool extends string>({
     ),
     !phaseGoalRunsValid(goal?.maxRuns) && (
       <PanelRow key="runs" label={studioT('Pause goal after')}>
-        <Txt as="span" variant="caption" className="text-warning-foreground">
+        <Txt as="span" variant="caption" tone="warning">
           {goal?.maxRuns} {studioT('runs')}
         </Txt>
       </PanelRow>
@@ -289,7 +289,7 @@ export function PhaseSettingsPanel<Tool extends string>({
               </Txt>
               {runProblems.length > 0 && (
                 <>
-                  <IconExclamationTriangle aria-hidden className="ml-auto size-icon-xs text-warning-foreground" />
+                  <IconExclamationTriangle aria-hidden tone="warning" className="ml-auto size-icon-xs" />
                   <span className="sr-only">{studioT("(can't save)")}</span>
                 </>
               )}
@@ -407,7 +407,7 @@ function OnlyWhen({
       </Txt>
       {children}
       {problem && (
-        <Txt as="p" variant="caption" role="alert" className="text-destructive-foreground">
+        <Txt as="p" variant="caption" role="alert" tone="destructive">
           {problem}
         </Txt>
       )}

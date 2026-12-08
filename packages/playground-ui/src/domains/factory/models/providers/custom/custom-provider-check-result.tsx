@@ -1,7 +1,7 @@
 import type { CustomProviderCheckFailure, CustomProviderModelTestResult } from '@mastra/client-js';
 import { Notice } from '@/ds/components/Notice';
-
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 /** The last connection test the form ran, from Test, Send test message or a refused Test & save. */
 export type ConnectionOutcome =
@@ -17,7 +17,7 @@ function revealResult(node: HTMLDivElement | null) {
 function FailureDetail({ detail }: { detail: string | undefined }) {
   if (!detail) return null;
   return (
-    <Txt as="p" variant="caption" font="mono" className="whitespace-pre-wrap">
+    <Txt as="p" variant="caption" font="mono" wrap="pre">
       {detail}
     </Txt>
   );
@@ -30,7 +30,7 @@ function FailureDetail({ detail }: { detail: string | undefined }) {
 export function OutdatedResult() {
   return (
     <Notice variant="note" role="status">
-      The settings changed after the last test. Test again to check them.
+      {studioT('The settings changed after the last test. Test again to check them.')}
     </Notice>
   );
 }
@@ -42,8 +42,11 @@ export function ConnectionCheckResult({ outcome }: { outcome: ConnectionOutcome 
     return (
       <div ref={revealResult}>
         <Notice variant="success" role="status">
-          Endpoint answered in {outcome.latencyMs} ms and lists {count} model{count === 1 ? '' : 's'}. This check does
-          not call a model.
+          {studioT('Endpoint answered in')}
+          {outcome.latencyMs} {studioT('ms and lists')}
+          {count} {studioT('model')}
+          {count === 1 ? '' : studioT('s')}
+          {studioT('. This check does not call a model.')}
         </Notice>
       </div>
     );
@@ -52,7 +55,7 @@ export function ConnectionCheckResult({ outcome }: { outcome: ConnectionOutcome 
     <div ref={revealResult}>
       <Notice variant="destructive" role="alert" title={outcome.failure.message}>
         {outcome.refusedSave && (
-          <span>Nothing was saved. Fix the settings, or use Save anyway to keep them untested.</span>
+          <span>{studioT('Nothing was saved. Fix the settings, or use Save anyway to keep them untested.')}</span>
         )}
         <FailureDetail detail={outcome.failure.detail} />
       </Notice>
@@ -76,15 +79,21 @@ export function ModelTestResult({ model, result }: { model: string; result: Cust
     return (
       <div ref={revealResult}>
         <Notice variant="warning" role="status">
-          {model} answered in {result.latencyMs} ms with an empty reply.{reason}
+          {model} {studioT('answered in')}
+          {result.latencyMs} {studioT('ms with an empty reply.')}
+          {reason}
         </Notice>
       </div>
     );
   }
   return (
     <div ref={revealResult}>
-      <Notice variant="success" role="status" title={`${model} replied in ${result.latencyMs} ms`}>
-        <Txt as="p" variant="caption" font="mono" className="whitespace-pre-wrap">
+      <Notice
+        variant="success"
+        role="status"
+        title={studioT('{value0} replied in {value1} ms', { value0: model, value1: result.latencyMs })}
+      >
+        <Txt as="p" variant="caption" font="mono" wrap="pre">
           {result.reply}
         </Txt>
       </Notice>

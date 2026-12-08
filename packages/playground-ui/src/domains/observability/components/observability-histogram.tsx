@@ -8,6 +8,7 @@ import { MetricsStackedBarChart } from '@/ds/components/MetricsStackedBarChart';
 import { Skeleton } from '@/ds/components/Skeleton';
 import { Txt } from '@/ds/components/Txt';
 import type { DragSelectionRange } from '@/ds/primitives/charts/drag-selection';
+import { t as studioT } from '@/lib/i18n';
 
 /** A thin strip: about 34px of bars above the time axis, so the list keeps its vertical space. */
 const CHART_HEIGHT = 64;
@@ -15,7 +16,7 @@ const CHART_HEIGHT = 64;
 const VOLUME_COLOR = 'var(--fill-strong)';
 /** Up to 90 bars share the width; the cap only matters for short custom windows with few bars. */
 const MAX_BAR_SIZE = 40;
-const ERRORS_SERIES = { dataKey: 'errors', label: 'Errors', color: CHART_COLORS.error };
+const ERRORS_SERIES = { dataKey: 'errors', label: studioT('Errors'), color: CHART_COLORS.error };
 
 export type ObservabilityHistogramProps = {
   /** Accessible name of the chart region, e.g. "Traces over time". */
@@ -50,7 +51,7 @@ export function ObservabilityHistogram({ label, resourceLabel, buckets, onZoom }
   return (
     <section aria-label={label} className="shrink-0">
       <span className="sr-only">
-        {formatCount(ok + errors)} {resourceLabel.toLowerCase()}, {formatCount(errors)} errors
+        {formatCount(ok + errors)} {resourceLabel.toLowerCase()}, {formatCount(errors)} {studioT('errors')}
       </span>
       <MetricsStackedBarChart
         data={buckets}
@@ -74,7 +75,7 @@ export type ObservabilityHistogramStateProps = Pick<ObservabilityHistogramProps,
 export function ObservabilityHistogramSkeleton({ label }: ObservabilityHistogramStateProps) {
   return (
     <section aria-label={label} aria-busy className="shrink-0">
-      <Skeleton className="w-full rounded-md" style={{ height: CHART_HEIGHT }} />
+      <Skeleton shape="box" className="w-full" style={{ height: CHART_HEIGHT }} />
     </section>
   );
 }
@@ -85,7 +86,7 @@ export function ObservabilityHistogramError({ label }: ObservabilityHistogramSta
     <section aria-label={label} className="shrink-0">
       <div className="flex items-center justify-center" style={{ height: CHART_HEIGHT }}>
         <Txt variant="caption" tone="muted">
-          Couldn't load the chart.
+          {studioT("Couldn't load the chart.")}
         </Txt>
       </div>
     </section>

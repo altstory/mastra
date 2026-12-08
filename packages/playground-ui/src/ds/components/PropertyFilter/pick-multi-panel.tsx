@@ -6,6 +6,7 @@ import { IconMagnifyingGlass } from '@/ds/icons/central/IconMagnifyingGlass';
 import { menuEmptyClass, menuItemButtonClass, menuItemCheckClass, menuSearchClasses } from '@/ds/primitives/menu-item';
 import { passwordManagerOptOutProps } from '@/ds/primitives/password-manager-autofill';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { rankBySearch } from '@/lib/search/search-score';
 import { cn } from '@/lib/utils';
 
@@ -108,7 +109,7 @@ export function PickMultiPanel({ field, tokens, onChange }: PickMultiPanelProps)
 
       {field.isLoading ? (
         <div className={cn(menuEmptyClass, 'm-1')}>
-          <Spinner size="sm" className="size-3 text-muted-foreground" />
+          <Spinner size="sm" tone="muted" className="size-3" />
           {studioT('Loading options…')}
         </div>
       ) : filteredOptions.length === 0 ? (

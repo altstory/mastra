@@ -7,8 +7,8 @@ import { CopyButton } from '@/ds/components/CopyButton';
 import { ErrorBoundary } from '@/ds/components/ErrorBoundary';
 import { Txt } from '@/ds/components/Txt';
 import { raisedSurfaceStyle } from '@/ds/primitives/raised-surface';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 export function WorkflowGraphBoundary({
@@ -21,9 +21,11 @@ export function WorkflowGraphBoundary({
   useLocale();
   if (stepGraph.length === 0) {
     return (
-      <Txt variant="caption" tone="muted" role="status" className="p-4">
-        {studioT('This workflow has no steps to display.')}
-      </Txt>
+      <div className="p-4">
+        <Txt variant="caption" tone="muted" role="status">
+          {studioT('This workflow has no steps to display.')}
+        </Txt>
+      </div>
     );
   }
   return (
@@ -40,7 +42,7 @@ export function WorkflowGraphBoundary({
               <Txt variant="caption" tone="muted">
                 {studioT('Altflow could not display this workflow graph.')}
               </Txt>
-              <Txt variant="meta" tone="muted" className="break-words">
+              <Txt variant="meta" tone="muted" wrap="anywhere">
                 {error.message}
               </Txt>
               <Button onClick={reset}>{studioT('Try again')}</Button>
@@ -51,10 +53,7 @@ export function WorkflowGraphBoundary({
                   </Txt>
                 </summary>
                 <CopyButton content={definition} tooltip={studioT('Copy workflow definition')} />
-                <Code
-                  className="mt-2 max-h-64 overflow-auto text-meta break-words whitespace-pre-wrap"
-                  code={definition}
-                />
+                <Code size="meta" overflow="wrap" className="mt-2 max-h-64" code={definition} />
               </details>
             </div>
           </div>

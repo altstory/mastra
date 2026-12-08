@@ -1,11 +1,11 @@
-import { t as studioT } from '@/lib/i18n';
 import type { ReactNode } from 'react';
-
 import { ThreadViewSkeleton } from '../thread-view-skeleton';
 import type { ThreadViewSkeletonProps } from '../thread-view-skeleton';
+
 import { TracesErrorContent } from '../traces-error-content';
 import { Notice } from '@/ds/components/Notice';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 /** The thread while its turns load: same geometry as the rows, so nothing reflows once they arrive. */
 export function ThreadTraceSkeleton(props: ThreadViewSkeletonProps) {
@@ -57,7 +57,7 @@ export function ThreadTraceOlderTurnsError({ onRetry }: ThreadTraceOlderTurnsErr
   return (
     <div className="px-4 py-2">
       <Notice variant="destructive" role="alert">
-        <Notice.Message>Could not load older turns.</Notice.Message>
+        <Notice.Message>{studioT('Could not load older turns.')}</Notice.Message>
         <Notice.Button onClick={onRetry}>{studioT('Try again')}</Notice.Button>
       </Notice>
     </div>

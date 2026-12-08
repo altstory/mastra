@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../../../ds/components/Button';
 import { Skeleton } from '../../../ds/components/Skeleton';
-
 import { Txt } from '../../../ds/components/Txt';
+
 import { MemoryIcon } from '../../../ds/icons/MemoryIcon';
 import { extractOmMarkers } from '../lib/extract-markers';
 import { findRecordIdAtOrBefore, getObservationTimestampMs } from '../lib/replay-selection';
@@ -96,7 +96,7 @@ export function MemoryStudioPanel({
 
   return (
     <div className="flex size-full flex-col overflow-hidden">
-      <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2.5">
+      <div className="flex min-h-12 shrink-0 items-center gap-2 border-b border-border px-3">
         <Button
           type="button"
           variant="ghost"

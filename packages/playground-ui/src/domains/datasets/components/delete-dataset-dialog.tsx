@@ -1,10 +1,10 @@
-import { t as studioT, useLocale } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { AlertDialog } from '@/ds/components/AlertDialog';
 import { Button } from '@/ds/components/Button';
 import { TrashIcon } from '@/ds/icons/TrashIcon';
 import { usePendingAction } from '@/hooks/use-pending-action';
+import { t as studioT, useLocale } from '@/lib/i18n';
 import { toast } from '@/utils/toast';
 
 export interface DeleteDatasetDialogProps {

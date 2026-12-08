@@ -6,9 +6,10 @@ import type { OnDatasetCopyProgress } from '../utils/dataset-item-copy';
 import { AddItemsTargetDatasetForm } from './add-items-target-dataset-form';
 import { useDatasetCopyAction } from './use-dataset-copy-action';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/ds/components/Dialog';
-import { pluralize } from '@/lib/string';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { Trans } from '@/lib/i18n/trans';
+import { pluralize } from '@/lib/string';
 import { toast } from '@/utils/toast';
 
 export interface AddItemsToDatasetDialogProps {
@@ -44,7 +45,12 @@ export function AddItemsToDatasetDialog({
     async (datasetId: string, onProgress: OnDatasetCopyProgress) => {
       await onAdd(datasetId, onProgress);
       const target = datasets.find(dataset => dataset.id === datasetId);
-      toast.success(`Added ${pluralize(itemCount, 'item')} to "${target?.name ?? datasetId}"`);
+      toast.success(
+        studioT('Added {value0} to "{value1}"', {
+          value0: pluralize(itemCount, 'item'),
+          value1: target?.name ?? datasetId,
+        }),
+      );
       onOpenChange(false);
       onSuccess?.(datasetId);
     },

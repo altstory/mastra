@@ -1,12 +1,11 @@
-import { t as studioT } from '@/lib/i18n';
 import { cardThreadSession } from '@internal/factory-contract';
 import type { WorkItem } from '@internal/factory-contract';
 import type { InstalledBoardInfo } from '@mastra/client-js';
 import { useEffect, useEffectEvent } from 'react';
 import type { ReactNode } from 'react';
-
 import { currentItemStage } from '../card/board-stages';
 import type { CardControls } from '../card-panel/card-controls';
+
 import { CardDraftEmptyState } from '../card-panel/card-draft-empty-state';
 import { SessionView } from '../session/thread/chat/components/SessionView';
 import type { DraftSessionStart } from '../session/thread/chat/context/DraftSessionStartContext';
@@ -16,9 +15,10 @@ import { Button } from '@/ds/components/Button';
 import { EmptyState } from '@/ds/components/EmptyState';
 import { Skeleton } from '@/ds/components/Skeleton';
 import { IconTicket } from '@/ds/icons/central/IconTicket';
+import { t as studioT } from '@/lib/i18n';
 
 /** The column a draft page lays its content in, a card's or a new session's. */
-export const draftPageClass = 'mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-10 px-4 pt-[14vh] pb-16 md:px-6';
+export const draftPageClass = 'mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-8 px-4 py-16 md:px-6';
 
 /** How a card's draft starts its session, and which sessions that start made. */
 export interface CardDraftStart extends DraftSessionStart {
@@ -103,8 +103,8 @@ export function CardDraftView({
 function CardDraftViewSkeleton() {
   return (
     <div className={draftPageClass} aria-busy="true">
-      <Skeleton aria-label="Loading card" className="h-8 w-2/3" />
-      <Skeleton className="h-36 w-full rounded-xl" />
+      <Skeleton aria-label={studioT('Loading card')} className="h-8 w-2/3" />
+      <Skeleton shape="card" className="h-36 w-full" />
     </div>
   );
 }
@@ -122,7 +122,7 @@ function CardDraftViewError({ message, onRetry }: CardDraftViewErrorProps) {
       <EmptyState
         as="h2"
         iconSlot={<IconTicket />}
-        titleSlot="Could not load this card"
+        titleSlot={studioT('Could not load this card')}
         descriptionSlot={message}
         actionSlot={
           <Button variant="primary" onClick={onRetry}>
@@ -141,8 +141,8 @@ function CardDraftViewNotFound({ backSlot }: { backSlot?: ReactNode }) {
       <EmptyState
         as="h2"
         iconSlot={<IconTicket />}
-        titleSlot="This card no longer exists"
-        descriptionSlot="It was removed from the board."
+        titleSlot={studioT('This card no longer exists')}
+        descriptionSlot={studioT('It was removed from the board.')}
         actionSlot={backSlot}
       />
     </div>

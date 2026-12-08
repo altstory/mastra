@@ -1,8 +1,8 @@
-import { t as studioT } from '@/lib/i18n';
 import { versionInfoConfig } from './version-info-config';
 import type { VersionInfoVariant } from './version-info-config';
 import { Badge } from '@/ds/components/Badge';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 export function CompareVersionInfo({ variant, version }: { variant?: VersionInfoVariant; version?: number }) {
   if (!variant) {
@@ -17,7 +17,7 @@ export function CompareVersionInfo({ variant, version }: { variant?: VersionInfo
   return (
     <div className="grid grid-cols-[1fr_auto]">
       {version !== undefined && (
-        <Txt as="span" tone="muted" className="flex min-w-16 justify-end pr-3">
+        <Txt as="span" tone="muted" align="end" className="mr-3 min-w-13">
           {studioT('v.')}
           {version}
         </Txt>

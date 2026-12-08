@@ -8,6 +8,8 @@ import { ShortcutHint } from '@/ds/components/Kbd/shortcut-hint';
 import { Txt } from '@/ds/components/Txt/Txt';
 import { overlaySurfaceStyle } from '@/ds/primitives/raised-surface';
 import { useKeyboardShortcutLabel } from '@/hooks/use-keyboard-shortcut-label';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 const keepEditorFocus = (event: MouseEvent) => event.preventDefault();
@@ -51,12 +53,12 @@ export function LinkCard({ card }: { card: EditorTooltip }) {
         type="button"
         size="sm"
         variant="ghost"
-        tooltip={<ShortcutHint label="Edit link" shortcut={editShortcut} />}
+        tooltip={<ShortcutHint label={studioT('Edit link')} shortcut={editShortcut} />}
         tabIndex={-1}
         onMouseDown={keepEditorFocus}
         onClick={() => editLinkAtCaret(view)}
       >
-        Edit
+        {studioT('Edit')}
       </Button>
     </div>,
     host,

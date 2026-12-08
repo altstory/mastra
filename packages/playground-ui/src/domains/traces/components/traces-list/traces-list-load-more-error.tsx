@@ -1,5 +1,6 @@
 import { Button } from '@/ds/components/Button';
 import { Txt } from '@/ds/components/Txt/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 export type TracesListLoadMoreErrorProps = {
   /** Says which page failed, e.g. `Could not load more traces.` */
@@ -16,7 +17,7 @@ export function TracesListLoadMoreError({ label, onRetry }: TracesListLoadMoreEr
         {label}
       </Txt>
       <Button size="sm" variant="ghost" onClick={onRetry}>
-        Try again
+        {studioT('Try again')}
       </Button>
     </div>
   );

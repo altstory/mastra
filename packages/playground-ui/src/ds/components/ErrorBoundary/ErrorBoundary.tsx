@@ -5,8 +5,8 @@ import { IconArrowRotateCounterClockwise } from '@/ds/icons/central/IconArrowRot
 import { IconBug } from '@/ds/icons/central/IconBug';
 import { IconExclamationTriangle } from '@/ds/icons/central/IconExclamationTriangle';
 import { quietTextHover } from '@/ds/primitives/typography';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export type ErrorBoundaryVariant = 'section' | 'inline';
@@ -143,14 +143,14 @@ function DefaultErrorFallback({
       role="alert"
       className={cn(
         '@container flex w-full items-center justify-center',
-        isInline ? 'px-4 py-6' : 'h-full min-h-60 flex-1 px-6 py-10',
+        isInline ? 'px-4 py-6' : 'h-full min-h-60 flex-1 px-6 py-8',
         className,
       )}
     >
       <div
         className={cn(
           'flex flex-col items-center text-center',
-          isInline ? 'max-w-md gap-3' : 'max-w-2xl gap-4 @md:gap-5 @lg:gap-6',
+          isInline ? 'max-w-md gap-3' : 'max-w-2xl gap-4 @lg:gap-6',
         )}
       >
         <div

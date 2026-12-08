@@ -6,6 +6,8 @@ import { currentBlock, lineBlocks, turnInto } from './extensions/blocks';
 import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
 import { menuItemButtonClass, menuItemCheckClass } from '@/ds/primitives/menu-item';
 import { overlaySurfaceStyle } from '@/ds/primitives/raised-surface';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 /** Above the toolbar, or this many pixels below its top edge. */
@@ -29,7 +31,7 @@ export function TurnIntoList({
   return (
     <div
       role="toolbar"
-      aria-label="Turn into"
+      aria-label={studioT('Turn into')}
       aria-orientation="vertical"
       className={cn(
         overlaySurfaceStyle,

@@ -1,7 +1,5 @@
-import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 import type { DatasetExperiment, DatasetRecord } from '@mastra/client-js';
 import { Button } from '@mastra/playground-ui/components/Button';
-import { SessionExpired } from '@mastra/playground-ui/domains/auth/components/session-expired';
 import {
   ExperimentsList,
   ExperimentsPageError,
@@ -14,6 +12,7 @@ import {
 } from '@mastra/playground-ui/domains/experiments';
 import type { ExperimentsFilters, ExperimentsSortKey } from '@mastra/playground-ui/domains/experiments';
 import { IconPlusMedium } from '@mastra/playground-ui/icons/central/IconPlusMedium';
+import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 import type { ListSort } from '@mastra/playground-ui/sort/sort-by';
 import { useUrlSort } from '@mastra/playground-ui/sort/use-url-sort';
 import { useDatasetMutations, useAllDatasets } from '@mastra/react/hooks/datasets';
@@ -21,6 +20,7 @@ import { useInfiniteExperiments } from '@mastra/react/hooks/experiments';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { PageBreadcrumbs } from '@/components/ui/page-breadcrumbs';
+import { StudioSessionExpired } from '@/domains/auth/components/studio-session-expired';
 import { useObservabilityStorageCapabilities } from '@/domains/configuration/hooks/use-observability-storage-capabilities';
 import { ExperimentTriggerDialog } from '@/domains/datasets/components/experiment-trigger/experiment-trigger-dialog';
 import { ExperimentReviewCell } from '@/domains/experiments/components/experiments-list/experiment-review-cell';
@@ -194,7 +194,7 @@ function ExperimentsPageContent({ onRunExperiment }: { onRunExperiment: () => vo
   if (experiments.error && !experiments.data) {
     return (
       <ExperimentsPageLayout breadcrumbs={breadcrumbs}>
-        <ExperimentsPageError error={experiments.error} sessionExpired={<SessionExpired variant="fill" />} />
+        <ExperimentsPageError error={experiments.error} sessionExpired={<StudioSessionExpired variant="fill" />} />
       </ExperimentsPageLayout>
     );
   }
@@ -204,7 +204,7 @@ function ExperimentsPageContent({ onRunExperiment }: { onRunExperiment: () => vo
         <ExperimentsPageError
           error={datasets.error}
           resource="datasets"
-          sessionExpired={<SessionExpired variant="fill" />}
+          sessionExpired={<StudioSessionExpired variant="fill" />}
         />
       </ExperimentsPageLayout>
     );

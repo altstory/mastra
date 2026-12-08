@@ -16,8 +16,8 @@ import { MetricsCard, onCardHover } from '@/ds/components/MetricsCard';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ds/components/Tooltip';
 import { IconBell2 } from '@/ds/icons/central/IconBell2';
 import { IconExpand45 } from '@/ds/icons/central/IconExpand45';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 /** The alert actions' tooltip: the card's heading beside them names what they alert on. */
@@ -146,8 +146,9 @@ function DisabledAlertAction({ label, reason }: { label: string; reason: string 
           </span>
         }
       />
-      <TooltipContent id={reasonId} keepMounted className="whitespace-pre-line">
-        {reason}
+      <TooltipContent id={reasonId} keepMounted>
+        {/* The reason keeps its own line breaks. */}
+        <span className="whitespace-pre-line">{reason}</span>
       </TooltipContent>
     </Tooltip>
   );

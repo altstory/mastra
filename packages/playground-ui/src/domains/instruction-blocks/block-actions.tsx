@@ -1,8 +1,7 @@
-import { useStoredPromptBlockMutations } from '@mastra/react/hooks/prompt-blocks';
 import { useState } from 'react';
 import { canSetDisplayConditions } from './can-set-display-conditions';
 import { DisplayConditionsDialog } from './display-conditions-dialog';
-import type { InlineInstructionBlock } from './types';
+import type { InlineInstructionBlock, SaveAsPromptBlockFields } from './types';
 import {
   Dialog,
   DialogAction,
@@ -23,6 +22,9 @@ import { IconBookmarkPlus } from '@/ds/icons/central/IconBookmarkPlus';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
 import { IconDotGrid1x3Horizontal } from '@/ds/icons/central/IconDotGrid1x3Horizontal';
 import { IconRuler } from '@/ds/icons/central/IconRuler';
+import { usePendingAction } from '@/hooks/use-pending-action';
+import { t as studioT } from '@/lib/i18n';
+
 import type { JsonSchema } from '@/utils/json-schema';
 import type { RuleGroup } from '@/utils/rule-engine';
 
@@ -32,7 +34,7 @@ const SaveAsPromptBlockForm = ({
   error,
 }: {
   onSave: (name: string, description: string) => void;
-  error: string | null;
+  error?: string;
 }) => {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -47,12 +49,21 @@ const SaveAsPromptBlockForm = ({
     >
       <DialogBody>
         <Field>
-          <FieldLabel>Name</FieldLabel>
-          <Input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Tone guidelines" autoFocus />
+          <FieldLabel>{studioT('Name')}</FieldLabel>
+          <Input
+            value={name}
+            onChange={e => setName(e.target.value)}
+            placeholder={studioT('e.g. Tone guidelines')}
+            autoFocus
+          />
         </Field>
         <Field>
-          <FieldLabel>Description (optional)</FieldLabel>
-          <Input value={description} onChange={e => setDescription(e.target.value)} placeholder="Brief description" />
+          <FieldLabel>{studioT('Description (optional)')}</FieldLabel>
+          <Input
+            value={description}
+            onChange={e => setDescription(e.target.value)}
+            placeholder={studioT('Brief description')}
+          />
         </Field>
         {error ? (
           <div role="alert">
@@ -61,79 +72,53 @@ const SaveAsPromptBlockForm = ({
         ) : null}
       </DialogBody>
       <DialogFooter>
-        <DialogCancel>Cancel</DialogCancel>
+        <DialogCancel>{studioT('Cancel')}</DialogCancel>
         <DialogAction type="submit" disabled={!name.trim()}>
-          Save
+          {studioT('Save')}
         </DialogAction>
       </DialogFooter>
     </Form>
   );
 };
 
-const SaveAsPromptBlockDialog = ({
-  open,
-  onOpenChange,
-  onSave,
-  isPending,
-  error,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onSave: (name: string, description: string) => void;
-  isPending: boolean;
-  error: string | null;
-}) => (
-  <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
-    <DialogContent size="sm">
-      <DialogHeader>
-        <DialogTitle>Save as prompt block</DialogTitle>
-        <DialogDescription>Create a reusable prompt block from this content.</DialogDescription>
-      </DialogHeader>
-      {open && <SaveAsPromptBlockForm onSave={onSave} error={error} />}
-    </DialogContent>
-  </Dialog>
-);
-
 /** The Save as prompt block dialog and its save. Mounted only while saving is allowed, so turning it off drops the dialog. */
 const SaveAsPromptBlockAction = ({
-  block,
   open,
   onOpenChange,
-  onConvertToRef,
+  onSaveAsPromptBlock,
 }: {
-  block: InlineInstructionBlock;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onConvertToRef: (blockId: string) => void;
+  onSaveAsPromptBlock: (fields: SaveAsPromptBlockFields) => Promise<void>;
 }) => {
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const { createStoredPromptBlock } = useStoredPromptBlockMutations();
+  const [saveError, setSaveError] = useState<string>();
+  const saving = usePendingAction(onSaveAsPromptBlock, {
+    onError: error =>
+      setSaveError(error instanceof Error && error.message ? error.message : 'Failed to create prompt block'),
+  });
 
-  const save = (name: string, description: string) => {
-    setSaveError(null);
-    createStoredPromptBlock.mutate(
-      { name, description: description || undefined, content: block.content, rules: block.rules },
-      {
-        onSuccess: data => {
-          onOpenChange(false);
-          onConvertToRef(data.id);
-        },
-        onError: (err: Error) => setSaveError(err.message || 'Failed to create prompt block'),
-      },
-    );
+  const save = async (name: string, description: string) => {
+    setSaveError(undefined);
+    if (await saving.run({ name, description: description || undefined })) onOpenChange(false);
+  };
+
+  const handleOpenChange = (next: boolean) => {
+    onOpenChange(next);
+    if (next) setSaveError(undefined);
   };
 
   return (
-    <SaveAsPromptBlockDialog
-      open={open}
-      onOpenChange={next => {
-        onOpenChange(next);
-        if (next) setSaveError(null);
-      }}
-      onSave={save}
-      isPending={createStoredPromptBlock.isPending}
-      error={saveError}
-    />
+    <Dialog open={open} onOpenChange={handleOpenChange} pending={saving.isRunning}>
+      <DialogContent size="sm">
+        <DialogHeader>
+          <DialogTitle>{studioT('Save as prompt block')}</DialogTitle>
+          <DialogDescription>{studioT('Create a reusable prompt block from this content.')}</DialogDescription>
+        </DialogHeader>
+        {open && (
+          <SaveAsPromptBlockForm onSave={(name, description) => void save(name, description)} error={saveError} />
+        )}
+      </DialogContent>
+    </Dialog>
   );
 };
 
@@ -143,44 +128,49 @@ export const BlockActions = ({
   block,
   schema,
   onRulesChange,
-  onConvertToRef,
+  onSaveAsPromptBlock,
   onDelete,
 }: {
   label: string;
   block: InlineInstructionBlock;
   schema?: JsonSchema;
   onRulesChange: (rules: RuleGroup | undefined) => void;
-  onConvertToRef?: (promptBlockId: string) => void;
+  /** Saves the block's text and rules as a prompt block; leave it out to not offer it. */
+  onSaveAsPromptBlock?: (fields: SaveAsPromptBlockFields) => Promise<void>;
   onDelete?: () => void;
 }) => {
   const [openDialog, setOpenDialog] = useState<'conditions' | 'save'>();
   const canSetConditions = canSetDisplayConditions(schema);
-  const canSave = Boolean(onConvertToRef) && block.content.trim().length > 0;
+  const canSave = Boolean(onSaveAsPromptBlock) && block.content.trim().length > 0;
 
   return (
     <>
       {(canSetConditions || canSave || onDelete) && (
         <DropdownMenu>
-          <DropdownMenu.Trigger variant="ghost" size="icon-sm" aria-label={`Actions for ${label}`}>
+          <DropdownMenu.Trigger
+            variant="ghost"
+            size="icon-sm"
+            aria-label={studioT('Actions for {value0}', { value0: label })}
+          >
             <IconDotGrid1x3Horizontal />
           </DropdownMenu.Trigger>
           <DropdownMenu.Content align="end">
             {canSetConditions && (
               <DropdownMenu.Item onSelect={() => setOpenDialog('conditions')}>
                 <IconRuler />
-                Display conditions
+                {studioT('Display conditions')}
               </DropdownMenu.Item>
             )}
             {canSave && (
               <DropdownMenu.Item onSelect={() => setOpenDialog('save')}>
                 <IconBookmarkPlus />
-                Save as prompt block
+                {studioT('Save as prompt block')}
               </DropdownMenu.Item>
             )}
             {onDelete && (
               <DropdownMenu.Item variant="destructive" onSelect={onDelete}>
                 <IconCrossMedium />
-                Delete block
+                {studioT('Delete block')}
               </DropdownMenu.Item>
             )}
           </DropdownMenu.Content>
@@ -194,12 +184,11 @@ export const BlockActions = ({
         open={openDialog === 'conditions'}
         onOpenChange={open => setOpenDialog(open ? 'conditions' : undefined)}
       />
-      {onConvertToRef && (
+      {onSaveAsPromptBlock && (
         <SaveAsPromptBlockAction
-          block={block}
           open={openDialog === 'save'}
           onOpenChange={open => setOpenDialog(open ? 'save' : undefined)}
-          onConvertToRef={onConvertToRef}
+          onSaveAsPromptBlock={onSaveAsPromptBlock}
         />
       )}
     </>

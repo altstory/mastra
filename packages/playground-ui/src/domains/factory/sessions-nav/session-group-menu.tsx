@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from 'react';
-
 import type { SessionGroupHeading } from './session-nav-item';
 import { ContentBlock, ContentBlocks } from '@/ds/components/ContentBlocks';
+
 import { DropdownMenu } from '@/ds/components/DropdownMenu';
 import type { DropdownMenuRadioOption } from '@/ds/components/DropdownMenu';
 import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
@@ -9,6 +9,8 @@ import { IconDotGrid2x3 } from '@/ds/icons/central/IconDotGrid2x3';
 import { IconLayoutGrid1 } from '@/ds/icons/central/IconLayoutGrid1';
 import { menuItemCheckClass, menuItemClass } from '@/ds/primitives/menu-item';
 import { overlaySurfaceStyle } from '@/ds/primitives/raised-surface';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 const MOVE_STEP_BY_KEY: Record<string, -1 | 1> = { ArrowUp: -1, ArrowDown: 1 };
@@ -70,11 +72,11 @@ export function SessionGroupMenu<GroupBy extends string>({
     <DropdownMenu.Sub>
       <DropdownMenu.SubTrigger hint={options.find(option => option.value === groupBy)?.label}>
         <IconLayoutGrid1 aria-hidden />
-        <span>Group</span>
+        <span>{studioT('Group')}</span>
       </DropdownMenu.SubTrigger>
       <DropdownMenu.SubContent>
         <DropdownMenu.RadioSub
-          label="Group by"
+          label={studioT('Group by')}
           icon={<IconLayoutGrid1 aria-hidden />}
           options={options}
           value={groupBy}

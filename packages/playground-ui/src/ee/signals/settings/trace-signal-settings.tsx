@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { useTraceIntelligence } from '../use-trace-intelligence';
 import { SignalDefinitionFormDialog } from './signal-definition-form-dialog';
 import { useSignalManagementList, useSignalManagementMutations } from './use-signal-management';
-
 import { Badge } from '@/ds/components/Badge';
+
 import { Button } from '@/ds/components/Button';
 import { DataDetailsPanel } from '@/ds/components/DataDetailsPanel';
 import { Notice } from '@/ds/components/Notice';
@@ -17,6 +17,7 @@ import { IconPencil } from '@/ds/icons/central/IconPencil';
 import { IconSettingsGear5 } from '@/ds/icons/central/IconSettingsGear5';
 import { IconUnarchiv } from '@/ds/icons/central/IconUnarchiv';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { Trans } from '@/lib/i18n/trans';
 
 export function TraceSignalSettingsButton({ open, onClick }: { open: boolean; onClick: () => void }) {
@@ -46,8 +47,8 @@ export function TraceSignalSettingsPanel({ onClose }: { onClose: () => void }) {
     <aside id="trace-signal-settings" aria-label={studioT('Trace signal settings')} className="min-h-0">
       <DataDetailsPanel>
         <DataDetailsPanel.Header>
-          <DataDetailsPanel.Heading className="items-center text-subheading text-foreground">
-            <IconSettingsGear5 aria-hidden="true" /> {' ' + studioT('Trace signal settings')}
+          <DataDetailsPanel.Heading variant="title">
+            <IconSettingsGear5 aria-hidden="true" /> {studioT('Trace signal settings')}
           </DataDetailsPanel.Heading>
           <DataDetailsPanel.CloseButton onClick={onClose} tooltip={studioT('Close settings')} />
         </DataDetailsPanel.Header>
@@ -168,7 +169,7 @@ function TraceSignalSettingsContent() {
             <div key={definition.id} className="flex min-h-16 items-center justify-between gap-4 py-2">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <Txt as="span" variant="caption" tone="muted" className="truncate">
+                  <Txt as="span" variant="caption" tone="muted" truncate>
                     {definition.displayLabel}
                   </Txt>
                   <Badge variant="neutral" size="sm">
@@ -176,7 +177,7 @@ function TraceSignalSettingsContent() {
                     {definition.version}
                   </Badge>
                 </div>
-                <Txt variant="meta" tone="muted" className="truncate">
+                <Txt variant="meta" tone="muted" truncate>
                   {definition.description || definition.name}
                 </Txt>
               </div>
@@ -217,9 +218,11 @@ function TraceSignalSettingsContent() {
           ))}
         </div>
         {active.length === 0 ? (
-          <Txt variant="caption" tone="muted" className="py-3">
-            {studioT('No custom signals yet.')}
-          </Txt>
+          <div className="py-3">
+            <Txt variant="caption" tone="muted">
+              {studioT('No custom signals yet.')}
+            </Txt>
+          </div>
         ) : null}
       </section>
 

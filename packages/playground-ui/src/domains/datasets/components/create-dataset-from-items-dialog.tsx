@@ -4,9 +4,10 @@ import type { NewDatasetFields, OnDatasetCopyProgress } from '../utils/dataset-i
 import { NewDatasetForm } from './new-dataset-form';
 import { useDatasetCopyAction } from './use-dataset-copy-action';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/ds/components/Dialog';
-import { pluralize } from '@/lib/string';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { Trans } from '@/lib/i18n/trans';
+import { pluralize } from '@/lib/string';
 import { toast } from '@/utils/toast';
 
 export interface CreateDatasetFromItemsDialogProps {
@@ -35,7 +36,7 @@ export function CreateDatasetFromItemsDialog({
   const creation = useDatasetCopyAction(
     async (fields: NewDatasetFields, onProgress: OnDatasetCopyProgress) => {
       const dataset = await onCreate(fields, onProgress);
-      toast.success(`Dataset created with ${pluralize(itemCount, 'item')}`);
+      toast.success(studioT('Dataset created with {value0}', { value0: pluralize(itemCount, 'item') }));
       onOpenChange(false);
       onSuccess?.(dataset.id);
     },

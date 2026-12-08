@@ -1,3 +1,4 @@
+import { Badge } from '@mastra/playground-ui/components/Badge';
 import { Button } from '@mastra/playground-ui/components/Button';
 import { Skeleton } from '@mastra/playground-ui/components/Skeleton';
 import { Txt } from '@mastra/playground-ui/components/Txt';
@@ -181,23 +182,16 @@ export function AgentMemory({ agentId, threadId, memoryType, hideRecentMessages 
                 {studioT('Semantic Recall')}
               </Txt>
               {searchMemoryData?.searchScope && (
-                <Txt
-                  aria-label={
+                <Badge
+                  variant={searchScope === 'resource' ? 'purple' : 'blue'}
+                  title={
                     searchScope === 'resource'
                       ? studioT('Searching across all threads')
                       : studioT('Searching within current thread only')
                   }
-                  as="span"
-                  variant="column"
-                  className={cn(
-                    'rounded px-2 py-0.5',
-                    searchScope === 'resource'
-                      ? 'bg-badge-purple-strong text-badge-purple-foreground'
-                      : 'bg-badge-blue-strong text-badge-blue-foreground',
-                  )}
                 >
                   {searchScope}
-                </Txt>
+                </Badge>
               )}
             </div>
           </div>
@@ -247,13 +241,7 @@ export function AgentMemory({ agentId, threadId, memoryType, hideRecentMessages 
         <div className="border-b border-border p-4">
           <div className={cn(raisedSurfaceStyle, 'rounded-lg p-4')}>
             <div className="mb-1 flex items-center gap-2">
-              <Txt
-                as="span"
-                variant="column"
-                className="rounded bg-badge-green-strong px-2 py-0.5 text-badge-green-foreground"
-              >
-                {studioT('Remote')}
-              </Txt>
+              <Badge variant="green">{studioT('Remote')}</Badge>
               <Txt as="h3" variant="subheading" tone="ink">
                 {studioT('Gateway')}
               </Txt>

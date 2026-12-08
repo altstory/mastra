@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import type { ReactNode } from 'react';
 import { TracesErrorContent } from '../traces-error-content';
 import { traceListColumns } from '../traces-list/trace-list-column-sets';
@@ -15,6 +14,7 @@ import {
   ObservabilityHistogramSkeleton,
 } from '@/domains/observability/components/observability-histogram';
 import { Button } from '@/ds/components/Button';
+import { t as studioT } from '@/lib/i18n';
 
 /*
  * What the host renders in a part's place while it loads that part's records, or when they failed. The
@@ -81,12 +81,12 @@ export function TracesExplorerLoadMore(props: TracesListLoadMoreProps) {
 
 /** Under the rows when the next page failed: the loaded traces stay, and "Try again" asks for the page again. */
 export function TracesExplorerLoadMoreError({ onRetry }: { onRetry: () => void }) {
-  return <TracesListLoadMoreError label="Could not load more traces." onRetry={onRetry} />;
+  return <TracesListLoadMoreError label={studioT('Could not load more traces.')} onRetry={onRetry} />;
 }
 
 /** Under the rows while the host loads the next page. */
 export function TracesExplorerLoadingMore() {
-  return <TracesListLoadingMore label="Loading more traces" />;
+  return <TracesListLoadingMore label={studioT('Loading more traces')} />;
 }
 
 /** The histogram strip while the host loads the counts. */

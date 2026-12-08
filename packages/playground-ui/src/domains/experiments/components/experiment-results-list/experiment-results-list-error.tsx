@@ -1,4 +1,5 @@
 import { TracesListLoadMoreError } from '@/domains/traces/components/traces-list/traces-list-load-more-error';
+import { t as studioT } from '@/lib/i18n';
 
 export interface ExperimentResultsListErrorProps {
   /** Loads the results again (e.g. the results query's `refetch`). */
@@ -10,5 +11,5 @@ export interface ExperimentResultsListErrorProps {
  * results. When a later page fails, keep the loaded rows instead.
  */
 export function ExperimentResultsListError({ onRetry }: ExperimentResultsListErrorProps) {
-  return <TracesListLoadMoreError label="Could not load the results." onRetry={onRetry} />;
+  return <TracesListLoadMoreError label={studioT('Could not load the results.')} onRetry={onRetry} />;
 }

@@ -10,7 +10,7 @@ export function DataDetailsPanelLoadingData({ children }: DataDetailsPanelLoadin
   useLocale();
   return (
     <div className="flex items-center justify-center gap-2 px-4 py-6 text-caption text-muted-foreground">
-      <Spinner size="sm" variant="pulse" className="text-muted-foreground" /> {children ?? studioT('Loading...')}
+      <Spinner size="sm" variant="pulse" tone="muted" /> {children ?? studioT('Loading...')}
     </div>
   );
 }

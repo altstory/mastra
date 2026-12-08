@@ -2,13 +2,14 @@ import type { IntakeRouteInfo } from '@mastra/client-js';
 import { FactoryRequestError } from '@mastra/client-js';
 import type { IntakeRouteWriteResult, RouteWrite } from '@mastra/react/hooks/factory';
 import { useState } from 'react';
-
 import { laneRules, reorderWithin } from '..';
 import type { RuleEvent } from '..';
+
 import { boardRulesOf } from './canvas-model';
 import { slotAboveCatchAll } from './rule-draft';
 import type { RuleDraft } from './rule-draft';
 import { toast } from '@/ds/components/Toaster';
+import { t as studioT } from '@/lib/i18n';
 
 const STALE_CODES: Record<string, true> = {
   revision_mismatch: true,
@@ -100,7 +101,7 @@ export function useRuleWrites(rules: readonly IntakeRouteInfo[], onWrite: RuleWr
   const remove = (rule: IntakeRouteInfo): Promise<boolean> =>
     write([{ kind: 'delete', id: rule.id, expectedRevision: rule.revision }]).then(
       () => {
-        toast.success(`Deleted “${rule.name}”`);
+        toast.success(studioT('Deleted “{value0}”', { value0: rule.name }));
         return true;
       },
       error => {
@@ -142,8 +143,7 @@ export function useRuleWrites(rules: readonly IntakeRouteInfo[], onWrite: RuleWr
               name: draft.name,
               on: draft.on,
               when: draft.when,
-              // A rule that joined a pull request to its issue's card keeps doing so: there is no switch for it now.
-              target: { boardKey: rule.target.boardKey, ...draft.target, joinClosedIssue: rule.target.joinClosedIssue },
+              target: { boardKey: rule.target.boardKey, ...draft.target },
               expectedRevision: rule.revision,
             },
           },

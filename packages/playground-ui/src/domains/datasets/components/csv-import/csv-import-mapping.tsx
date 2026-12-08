@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import type { DatasetRecord } from '@mastra/client-js';
 import { useState } from 'react';
 import type { ParsedCSV } from '../../hooks/use-csv-parser';
@@ -13,6 +12,7 @@ import { ValidationSummary } from './validation-summary';
 import { Button } from '@/ds/components/Button';
 import { DialogAction } from '@/ds/components/Dialog';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 type Schemas = Pick<DatasetRecord, 'inputSchema' | 'groundTruthSchema'>;
 
@@ -57,7 +57,7 @@ export function CsvImportMapping({ csv, schemas, initialMapping, onBack, onMappe
 
   return (
     <CsvImportStepFrame
-      title="Map Columns"
+      title={studioT('Map Columns')}
       footer={
         <>
           <Button onClick={() => onBack(mapping)}>{studioT('Back')}</Button>

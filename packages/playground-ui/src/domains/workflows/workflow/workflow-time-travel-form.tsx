@@ -3,6 +3,7 @@ import { parse } from 'superjson';
 import { z } from 'zod';
 import { WorkflowRunContext } from '../context/workflow-run-context';
 import { WorkflowInputData } from './workflow-input-data';
+import { Card } from '@/ds/components/Card';
 import { CodeEditor } from '@/ds/components/CodeEditor';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ds/components/Collapsible';
 import { DisclosureChevron } from '@/ds/components/DisclosureChevron';
@@ -19,7 +20,6 @@ import { raisedSurfaceStyle } from '@/ds/primitives/raised-surface';
 import { quietTextHover } from '@/ds/primitives/typography';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { jsonSchemaToZodRuntime } from '@/lib/form/json-schema-to-zod-runtime';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
 
 import { Trans } from '@/lib/i18n/trans';
@@ -123,7 +123,7 @@ const JsonField = ({
         </div>
       )}
       <Field invalid={Boolean(fieldError)}>
-        <Collapsible className={cn(raisedSurfaceStyle, 'rounded-lg')} open={isOpen} onOpenChange={setIsOpen}>
+        <Collapsible render={<Card />} open={isOpen} onOpenChange={setIsOpen}>
           <div className="flex w-full items-center justify-between px-3">
             <div>
               <FieldLabel size="bigger">{label}</FieldLabel>
@@ -192,10 +192,12 @@ const JsonField = ({
             </div>
           </div>
 
-          <CollapsibleContent className="space-y-2">
-            <CodeEditor value={value} onChange={onChange} language="json" showCopyButton={false} className="h-65" />
+          <CollapsibleContent>
+            <div className="flex flex-col gap-2">
+              <CodeEditor value={value} onChange={onChange} language="json" showCopyButton={false} className="h-65" />
 
-            <FieldError>{fieldError}</FieldError>
+              <FieldError>{fieldError}</FieldError>
+            </div>
           </CollapsibleContent>
         </Collapsible>
       </Field>

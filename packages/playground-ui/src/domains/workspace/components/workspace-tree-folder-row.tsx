@@ -42,17 +42,22 @@ export function FolderRow({ row, actions }: { row: WorkspaceEntryRow; actions: W
           aria-label={studioT('Mount error: {value0}', { value0: mount.error ?? 'unavailable' })}
           className="flex shrink-0"
         >
-          <IconExclamationCircle className="size-icon-xs text-destructive-foreground" />
+          <IconExclamationCircle tone="destructive" className="size-icon-xs" />
         </span>
       ) : null}
       {mount && isReadOnly(row.path) ? (
-        <span role="img" aria-label={studioT('Read-only')} className="flex shrink-0">
-          <IconLock className="size-icon-xs text-muted-foreground" />
+        <span role="img" aria-label={studioT('Read-only')} title={studioT('Read-only')} className="flex shrink-0">
+          <IconLock tone="muted" className="size-icon-xs" />
         </span>
       ) : null}
       {row.loading ? (
         <span className="flex shrink-0 animate-in delay-200 fill-mode-backwards fade-in">
-          <Spinner size="sm" aria-label={studioT('Loading {value0}', { value0: name })} className="size-3 text-muted-foreground" />
+          <Spinner
+            size="sm"
+            aria-label={studioT('Loading {value0}', { value0: name })}
+            tone="muted"
+            className="size-3"
+          />
         </span>
       ) : null}
       {canDelete || canCreate ? (

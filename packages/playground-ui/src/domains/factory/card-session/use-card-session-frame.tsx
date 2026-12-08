@@ -2,9 +2,9 @@ import { cardContextSessions, phaseContext } from '@internal/factory-contract';
 import type { CardContextSession, WorkItem, WorkItemSessionRef } from '@internal/factory-contract';
 import type { InstalledBoardInfo, PullRequestSubscription } from '@mastra/client-js';
 import type { ReactNode } from 'react';
-
 import { boardPhaseIconKind } from '../card/board-flow';
 import { currentItemStage, phaseLabel } from '../card/board-stages';
+
 import type { CardControls } from '../card-panel/card-controls';
 import type { CardWorkspaceSlot } from '../card-panel/card-panel-host';
 import { CardPanelStageBar } from '../card-panel/card-panel-stage-bar';
@@ -15,6 +15,7 @@ import { useSessionHost } from '../session/thread/chat/context/SessionHostContex
 import type { SessionFrameSlots } from './session-frame';
 import { Button } from '@/ds/components/Button';
 import { IconArrowRight } from '@/ds/icons/central/IconArrowRight';
+import { t as studioT } from '@/lib/i18n';
 
 /** One of the sessions a card holds, one per context it ran in. */
 export type CardSession = CardContextSession<WorkItemSessionRef>;
@@ -112,7 +113,7 @@ export function useCardSessionFrame({
               variant="ghost"
               size="sm"
               className="shrink-0"
-              aria-label={`Go to ${switchable.workingSession.label} session`}
+              aria-label={studioT('Go to {value0} session', { value0: switchable.workingSession.label })}
               render={<LinkComponent href={links.thread(switchable.workingSession.ref)} />}
             >
               {switchable.workingSession.label}

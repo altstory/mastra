@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '@/ds/components/Button';
 import { DisclosureChevron } from '@/ds/components/DisclosureChevron';
+import { t as studioT } from '@/lib/i18n';
 
 const SHOWN_ROWS = 4;
 
@@ -17,12 +18,13 @@ export function CappedRows<T>({ items, render }: { items: readonly T[]; render: 
         <Button
           variant="ghost"
           size="sm"
-          className="w-full justify-start text-muted-foreground"
+          align="start"
+          className="w-full"
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
         >
           <DisclosureChevron />
-          {expanded ? 'Show less' : `Show ${items.length - SHOWN_ROWS} more`}
+          {expanded ? studioT('Show less') : studioT('Show {value0} more', { value0: items.length - SHOWN_ROWS })}
         </Button>
       ) : null}
     </>

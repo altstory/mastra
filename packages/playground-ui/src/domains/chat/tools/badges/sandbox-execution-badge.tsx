@@ -11,8 +11,8 @@ import type { ToolCallView } from '@/ds/components/ai/tool-call';
 import { toolLabel } from '@/ds/components/ai/tool-call/tool-phrases';
 import { Txt } from '@/ds/components/Txt';
 import { useElapsedTime } from '@/hooks/use-elapsed-time';
-
 import { useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 import { formatDuration, formatElapsed } from '@/utils/duration';
 
@@ -113,7 +113,7 @@ export const SandboxExecutionBadge = ({
           )}
           {exit && <ToolCallExitStatus exit={exit} />}
           {(isRunning || exit?.executionTimeMs !== undefined) && (
-            <Txt as="span" variant="meta" tone="muted" className="px-1 tabular-nums">
+            <Txt as="span" variant="meta" tone="muted" numeric>
               {isRunning ? formatElapsed(elapsedTime) : formatDuration(exit?.executionTimeMs ?? 0)}
             </Txt>
           )}

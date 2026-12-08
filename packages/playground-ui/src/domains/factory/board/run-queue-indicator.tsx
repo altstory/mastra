@@ -3,6 +3,7 @@ import { useBoardNavigation } from './board-navigation';
 import { relativeTime } from './relative-time';
 import { RunQueueMenu } from './run-queue-menu';
 import type { RunQueueMenuRun } from './run-queue-menu';
+import { t as studioT } from '@/lib/i18n';
 
 type QueuedRun = RunQueueResponse['queued'][number];
 
@@ -42,7 +43,7 @@ export function RunQueueIndicator({
     return {
       id: run.decisionId,
       position: run.position,
-      title: card?.title ?? 'Card no longer on the board',
+      title: card?.title ?? studioT('Card no longer on the board'),
       details: [card?.key, runLabel(run), phaseName(card?.board ?? null, card?.phase ?? null)].filter(
         (detail): detail is string => Boolean(detail),
       ),

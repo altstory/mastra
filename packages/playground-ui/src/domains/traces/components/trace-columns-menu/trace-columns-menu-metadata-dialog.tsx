@@ -16,6 +16,7 @@ import {
 } from '@/ds/components/Dialog';
 import { Field, FieldError, FieldLabel } from '@/ds/components/Field';
 import { Form } from '@/ds/components/Form';
+import { t as studioT } from '@/lib/i18n';
 
 export type TraceColumnsMenuMetadataDialogProps = {
   /**
@@ -64,17 +65,18 @@ export function TraceColumnsMenuMetadataDialog({ keys }: TraceColumnsMenuMetadat
   return (
     <Dialog open={isMetadataDialogOpen} onOpenChange={changeOpen}>
       <DialogContent>
-        <Form onSubmit={addColumn} className="gap-0">
+        <Form onSubmit={addColumn}>
           <DialogHeader>
-            <DialogTitle>Add metadata column</DialogTitle>
+            <DialogTitle>{studioT('Add metadata column')}</DialogTitle>
             <DialogDescription>
-              Pick a top-level trace metadata key observed in the current time range, or type one. Only the key is
-              saved, never its values.
+              {studioT(
+                'Pick a top-level trace metadata key observed in the current time range, or type one. Only the key is saved, never its values.',
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
             <Field invalid={Boolean(metadataError)}>
-              <FieldLabel>Metadata key</FieldLabel>
+              <FieldLabel>{studioT('Metadata key')}</FieldLabel>
               <Combobox
                 options={options}
                 value={metadataKey}
@@ -83,16 +85,16 @@ export function TraceColumnsMenuMetadataDialog({ keys }: TraceColumnsMenuMetadat
                   setMetadataError(undefined);
                 }}
                 allowCustomValue
-                placeholder="Select a metadata key"
-                searchPlaceholder="Search metadata keys"
-                emptyText="No metadata keys observed. Type one to add it."
+                placeholder={studioT('Select a metadata key')}
+                searchPlaceholder={studioT('Search metadata keys')}
+                emptyText={studioT('No metadata keys observed. Type one to add it.')}
               />
               <FieldError>{metadataError}</FieldError>
             </Field>
           </DialogBody>
           <DialogFooter>
-            <DialogCancel>Cancel</DialogCancel>
-            <DialogAction type="submit">Add column</DialogAction>
+            <DialogCancel>{studioT('Cancel')}</DialogCancel>
+            <DialogAction type="submit">{studioT('Add column')}</DialogAction>
           </DialogFooter>
         </Form>
       </DialogContent>

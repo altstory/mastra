@@ -3,8 +3,8 @@ import { useEffect, useRef } from 'react';
 import { ScrollArea, ScrollAreaViewport } from '../../ScrollArea';
 import { IconArrowLeft } from '@/ds/icons/central/IconArrowLeft';
 import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export interface ComposerSuggestionItem {
@@ -59,7 +59,7 @@ export function ComposerSuggestions({
             </div>
           )}
           <ScrollArea maxHeight="min(22rem, 50dvh)">
-            <ScrollAreaViewport className="overscroll-y-contain">
+            <ScrollAreaViewport containOverscroll>
               <div id={id} role="listbox" aria-label={label} className="flex flex-col gap-px p-1.5">
                 {items.map((item, index) => (
                   <button

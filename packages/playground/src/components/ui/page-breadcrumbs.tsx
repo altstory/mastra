@@ -25,7 +25,7 @@ export function PageBreadcrumbs({ crumbs }: PageBreadcrumbsProps) {
   const lastIdx = crumbs.length - 1;
 
   return (
-    <Breadcrumb label={studioT('Breadcrumb')} className="min-w-0 flex-1 overflow-hidden" listClassName="min-w-0">
+    <Breadcrumb label={studioT('Breadcrumb')} className="flex-1">
       {crumbs.map((def, i) => {
         const isCurrent = i === lastIdx;
         const linkable = !isCurrent && def.to;

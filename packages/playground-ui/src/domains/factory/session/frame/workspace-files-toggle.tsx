@@ -3,11 +3,13 @@ import { SessionPanelToggle } from '../panel-frame';
 import { cardRadiusClass, cardWidthStyle, popoverSizeClass } from '../thread/workspace-viewer/layout';
 import type { WorkspacePanelSize } from '../thread/workspace-viewer/layout';
 import { useWorkspacePanel } from './use-workspace-panel';
-
 import { WorkspaceFilesContent } from './workspace-files-content';
 import { Button } from '@/ds/components/Button';
+
 import { Popover, PopoverContent, PopoverTrigger } from '@/ds/components/Popover';
 import { IconSidebarSimpleRightWide } from '@/ds/icons/central/IconSidebarSimpleRightWide';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export function WorkspaceFilesToggle() {
@@ -26,7 +28,12 @@ export function WorkspaceFilesToggle() {
   return (
     <Popover open={open} onOpenChange={setPopoverOpen}>
       <PopoverTrigger asChild>
-        <Button size="icon-sm" variant={open ? 'default' : 'ghost'} aria-label="Session panel" aria-pressed={open}>
+        <Button
+          size="icon-sm"
+          variant={open ? 'default' : 'ghost'}
+          aria-label={studioT('Session panel')}
+          aria-pressed={open}
+        >
           <IconSidebarSimpleRightWide />
         </Button>
       </PopoverTrigger>
@@ -35,11 +42,10 @@ export function WorkspaceFilesToggle() {
         side="bottom"
         sideOffset={8}
         style={cardWidthStyle}
-        className={cn(
-          'flex flex-col overflow-hidden p-0 transition-[width,height] duration-360 ease-out-custom [interpolate-size:allow-keywords] motion-reduce:transition-none',
-          cardRadiusClass,
-          popoverSizeClass[size],
-        )}
+        padding="flush"
+        fill
+        animateSize
+        className={cn(cardRadiusClass, popoverSizeClass[size])}
       >
         <WorkspaceFilesContent visible={open} onSizeChange={setSize} />
       </PopoverContent>

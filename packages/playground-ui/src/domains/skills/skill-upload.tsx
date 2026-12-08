@@ -7,6 +7,8 @@ import { Field } from '@/ds/components/Field';
 import { FileDropBackdrop } from '@/ds/components/FileDropBackdrop';
 import { IconCloudUpload } from '@/ds/icons/central/IconCloudUpload';
 import { transitions } from '@/ds/primitives/transitions';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export interface SkillUploadProps {
@@ -52,8 +54,8 @@ export function SkillUpload({ onLoad }: SkillUploadProps) {
   return (
     <Field invalid={Boolean(error)} className="flex-1">
       <FileDropBackdrop
-        label="Drop to add the skill"
-        description="A SKILL.md file. For a skill folder, use Choose folder."
+        label={studioT('Drop to add the skill')}
+        description={studioT('A SKILL.md file. For a skill folder, use Choose folder.')}
         onFilesDrop={files => void read(files)}
       />
       <div
@@ -64,21 +66,21 @@ export function SkillUpload({ onLoad }: SkillUploadProps) {
           error && 'border-destructive-edge',
         )}
       >
-        <IconCloudUpload aria-hidden="true" className="size-icon-lg text-muted-foreground" />
+        <IconCloudUpload aria-hidden="true" tone="muted" className="size-icon-lg" />
         <SkillUploadMessage error={error} />
         <div className="flex flex-wrap justify-center gap-2">
           <Button onClick={() => fileInput.current?.click()}>
-            {error ? 'Choose another SKILL.md' : 'Choose SKILL.md'}
+            {error ? studioT('Choose another SKILL.md') : studioT('Choose SKILL.md')}
           </Button>
           <Button variant="ghost" onClick={() => folderInput.current?.click()}>
-            Choose folder
+            {studioT('Choose folder')}
           </Button>
         </div>
         <input
           ref={fileInput}
           type="file"
           accept=".md,text/markdown"
-          aria-label="SKILL.md file"
+          aria-label={studioT('SKILL.md file')}
           className="sr-only"
           tabIndex={-1}
           onChange={event => pick(event.target)}
@@ -86,7 +88,7 @@ export function SkillUpload({ onLoad }: SkillUploadProps) {
         <input
           ref={folderInput}
           type="file"
-          aria-label="Skill folder"
+          aria-label={studioT('Skill folder')}
           className="sr-only"
           tabIndex={-1}
           {...{ webkitdirectory: '' }}

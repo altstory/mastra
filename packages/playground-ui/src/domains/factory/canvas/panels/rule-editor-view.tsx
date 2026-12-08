@@ -158,7 +158,7 @@ export function RuleEditorView<Event extends string>({
           <Button variant="ghost" size="sm" icon={<IconChevronLeftMedium />} onClick={onBackToTest}>
             {studioT('Back to test')}
           </Button>
-          <Txt as="span" variant="caption" tone="muted" className="truncate">
+          <Txt as="span" variant="caption" tone="muted" truncate>
             {board.name} {studioT('rule')}
           </Txt>
         </div>
@@ -203,7 +203,9 @@ export function RuleEditorView<Event extends string>({
                 variant="info"
                 action={
                   !readOnly && (
-                    <Notice.Button onClick={onAddTrusted}>{studioT('Add: Only people with write access')}</Notice.Button>
+                    <Notice.Button onClick={onAddTrusted}>
+                      {studioT('Add: Only people with write access')}
+                    </Notice.Button>
                   )
                 }
               >

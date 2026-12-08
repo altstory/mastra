@@ -1,11 +1,11 @@
 import { SettingsSubsection } from '../preferences/settings-subsection';
 import type { BoardSettingsSkill } from '../settings/board-settings-host';
 import { SkillBadges } from '../settings/skill-badges';
-
 import { useFactorySettingsSlice } from './factory-settings-host';
-
 import { Badge } from '@/ds/components/Badge';
+
 import { Button } from '@/ds/components/Button';
+
 import { Notice } from '@/ds/components/Notice';
 import { Txt } from '@/ds/components/Txt';
 import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
@@ -19,6 +19,7 @@ import {
 } from '@/ds/new/settings';
 import { focusRing } from '@/ds/primitives/transitions';
 import type { LinkComponent } from '@/ds/types/link-component';
+import { t as studioT } from '@/lib/i18n';
 
 /** A board phase that runs a skill, with the link to that phase. */
 export interface SettingsSkillUse {
@@ -56,19 +57,23 @@ function SkillUses({ uses, Link }: { uses: readonly SettingsSkillUse[]; Link: Li
   if (uses.length === 0) {
     return (
       <Txt as="span" variant="meta" tone="muted">
-        No phase runs it
+        {studioT('No phase runs it')}
       </Txt>
     );
   }
   return (
-    <Txt as="span" variant="meta" tone="muted" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-      Runs in
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <Txt as="span" variant="meta" tone="muted">
+        {studioT('Runs in')}
+      </Txt>
       {uses.map(use => (
-        <Link key={use.key} href={use.href} className={`text-foreground ${linkStyle}`}>
-          {use.board} › {use.phase}
-        </Link>
+        <Txt key={use.key} as="span" variant="meta">
+          <Link href={use.href} className={`text-foreground ${linkStyle}`}>
+            {use.board} › {use.phase}
+          </Link>
+        </Txt>
       ))}
-    </Txt>
+    </span>
   );
 }
 
@@ -81,13 +86,16 @@ function SkillItem({ item, Link }: { item: SettingsSkill; Link: LinkComponent })
           <Link href={item.href} className={`truncate ${linkStyle}`}>
             {skill.name}
           </Link>
-          {skill.error && <Badge variant="destructive">Failed to load</Badge>}
+          {skill.error && <Badge variant="destructive">{studioT('Failed to load')}</Badge>}
           <SkillBadges skill={skill} />
         </span>
       }
       description={
         skill.error ? (
-          <span className="text-destructive-foreground">Agents cannot load this skill: {skill.error}</span>
+          <span className="text-destructive-foreground">
+            {studioT('Agents cannot load this skill:')}
+            {skill.error}
+          </span>
         ) : (
           skill.description
         )
@@ -106,37 +114,39 @@ export function SkillsSection() {
   const { skills, newSkillHref, boardsFailed, LinkComponent: Link } = useFactorySettingsSlice('skills');
   const newSkill = newSkillHref ? (
     <Button size="sm" icon={<IconPlusMedium />} render={<Link href={newSkillHref} />}>
-      New skill
+      {studioT('New skill')}
     </Button>
   ) : undefined;
 
   return (
     <SettingsSubsection
       scope="factory"
-      title="Available to agents"
-      description="Agents load a skill when they need it. A phase runs the skill picked for it on its board."
+      title={studioT('Available to agents')}
+      description={studioT('Agents load a skill when they need it. A phase runs the skill picked for it on its board.')}
     >
       {skills.status === 'pending' ? (
         <SettingsContainer>
-          <SettingsSkeleton variant="item" label="Loading skills" />
+          <SettingsSkeleton variant="item" label={studioT('Loading skills')} />
         </SettingsContainer>
       ) : skills.status === 'error' ? (
         <Notice variant="destructive">
-          <Notice.Message>{skills.message || 'Failed to load skills'}</Notice.Message>
+          <Notice.Message>{skills.message || studioT('Failed to load skills')}</Notice.Message>
         </Notice>
       ) : skills.skills.length === 0 ? (
         <SettingsContainer>
-          <SettingsEmptyRow action={newSkill}>No skills</SettingsEmptyRow>
+          <SettingsEmptyRow action={newSkill}>{studioT('No skills')}</SettingsEmptyRow>
         </SettingsContainer>
       ) : (
         <SettingsContainer>
           <SettingsListHeader action={newSkill}>
-            {skills.skills.length === 1 ? '1 skill' : `${skills.skills.length} skills`}
+            {skills.skills.length === 1
+              ? studioT('1 skill')
+              : studioT('{value0} skills', { value0: skills.skills.length })}
           </SettingsListHeader>
           <SettingsNoticeRow>
             {boardsFailed && (
               <Txt as="p" variant="caption" tone="muted">
-                The boards could not be loaded, so which phases run each skill is not shown.
+                {studioT('The boards could not be loaded, so which phases run each skill is not shown.')}
               </Txt>
             )}
           </SettingsNoticeRow>

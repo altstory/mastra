@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Button } from '../../../ds/components/Button';
 import { CodeEditor } from '../../../ds/components/CodeEditor';
-
 import {
   Dialog,
   DialogContent,
@@ -10,6 +9,7 @@ import {
   DialogTitle,
   DialogBody,
 } from '../../../ds/components/Dialog';
+
 import { Txt } from '../../../ds/components/Txt';
 import { IconShareAndroid } from '@/ds/icons/central/IconShareAndroid';
 import { t as studioT, useLocale } from '@/lib/i18n';
@@ -80,7 +80,7 @@ export const NetworkChoiceMetadataDialogTrigger = ({
         tooltip={studioT('Show selection reason')}
         onClick={() => setIsOpen(s => !s)}
       >
-        <IconShareAndroid className="text-muted-foreground" />
+        <IconShareAndroid />
       </Button>
 
       <NetworkChoiceMetadata

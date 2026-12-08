@@ -5,6 +5,7 @@ import { Metadata } from '@/ds/components/Metadata';
 import { Txt } from '@/ds/components/Txt';
 import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
 import { SettingsContainer, SettingsItem, SettingsItemIcon, SettingsSkeleton } from '@/ds/new/settings';
+import { t as studioT } from '@/lib/i18n';
 
 type AvailableRepositoriesProps = Pick<
   AddRepositoryDialogProps,
@@ -22,7 +23,7 @@ export function AvailableRepositories({
   if (loading) {
     return (
       <SettingsContainer>
-        <SettingsSkeleton label="Loading available repositories" variant="item" rows={3} />
+        <SettingsSkeleton label={studioT('Loading available repositories')} variant="item" rows={3} />
       </SettingsContainer>
     );
   }
@@ -42,7 +43,7 @@ export function AvailableRepositories({
     );
   }
   return (
-    <SettingsContainer aria-label="Available repositories">
+    <SettingsContainer aria-label={studioT('Available repositories')}>
       {repositories.map(repo => (
         <SettingsItem
           key={repo.key}
@@ -54,20 +55,27 @@ export function AvailableRepositories({
           title={<span title={repo.fullName}>{repo.fullName}</span>}
           description={
             <Metadata>
-              {repo.private !== undefined && <Metadata.Item>{repo.private ? 'Private' : 'Public'}</Metadata.Item>}
-              {repo.defaultBranch && <Metadata.Item>Default branch: {repo.defaultBranch}</Metadata.Item>}
+              {repo.private !== undefined && (
+                <Metadata.Item>{repo.private ? studioT('Private') : studioT('Public')}</Metadata.Item>
+              )}
+              {repo.defaultBranch && (
+                <Metadata.Item>
+                  {studioT('Default branch:')}
+                  {repo.defaultBranch}
+                </Metadata.Item>
+              )}
             </Metadata>
           }
         >
           <Button
             size="sm"
             icon={<IconPlusMedium />}
-            aria-label={`Add ${repo.fullName}`}
+            aria-label={studioT('Add {value0}', { value0: repo.fullName })}
             disabled={addingKey !== undefined}
             onClick={() => onAdd(repo)}
             loading={addingKey === repo.key}
           >
-            Add
+            {studioT('Add')}
           </Button>
         </SettingsItem>
       ))}

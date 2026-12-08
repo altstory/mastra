@@ -5,7 +5,6 @@ import type {
   IntakeRouteAgainResponse,
 } from '@mastra/client-js';
 import { useState } from 'react';
-
 import {
   NOT_ROUTED_ANCHOR,
   NotRoutedCard as SharedNotRoutedCard,
@@ -15,8 +14,10 @@ import {
   useBoardSettingsHost,
 } from '..';
 import type { IntakeProvider } from '..';
+
 import { toast } from '@/ds/components/Toaster';
 import { usePendingAction } from '@/hooks/use-pending-action';
+import { t as studioT } from '@/lib/i18n';
 
 export interface RoutingNotRoutedCardProps {
   /** The Not routed items read so far, a page at a time. */
@@ -56,9 +57,14 @@ function RoutingNotRoutedCardRoot({
     setRouting(item.id);
     try {
       const placed = await onRouteAgain(item.id);
-      toast.success(`Filing “${item.title}” on ${boardNames.get(placed.boardKey) ?? placed.boardKey}.`);
+      toast.success(
+        studioT('Filing “{value0}” on {value1}.', {
+          value0: item.title,
+          value1: boardNames.get(placed.boardKey) ?? placed.boardKey,
+        }),
+      );
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'The item wasn’t filed.');
+      toast.error(error instanceof Error ? error.message : studioT('The item wasn’t filed.'));
     } finally {
       setRouting(current => (current === item.id ? undefined : current));
     }

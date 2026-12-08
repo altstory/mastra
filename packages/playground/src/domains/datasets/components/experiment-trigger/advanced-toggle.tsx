@@ -6,12 +6,9 @@ import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 export function AdvancedToggle() {
   useLocale();
   return (
-    <CollapsibleTrigger className="inline-flex h-control-md w-fit cursor-pointer items-center gap-1.5 rounded-sm text-label text-muted-foreground focus-visible:outline-offset-2">
+    <CollapsibleTrigger variant="label" tone="muted" className="h-control-md w-fit">
       {/* The chevron's ink starts ~5px inside its box: pull it onto the labels' edge. Turned, it sits 2px further in. */}
-      <DisclosureChevron
-        direction="right"
-        className="-mr-0.5 -ml-[4.3px] size-icon-md in-aria-expanded:translate-x-[2px]"
-      />
+      <DisclosureChevron direction="right" className="-mr-0.5 -ml-1 size-icon-md in-aria-expanded:translate-x-[2px]" />
       {studioT('Advanced')}
     </CollapsibleTrigger>
   );

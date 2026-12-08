@@ -2,15 +2,16 @@ import type { WorkItem } from '@internal/factory-contract';
 import type { InstalledBoardInfo } from '@mastra/client-js';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-
 import { cardControls, currentItemStage, useCardMoves } from '..';
 import { emptyThreadClass } from '../session/empty-thread-state';
+
 import type { CardControls } from './card-controls';
 import { Button } from '@/ds/components/Button';
 import { Logo } from '@/ds/components/Logo';
 import { Notice } from '@/ds/components/Notice';
 import { toast } from '@/ds/components/Toaster';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 /** What a card's draft shows before its first message: the card and the moves it can make. */
 export function CardDraftEmptyState({
@@ -28,14 +29,14 @@ export function CardDraftEmptyState({
 }) {
   return (
     <section className={emptyThreadClass} aria-labelledby="card-draft-title">
-      <Logo size="md" aria-label="Mastra Code" />
-      <Txt as="h2" variant="title" tone="ink" id="card-draft-title" className="mt-7 max-w-2xl text-balance">
+      <Logo size="md" aria-label={studioT('Mastra Code')} />
+      <Txt as="h2" variant="title" tone="ink" id="card-draft-title" wrap="balance" className="mt-6 max-w-2xl">
         {item.title}
       </Txt>
-      <Txt variant="body-sm" tone="muted" className="mt-2 max-w-lg text-pretty">
-        No session yet. Your first message starts one.
+      <Txt variant="body-sm" tone="muted" wrap="pretty" className="mt-2 max-w-lg">
+        {studioT('No session yet. Your first message starts one.')}
       </Txt>
-      <div className="mt-7 flex w-full max-w-2xl flex-col items-center gap-3">
+      <div className="mt-6 flex w-full max-w-2xl flex-col items-center gap-3">
         {notices}
         {board && controls && <CardDraftActions item={item} board={board} controls={controls} />}
       </div>
@@ -92,7 +93,7 @@ export function CardDraftActions({
     <>
       {decisionError && <Notice variant="destructive">{decisionError.message}</Notice>}
       {cardActions.length > 0 && (
-        <div role="group" aria-label="Suggested actions" className="flex flex-wrap justify-center gap-2">
+        <div role="group" aria-label={studioT('Suggested actions')} className="flex flex-wrap justify-center gap-2">
           {cardActions.map((action, index) => (
             <Button
               key={action.label}

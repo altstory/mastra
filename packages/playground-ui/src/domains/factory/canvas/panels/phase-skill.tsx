@@ -133,22 +133,24 @@ function SkillNote({
   useLocale();
   if (skill?.error) {
     return (
-      <Txt as="p" variant="caption" role="alert" className="text-destructive-foreground">
-        {studioT("Agents can't load this skill:")} {skill.error}
+      <Txt as="p" variant="caption" role="alert" tone="destructive">
+        {studioT("Agents can't load this skill:")}
+        {skill.error}
       </Txt>
     );
   }
   if (missing) {
     return (
-      <Txt as="p" variant="caption" role="alert" className="text-destructive-foreground">
-        {studioT('This factory has no')} {skillName} {studioT('skill, so cards entering')} {phaseName}{' '}
-        {studioT('fail to start.')}
+      <Txt as="p" variant="caption" role="alert" tone="destructive">
+        {studioT('This factory has no')}
+        {skillName} {studioT('skill, so cards entering')}
+        {phaseName} {studioT('fail to start.')}
       </Txt>
     );
   }
   if (!skill?.description) return null;
   return (
-    <Txt as="p" variant="caption" tone="muted" className="line-clamp-2">
+    <Txt as="p" variant="caption" tone="muted" lines={2}>
       {skill.description}
     </Txt>
   );

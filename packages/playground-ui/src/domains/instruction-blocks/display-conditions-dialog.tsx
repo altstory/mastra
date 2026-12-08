@@ -11,6 +11,8 @@ import {
 } from '@/ds/components/Dialog';
 import { RuleBuilder } from '@/ds/components/RuleBuilder';
 import { IconRuler } from '@/ds/icons/central/IconRuler';
+import { t as studioT } from '@/lib/i18n';
+
 import type { JsonSchema } from '@/utils/json-schema';
 import type { RuleGroup } from '@/utils/rule-engine';
 import { countLeafRules } from '@/utils/rule-engine';
@@ -45,7 +47,7 @@ export function DisplayConditionsDialog({
         <DialogTrigger
           render={
             <Button
-              tooltip={ruleCount > 0 ? `${ruleCount} rules` : 'Display Conditions'}
+              tooltip={ruleCount > 0 ? studioT('{value0} rules', { value0: ruleCount }) : studioT('Display Conditions')}
               size="icon-sm"
               variant="ghost"
               className="relative"
@@ -58,9 +60,12 @@ export function DisplayConditionsDialog({
       )}
       <DialogContent size="xl">
         <DialogHeader>
-          <DialogTitle>Display Conditions for {entityName}</DialogTitle>
+          <DialogTitle>
+            {studioT('Display Conditions for')}
+            {entityName}
+          </DialogTitle>
           <DialogDescription>
-            Configure when this entity should be displayed based on variable values.
+            {studioT('Configure when this entity should be displayed based on variable values.')}
           </DialogDescription>
         </DialogHeader>
         <DialogBody>

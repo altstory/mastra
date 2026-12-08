@@ -7,6 +7,7 @@ import { Txt } from '@/ds/components/Txt';
 import { IconCircleDashed } from '@/ds/icons/central/IconCircleDashed';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 /** The rule's trigger, name as the panel's title, switch and menu; a new rule says so until it has somewhere to go. */
@@ -45,11 +46,11 @@ export function RuleHeader({
       {Icon ? (
         <Icon className="mt-1 size-icon-xs shrink-0 text-muted-foreground" aria-hidden />
       ) : (
-        <IconCircleDashed className="mt-1 size-icon-xs shrink-0 text-muted-foreground" aria-hidden />
+        <IconCircleDashed tone="muted" className="mt-1 size-icon-xs shrink-0" aria-hidden />
       )}
       {name === undefined ? (
         <>
-          <Txt as="h2" variant="card-title-strong" className="min-w-0 flex-1 truncate">
+          <Txt as="h2" variant="card-title-strong" truncate className="min-w-0 flex-1">
             {studioT('New rule')}
           </Txt>
           <Txt as="span" variant="caption" tone="muted" className="shrink-0">
@@ -57,7 +58,7 @@ export function RuleHeader({
           </Txt>
         </>
       ) : readOnly ? (
-        <Txt as="h2" variant="card-title-strong" className="min-w-0 flex-1 break-words">
+        <Txt as="h2" variant="card-title-strong" wrap="anywhere" className="min-w-0 flex-1">
           {name}
         </Txt>
       ) : (
@@ -71,7 +72,7 @@ export function RuleHeader({
             'field-sizing-content min-w-0 flex-1 resize-none bg-transparent text-card-title-strong zoom-safe-text text-foreground outline-hidden',
             rule
               ? '-mx-1 -my-0.5 rounded-lg px-1 py-0.5 hover:bg-fill-subtle focus:bg-fill-subtle'
-              : '-my-1.5 rounded-xl bg-fill-subtle px-2.5 py-1.5',
+              : '-my-1.5 rounded-xl bg-fill-subtle px-3 py-1.5',
           )}
           onKeyDown={event => event.key === 'Enter' && event.preventDefault()}
           onChange={change => onRename(change.target.value.replace(/\n/g, ' '))}

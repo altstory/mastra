@@ -1,16 +1,13 @@
 import { EmptyState } from '@mastra/playground-ui/components/EmptyState';
 import { Txt } from '@mastra/playground-ui/components/Txt';
 import { PermissionDenied } from '@mastra/playground-ui/domains/auth/components/permission-denied';
-import { SessionExpired } from '@mastra/playground-ui/domains/auth/components/session-expired';
-
 import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
-
-import { Trans } from '@mastra/playground-ui/lib/i18n/trans';
 import { is401UnauthorizedError, is403ForbiddenError, is404NotFoundError } from '@mastra/playground-ui/utils/errors';
 import { useDatasetExperimentsQueries } from '@mastra/react/hooks/datasets';
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { ExperimentIdLink } from './experiment-id-link';
+import { StudioSessionExpired } from '@/domains/auth/components/studio-session-expired';
 import { StudioExperimentsComparison } from '@/domains/experiments/components/comparison/studio-experiments-comparison';
 
 function ExperimentIdLinks({ experimentIds }: { experimentIds: string[] }) {
@@ -56,7 +53,7 @@ export function CompareExperimentsContent({
         <Txt as="h1" variant="heading" className="sr-only">
           {studioT('Compare')}
         </Txt>
-        <SessionExpired variant="fill" />
+        <StudioSessionExpired variant="fill" />
       </>
     );
   }
@@ -96,17 +93,18 @@ export function CompareExperimentsContent({
           {studioT('Compare')}
         </Txt>
         <div className="grid h-full min-w-min content-start items-start overflow-x-auto overflow-y-auto">
-          <div className="py-5 text-center text-muted-foreground">
+          <div className="py-6 text-center text-muted-foreground">
             <Txt as="p">
-              <Trans
-                id="Experiments must belong to the same dataset ( {part0} ) to be compared."
-                values={{ part0: datasetId }}
-              />
+              {studioT('Experiments must belong to the same dataset (')}
+              {datasetId}
+              {studioT(') to be compared.')}
             </Txt>
-            <Txt className="mt-2 flex items-center justify-center gap-2">
-              {studioT('One of')}
-              <ExperimentIdLinks experimentIds={experimentIds} />
-              {studioT('was not found in it.')}
+            <Txt className="mt-2">
+              <span className="flex items-center justify-center gap-2">
+                {studioT('One of')}
+                <ExperimentIdLinks experimentIds={experimentIds} />
+                {studioT('was not found in it.')}
+              </span>
             </Txt>
           </div>
         </div>

@@ -4,6 +4,7 @@ import { Agent } from '../../agent';
 import { setRunAgentScopes } from '../../agent/scopes';
 import { MockMemory } from '../../memory/mock';
 import { RequestContext } from '../../request-context';
+import { standardSchemaToJSONSchema } from '../../schema';
 import { InMemoryStore } from '../../storage';
 import { knowledgeMemoryScopes } from '../declarations';
 import { Knowledge } from '../index';
@@ -258,6 +259,27 @@ describe('Knowledge guidance for an agent without write tools', () => {
     expect(pinnedGuidance(new PinnedStateProcessor({ ...deps, read: true, write: true }))).toBe(preamble);
     expect(preamble).toContain('Only disclose or cite knowledge when permitted by the agent');
     expect(preamble).toContain('pass that ref and version to knowledge_page as page and expectedVersion');
+  });
+
+  it('tells writers to nest with a path in name, and to link by ref instead of page name', () => {
+    const knowledge = new Knowledge({ scopes: {}, tools: true, pinnedContext: true });
+    const instructions = knowledge.getInstructions();
+    expect(instructions).toContain(
+      'To nest a new page, put a path in `name` (`runbooks/deploy`): its parents are reused or created.',
+    );
+    expect(instructions).toContain('Link a page with the `ref` a Knowledge result or pinned page shows for it');
+    expect(instructions).toContain('never invent a scope address or write a bare [[a/b]] path');
+    const tools = knowledge.createTools();
+    expect(tools.knowledge_note!.description).toContain(
+      'Link a page with the `ref` a Knowledge result or pinned page shows for it',
+    );
+    expect(tools.knowledge_note!.description).not.toContain('[[Page Name]]');
+    const schema = JSON.stringify(
+      standardSchemaToJSONSchema(tools.knowledge_page!.inputSchema as never, { io: 'input' }),
+    );
+    expect(schema).toContain('On create, a path like \\"a/b/c\\" nests the page');
+    expect(schema).not.toContain("no '/'");
+    expect(schema).toContain('the parent page in that scope; pass its `ref` from a Knowledge result or pinned page.');
   });
 
   it('leaves the edit hint out of a long page read only when write tools are off', async () => {

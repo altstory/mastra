@@ -45,6 +45,7 @@ import { IconCodeBrackets } from '@/ds/icons/central/IconCodeBrackets';
 import { IconEyeOpen } from '@/ds/icons/central/IconEyeOpen';
 import { IconSquareArrowTopRight } from '@/ds/icons/central/IconSquareArrowTopRight';
 import { t as studioT } from '@/lib/i18n';
+
 import { formatTimestampPrecise } from '@/utils/date-format';
 import { formatDuration, formatDurationPrecise } from '@/utils/duration';
 
@@ -62,7 +63,7 @@ export interface SpanDataPanelHeaderProps {
 /** The header row: what the span is on the left, its controls on the right. */
 export function SpanDataPanelHeader({ identity, actions }: SpanDataPanelHeaderProps) {
   return (
-    <DataPanel.Header className="flex-nowrap">
+    <DataPanel.Header wrap={false}>
       {identity}
       {actions && <DataPanel.HeaderActions>{actions}</DataPanel.HeaderActions>}
     </DataPanel.Header>
@@ -218,7 +219,7 @@ function SpanIdentity({ span }: { span: SpanRecord }) {
       <Tooltip>
         <TooltipTrigger
           render={
-            <Txt as="h2" variant="card-title-strong" className="min-w-0 truncate">
+            <Txt as="h2" variant="card-title-strong" truncate className="min-w-0">
               {getSpanTitle(span)}
             </Txt>
           }
@@ -228,9 +229,11 @@ function SpanIdentity({ span }: { span: SpanRecord }) {
       <Tooltip>
         <TooltipTrigger
           render={
-            <Txt as="span" variant="body-sm" tone="muted" className="shrink-0 cursor-help tabular-nums" tabIndex={0}>
-              {durationMs == null ? studioT('Running') : formatDuration(durationMs)}
-            </Txt>
+            <span tabIndex={0} className="shrink-0 cursor-help">
+              <Txt as="span" variant="body-sm" tone="muted" numeric>
+                {durationMs == null ? studioT('Running') : formatDuration(durationMs)}
+              </Txt>
+            </span>
           }
         />
         <TooltipContent>
@@ -245,8 +248,8 @@ function SpanIdentity({ span }: { span: SpanRecord }) {
         </Badge>
       )}
       {retries > 0 && (
-        <Badge size="xs" variant="warning" className="shrink-0 tabular-nums">
-          {retries === 1 ? studioT('Retried once') : studioT('Retried {value}×', { value: retries })}
+        <Badge size="xs" variant="warning" numeric className="shrink-0">
+          {retries === 1 ? studioT('Retried once') : studioT('Retried {value0}×', { value0: retries })}
         </Badge>
       )}
     </div>
@@ -618,9 +621,7 @@ function Payload({
           variant="ghost"
         />
       </div>
-      <div className="min-w-0 [&_[data-slot=message]]:my-0">
-        {shown === 'rich' ? children : <SpanPayloadJson value={raw} foldNested />}
-      </div>
+      <div className="min-w-0">{shown === 'rich' ? children : <SpanPayloadJson value={raw} foldNested />}</div>
     </div>
   );
 }

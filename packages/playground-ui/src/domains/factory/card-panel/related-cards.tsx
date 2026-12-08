@@ -1,9 +1,10 @@
 import type { InstalledBoardInfo, WorkItem } from '@mastra/client-js';
-
 import { PanelHeading } from '..';
 import type { PullRequestSubscription } from '..';
+
 import { CappedRows } from './capped-rows';
 import { CardPanelRelatedCardLink } from './related-card-link';
+import { t as studioT } from '@/lib/i18n';
 
 export function RelatedCards({
   related,
@@ -22,7 +23,7 @@ export function RelatedCards({
   if (related.length === 0) return null;
   return (
     <div className="flex flex-col gap-0.5">
-      <PanelHeading detail={related.length}>Related cards</PanelHeading>
+      <PanelHeading detail={related.length}>{studioT('Related cards')}</PanelHeading>
       <CappedRows
         items={related}
         render={item => (

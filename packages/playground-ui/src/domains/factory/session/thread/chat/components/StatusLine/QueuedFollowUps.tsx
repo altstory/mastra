@@ -1,6 +1,5 @@
 import { useChatRuntime } from '../../context/useChatRuntime';
-
-const statusItem = 'inline-flex items-center gap-1 text-muted-foreground [&_svg]:text-subtle-foreground';
+import { t as studioT } from '@/lib/i18n';
 
 /** Count of queued follow-up messages, shown only when work is pending. */
 export function QueuedFollowUps() {
@@ -8,5 +7,9 @@ export function QueuedFollowUps() {
 
   if ((followUpCount ?? 0) <= 0) return null;
 
-  return <span className={statusItem}>{followUpCount} queued</span>;
+  return (
+    <span>
+      {followUpCount} {studioT('queued')}
+    </span>
+  );
 }

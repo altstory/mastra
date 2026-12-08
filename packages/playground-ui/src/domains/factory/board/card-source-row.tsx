@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
-
 import { CARD_SOURCES, outboundArrowClass } from './card-sources';
 import type { CardSource } from './card-sources';
 
 import { Badge } from '@/ds/components/Badge';
 import { Button } from '@/ds/components/Button';
+
 import { IconArrowUpRight } from '@/ds/icons/central/IconArrowUpRight';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 /** The brand mark of where a card came from; decorative, the label is read out beside it. */
@@ -18,7 +20,12 @@ export function CardSourceIcon({ source, className }: { source: CardSource; clas
 export function SourceStateBadge({ state, className }: { state: string | undefined; className?: string }) {
   if (!state) return null;
   return (
-    <Badge size="xs" variant="neutral" className={cn('shrink-0', className)} aria-label={`Source state: ${state}`}>
+    <Badge
+      size="xs"
+      variant="neutral"
+      className={cn('shrink-0', className)}
+      aria-label={studioT('Source state: {value0}', { value0: state })}
+    >
       {state}
     </Badge>
   );
@@ -48,7 +55,7 @@ export function CardSourceRow({ reference, url, state, labels }: CardSourceRowPr
               variant="ghost"
               size="sm"
               className="group/outbound min-w-0"
-              aria-label={`Open ${reference}`}
+              aria-label={studioT('Open {value0}', { value0: reference })}
             >
               <span className="truncate">{reference}</span>
             </Button>

@@ -17,6 +17,7 @@ import { IconCodeBrackets } from '@/ds/icons/central/IconCodeBrackets';
 import { overlaySurfaceStyle } from '@/ds/primitives/raised-surface';
 import { keyboardShortcutLabel, useIsApplePlatform } from '@/hooks/use-keyboard-shortcut-label';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 const icons: Record<FormattingAction['id'], ReactNode> = {
@@ -90,12 +91,12 @@ function FormattingButtons({
         variant={turnIntoOpen ? 'subtle' : 'ghost'}
         iconEnd={<TriggerChevron />}
         aria-expanded={turnIntoOpen}
-        tooltip="Turn into"
+        tooltip={studioT('Turn into')}
         tabIndex={-1}
         onMouseDown={keepEditorFocus}
         onClick={event => onTurnInto(event.currentTarget)}
       >
-        {currentBlock(state)?.label ?? 'Turn into'}
+        {currentBlock(state)?.label ?? studioT('Turn into')}
       </Button>
       {formattingActions.map(action => {
         const active = action.isActive(state);

@@ -2,6 +2,7 @@ import type { CatalogTool } from './catalog-tool';
 import { Badge } from '@/ds/components/Badge';
 import { Checkbox } from '@/ds/components/Checkbox';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 export function CatalogRow({
   tool,
@@ -24,11 +25,11 @@ export function CatalogRow({
           </Txt>
           {tool.connected ? (
             <Badge variant="success" emphasis="subtle" size="sm">
-              Connected
+              {studioT('Connected')}
             </Badge>
           ) : null}
         </span>
-        <Txt as="span" variant="caption" tone="muted" className="truncate">
+        <Txt as="span" variant="caption" tone="muted" truncate>
           {tool.description}
         </Txt>
       </span>

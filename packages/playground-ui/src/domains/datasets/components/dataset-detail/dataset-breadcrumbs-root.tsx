@@ -1,8 +1,8 @@
-import { t as studioT } from '@/lib/i18n';
 import type { ReactNode } from 'react';
 import { Breadcrumb, Crumb } from '@/ds/components/Breadcrumb';
 import { DatasetsIcon } from '@/ds/icons/DatasetsIcon';
 import { useLinkComponent } from '@/lib/framework';
+import { t as studioT } from '@/lib/i18n';
 
 export interface DatasetBreadcrumbsProps {
   /** Where the "Datasets" crumb links to. */
@@ -15,7 +15,7 @@ export interface DatasetBreadcrumbsProps {
 export function DatasetBreadcrumbsRoot({ datasetsHref, children }: DatasetBreadcrumbsProps) {
   const { Link } = useLinkComponent();
   return (
-    <Breadcrumb label={studioT('Breadcrumb')} className="min-w-0 flex-1 overflow-hidden" listClassName="min-w-0">
+    <Breadcrumb label={studioT('Breadcrumb')} className="flex-1">
       <Crumb as={Link} href={datasetsHref} icon={<DatasetsIcon />}>
         {studioT('Datasets')}
       </Crumb>

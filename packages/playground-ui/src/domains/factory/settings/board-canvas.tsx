@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import type {
   InstalledBoardInfo,
   IntakeDryRunResponse,
@@ -43,6 +42,7 @@ import type { PhaseRunners } from './phase-runners';
 import { useBoardDraft } from './use-board-draft';
 import { useUnfinishedFields } from './use-unfinished-fields';
 import { EmptyState } from '@/ds/components/EmptyState';
+import { t as studioT } from '@/lib/i18n';
 
 /** Why the draft can't be saved yet, or undefined when it can. */
 function saveHold(draft: BoardDraft, toFix: readonly StoredPhaseInfo[]): string | undefined {
@@ -274,7 +274,7 @@ function BoardCanvasRoot({
           </>
         }
       >
-        <div className="flex flex-col gap-14">
+        <div className="flex flex-col gap-16">
           <BoardSettingsPhaseFlow
             factoryId={factoryId}
             boardId={boardId}
@@ -362,7 +362,7 @@ function BoardCanvasUnavailable({ boardId }: { boardId: string }) {
     <BoardCanvasStatus boardId={boardId}>
       <EmptyState
         variant="fill"
-        titleSlot={<span role="alert">Board unavailable: this board is not installed.</span>}
+        titleSlot={<span role="alert">{studioT('Board unavailable: this board is not installed.')}</span>}
       />
     </BoardCanvasStatus>
   );

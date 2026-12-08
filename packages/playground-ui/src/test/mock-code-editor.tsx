@@ -1,3 +1,4 @@
+import { t as studioT } from '@/lib/i18n';
 /**
  * Stand-in for `@uiw/react-codemirror`: a textarea named "Code editor" that tests drive with `fireEvent.change`.
  *
@@ -14,7 +15,7 @@ export default function MockCodeEditor({
 }) {
   return (
     <textarea
-      aria-label="Code editor"
+      aria-label={studioT('Code editor')}
       value={value}
       onChange={event => onChange?.(event.target.value)}
       readOnly={editable === false}

@@ -11,6 +11,7 @@ import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
 import { IconLock } from '@/ds/icons/central/IconLock';
 import { focusRing } from '@/ds/primitives/transitions';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 const KINDS: Record<BoardPhaseKind, { label: string; meaning: string }> = {
@@ -75,7 +76,7 @@ export function PhaseHeader({
         <span className="grid size-icon-md shrink-0 place-items-center">
           <BoardStageIcon stage={phase.key} kind={phaseIconKind(boardId, phase.kind)} decorative />
         </span>
-        <Txt as="h2" variant="card-title-strong" className="min-w-0 truncate">
+        <Txt as="h2" variant="card-title-strong" truncate className="min-w-0">
           <InlineText
             value={phase.name}
             label={studioT('Phase name')}
@@ -144,7 +145,7 @@ export function PhaseHeader({
             </SelectContent>
           </Select>
         )}
-        <Txt as="span" variant="caption" tone="muted" className="ml-auto shrink-0 tabular-nums">
+        <Txt as="span" variant="caption" tone="muted" numeric className="ml-auto shrink-0">
           {total === undefined ? null : (
             <>
               {total}
@@ -162,7 +163,8 @@ export function PhaseHeader({
         </Button>
       </div>
       {(description || !readOnly) && (
-        <div className="pl-7.5">
+        // The title row's inset, icon column and gap: the description starts under the title.
+        <div className="pl-[calc(var(--spacing)*1+var(--spacing-icon-md)+var(--spacing)*2)]">
           <InlineText
             value={description}
             label={studioT('Phase description')}

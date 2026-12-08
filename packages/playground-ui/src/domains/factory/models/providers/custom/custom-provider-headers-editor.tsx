@@ -8,9 +8,10 @@ import { Input } from '@/ds/components/Input';
 import { Txt } from '@/ds/components/Txt';
 import { IconEyeOpen } from '@/ds/icons/central/IconEyeOpen';
 import { IconEyeSlash } from '@/ds/icons/central/IconEyeSlash';
-
 import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
 import { TrashIcon } from '@/ds/icons/TrashIcon';
+
+import { t as studioT } from '@/lib/i18n';
 
 /** One header: name, value, whether the value is secret, and remove. */
 function HeaderRow({
@@ -30,8 +31,8 @@ function HeaderRow({
     <li className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto_auto]">
       <Input
         id={headerInputId({ key: header.key, input: 'name' })}
-        aria-label={`${label} name`}
-        placeholder="Name"
+        aria-label={studioT('{value0} name', { value0: label })}
+        placeholder={studioT('Name')}
         autoComplete="off"
         spellCheck={false}
         className="col-span-3 sm:col-span-1"
@@ -40,11 +41,11 @@ function HeaderRow({
       />
       <Input
         id={headerInputId({ key: header.key, input: 'value' })}
-        aria-label={`${label} value`}
+        aria-label={studioT('{value0} value', { value0: label })}
         // A secret value is masked while typed, as it is write-only once saved.
         type={header.secret ? 'password' : 'text'}
         // The saved value is never sent to the browser, so an empty field stands for it.
-        placeholder={hasSavedSecret(header) ? 'Saved. Type to replace.' : 'Value'}
+        placeholder={hasSavedSecret(header) ? studioT('Saved. Type to replace.') : studioT('Value')}
         autoComplete="off"
         spellCheck={false}
         value={header.value}
@@ -53,14 +54,21 @@ function HeaderRow({
       <Button
         variant="ghost"
         size="icon-md"
-        aria-label={`Keep header ${index + 1} value secret`}
+        aria-label={studioT('Keep header {value0} value secret', { value0: index + 1 })}
         aria-pressed={header.secret}
-        tooltip={header.secret ? 'Secret: not shown again after saving' : 'Plain: shown when you edit'}
+        tooltip={
+          header.secret ? studioT('Secret: not shown again after saving') : studioT('Plain: shown when you edit')
+        }
         onClick={() => onChange({ ...header, secret: !header.secret })}
       >
         {header.secret ? <IconEyeSlash /> : <IconEyeOpen />}
       </Button>
-      <Button variant="ghost" size="icon-md" aria-label={`Remove header ${index + 1}`} onClick={onRemove}>
+      <Button
+        variant="ghost"
+        size="icon-md"
+        aria-label={studioT('Remove header {value0}', { value0: index + 1 })}
+        onClick={onRemove}
+      >
         <TrashIcon />
       </Button>
     </li>
@@ -103,10 +111,10 @@ export function CustomProviderHeadersEditor({
   };
 
   return (
-    <Fieldset className="gap-2">
-      <FieldsetLegend>Custom headers</FieldsetLegend>
+    <Fieldset>
+      <FieldsetLegend>{studioT('Custom headers')}</FieldsetLegend>
       <Txt as="p" variant="caption" tone="muted" className="-mt-1">
-        Sent on every call to this endpoint. Secret values cannot be read back after saving.
+        {studioT('Sent on every call to this endpoint. Secret values cannot be read back after saving.')}
       </Txt>
       {headers.length > 0 && (
         <ul className="flex flex-col gap-3 sm:gap-1.5">
@@ -130,7 +138,7 @@ export function CustomProviderHeadersEditor({
           disabled={headers.length >= MAX_CUSTOM_HEADERS}
           onClick={add}
         >
-          Add header
+          {studioT('Add header')}
         </Button>
       </div>
     </Fieldset>

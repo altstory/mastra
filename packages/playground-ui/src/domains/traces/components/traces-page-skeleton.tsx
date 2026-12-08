@@ -3,6 +3,7 @@ import type { TraceColumnPreferences } from '../trace-list-columns';
 import { traceListColumns } from './traces-list/trace-list-column-sets';
 import { DataListSkeleton } from '@/ds/components/DataList';
 import { Skeleton } from '@/ds/components/Skeleton';
+import { t as studioT } from '@/lib/i18n';
 
 export type TracesPageSkeletonProps = {
   columnPreferences?: TraceColumnPreferences;
@@ -21,17 +22,17 @@ export function TracesPageSkeleton({ columnPreferences = DEFAULT_TRACE_COLUMN_PR
     <div
       className="flex h-full min-h-0 flex-col gap-4"
       role="status"
-      aria-label="Loading traces"
+      aria-label={studioT('Loading traces')}
       data-testid="traces-page-skeleton"
     >
       <div className="flex min-h-control-md flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1">
-          <Skeleton className="h-control-sm w-38 rounded-full" />
-          <Skeleton className="h-control-sm w-48 rounded-full" />
+          <Skeleton shape="pill" className="h-control-sm w-38" />
+          <Skeleton shape="pill" className="h-control-sm w-48" />
         </div>
         <div className="flex items-center gap-8">
-          <Skeleton className="h-control-sm w-24 rounded-full" />
-          <Skeleton className="h-control-sm w-20 rounded-full" />
+          <Skeleton shape="pill" className="h-control-sm w-24" />
+          <Skeleton shape="pill" className="h-control-sm w-20" />
         </div>
       </div>
       <DataListSkeleton columns={columns} fit="container" />

@@ -1,13 +1,14 @@
 import * as React from 'react';
 import type { RuleValueInputProps } from './types';
 import { Input } from '@/ds/components/Input/input';
+import { InputNumber, InputNumberGroup, InputNumberInput } from '@/ds/components/InputNumber/input-number';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ds/components/Select/select';
 import { Icon } from '@/ds/icons';
 import { IconFontStyle } from '@/ds/icons/central/IconFontStyle';
 import { IconHashtag } from '@/ds/icons/central/IconHashtag';
 import { IconToggle } from '@/ds/icons/central/IconToggle';
 import { t as studioT, useLocale } from '@/lib/i18n';
-import { InputNumber, InputNumberGroup, InputNumberInput } from '@/ds/components/InputNumber/input-number';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ds/components/Select/select';
+
 import { cn } from '@/lib/utils';
 
 /**
@@ -82,7 +83,7 @@ const BooleanValueInput: React.FC<BaseInputProps> = ({ value, onChange, classNam
 
   return (
     <Select value={booleanToString(value)} onValueChange={handleChange}>
-      <SelectTrigger size="sm" aria-label="Value" className={cn('w-fit', className)}>
+      <SelectTrigger size="sm" aria-label={studioT('Value')} className={cn('w-fit', className)}>
         <SelectValue placeholder={studioT('Select value')} />
       </SelectTrigger>
       <SelectContent>
@@ -117,7 +118,7 @@ const NumberValueInput: React.FC<BaseInputProps> = ({ value, onChange, placehold
       className={cn('w-40 max-w-full', className)}
     >
       <InputNumberGroup size="sm">
-        <InputNumberInput aria-label="Value" placeholder={placeholder || studioT('Enter number')} />
+        <InputNumberInput aria-label={studioT('Value')} placeholder={placeholder || studioT('Enter number')} />
       </InputNumberGroup>
     </InputNumber>
   );
@@ -133,7 +134,7 @@ const TextValueInput: React.FC<BaseInputProps> = ({ value, onChange, placeholder
       value={valueToString(value)}
       onChange={handleChange}
       placeholder={placeholder || studioT('Enter value')}
-      aria-label="Value"
+      aria-label={studioT('Value')}
       className={cn('w-40 max-w-full', className)}
       size="sm"
     />
@@ -153,7 +154,7 @@ const ArrayValueInput: React.FC<BaseInputProps> = ({ value, onChange, placeholde
       value={valueToString(value)}
       onChange={handleChange}
       placeholder={placeholder || studioT('Enter values (comma-separated)')}
-      aria-label="Values"
+      aria-label={studioT('Values')}
       className={cn('w-56 max-w-full', className)}
       size="sm"
     />

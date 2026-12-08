@@ -4,6 +4,7 @@ import { FeedbackThreadItem } from './feedback-thread-item';
 import { CommentList } from '@/ds/components/Comment';
 import { Notice } from '@/ds/components/Notice';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 const DELETE_FAILED_MESSAGE = 'Could not delete feedback. Please try again.';
 
@@ -25,8 +26,8 @@ export function FeedbackThreadItems({ items, onDelete, onMarkReviewed }: Feedbac
   const { variant } = useFeedbackThread();
   if (items.length === 0) {
     return (
-      <Txt variant="body" tone="muted" className="text-center">
-        No feedback yet
+      <Txt variant="body" tone="muted" align="center">
+        {studioT('No feedback yet')}
       </Txt>
     );
   }

@@ -3,6 +3,7 @@ import { PanelRow } from '../panel-parts';
 import type { PanelAgent } from './types';
 import { Badge } from '@/ds/components/Badge';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/ds/components/Select';
+import { t as studioT } from '@/lib/i18n';
 
 const DEFAULT_AGENT = '__default__';
 
@@ -35,7 +36,7 @@ export function PhaseAgent({
   const missing = named !== undefined && defaultAgent !== undefined && !listed;
   const options = [
     // Without the list the default agent has no name to show yet.
-    { value: DEFAULT_AGENT, label: defaultAgent ? agentLabel(defaultAgent) : 'Default agent' },
+    { value: DEFAULT_AGENT, label: defaultAgent ? agentLabel(defaultAgent) : studioT('Default agent') },
     ...others.map(agent => ({ value: agent.id, label: agentLabel(agent) })),
     // An agent out of the list stays picked, so the picker shows what the phase points at.
     ...(named !== undefined && !listed ? [{ value: named, label: named }] : []),
@@ -43,12 +44,12 @@ export function PhaseAgent({
   const picked = named ?? DEFAULT_AGENT;
 
   return (
-    <PanelRow label="Agent">
+    <PanelRow label={studioT('Agent')}>
       {/* Takes the row's free width, so a long name truncates and the label keeps its own. */}
       <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
         {missing && (
           <Badge id={notFoundId} variant="destructive" size="sm">
-            Not found
+            {studioT('Not found')}
           </Badge>
         )}
         <Select
@@ -64,7 +65,7 @@ export function PhaseAgent({
           <SelectTrigger
             size="sm"
             variant="ghost"
-            aria-label={`${phaseName} agent`}
+            aria-label={studioT('{value0} agent', { value0: phaseName })}
             aria-describedby={missing ? notFoundId : undefined}
             className="w-auto min-w-0"
           >

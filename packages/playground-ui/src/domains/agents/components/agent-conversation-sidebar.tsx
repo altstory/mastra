@@ -1,10 +1,11 @@
-import { t as studioT } from '@/lib/i18n';
 import type { ReactNode } from 'react';
 import { Kbd } from '@/ds/components/Kbd';
 import { ThreadList, ThreadListSeparator } from '@/ds/components/ThreadList';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ds/components/Tooltip';
 import { Icon } from '@/ds/icons';
 import { useIsMobile } from '@/hooks/use-is-mobile';
+import { t as studioT } from '@/lib/i18n';
+
 import { PanelEdgeIcon } from '@/lib/resize/panel-edge-icon';
 import { panelIconButtonClass } from '@/lib/resize/panel-icon-button';
 import { cn } from '@/lib/utils';
@@ -29,7 +30,8 @@ export const AgentConversationSidebar = ({
 
   return (
     <ThreadList embedded={embedded}>
-      <div className="flex items-center gap-1 pt-[3px]">
+      {/* Lines the hide button up with the collapsed panel's expand button: its top-2 less the list's p-1 and border. */}
+      <div className="flex items-center gap-1 pt-[calc(var(--spacing)*2-var(--spacing)*1-1px)]">
         {newThreadSlot}
         {onCollapse && !isMobile && (
           <Tooltip>

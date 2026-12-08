@@ -40,7 +40,7 @@ export function RequestContextForm({ requestContextSchema, onChange }: RequestCo
   return (
     <Fieldset>
       <FieldsetLegend>{studioT('Request context')}</FieldsetLegend>
-      <DynamicForm schema={zodSchema} onValuesChange={onChange} className="[&_button[type=submit]]:hidden" />
+      <DynamicForm schema={zodSchema} onValuesChange={onChange} />
     </Fieldset>
   );
 }

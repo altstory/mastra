@@ -1,8 +1,8 @@
 import { useRef } from 'react';
 import type { ReactNode } from 'react';
-
 import { AvailableRepositories } from './available-repositories';
 import type { RepositoryProvider } from './repository-list';
+
 import { Button } from '@/ds/components/Button';
 import {
   Dialog,
@@ -11,11 +11,13 @@ import {
   DialogContent,
   DialogFooter,
   DialogHeader,
+  DialogSection,
   DialogTitle,
 } from '@/ds/components/Dialog';
 import { Notice } from '@/ds/components/Notice';
 import { SearchInput } from '@/ds/components/SearchInput';
 import { IconArrowRotateClockwise } from '@/ds/icons/central/IconArrowRotateClockwise';
+import { t as studioT } from '@/lib/i18n';
 
 export interface AddRepositoryOption {
   /** Unique across providers. */
@@ -67,7 +69,7 @@ export function AddRepositoryDialog({
   unavailableMessage,
   emptyMessage,
   onRefresh,
-  refreshLabel = 'Refresh repositories',
+  refreshLabel = studioT('Refresh repositories'),
   refreshing,
   searchAction,
   footerAction,
@@ -81,12 +83,12 @@ export function AddRepositoryDialog({
     <Dialog open={open} onOpenChange={onOpenChange} pending={adding}>
       <DialogContent initialFocus={searchInput} showCloseButton={!adding}>
         <DialogHeader>
-          <DialogTitle>Add repository</DialogTitle>
+          <DialogTitle>{studioT('Add repository')}</DialogTitle>
         </DialogHeader>
-        <div className="flex shrink-0 items-center gap-2 px-5 py-2">
+        <DialogSection>
           <SearchInput
-            label="Search repositories"
-            placeholder="Search repositories"
+            label={studioT('Search repositories')}
+            placeholder={studioT('Search repositories')}
             value={query}
             onValueChange={onQueryChange}
             ref={searchInput}
@@ -106,7 +108,7 @@ export function AddRepositoryDialog({
               <IconArrowRotateClockwise />
             </Button>
           )}
-        </div>
+        </DialogSection>
         <DialogBody>
           {error && <Notice variant="destructive">{error}</Notice>}
           {notices}
@@ -121,7 +123,7 @@ export function AddRepositoryDialog({
         </DialogBody>
         <DialogFooter>
           {footerAction && <div className="mr-auto">{footerAction}</div>}
-          <DialogCancel>Cancel</DialogCancel>
+          <DialogCancel>{studioT('Cancel')}</DialogCancel>
         </DialogFooter>
       </DialogContent>
     </Dialog>

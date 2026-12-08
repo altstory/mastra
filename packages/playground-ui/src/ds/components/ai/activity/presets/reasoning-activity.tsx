@@ -25,9 +25,7 @@ export function ReasoningActivity({ defaultOpen = true, showPreview = false, ...
       defaultOpen={defaultOpen}
       aria-label={studioT('Reasoning')}
     >
-      {hasReasoningText(content) && (
-        <ReasoningText content={content} className="text-caption text-muted-foreground [&_p]:my-0.5" />
-      )}
+      {hasReasoningText(content) && <ReasoningText content={content} size="caption" />}
     </ActivityItem>
   );
 }

@@ -50,9 +50,11 @@ export function ScheduleTriggersList({
 
   if (triggers.length === 0) {
     return (
-      <Txt variant="body" tone="muted" className="p-4">
-        {studioT('No trigger history yet.')}
-      </Txt>
+      <div className="p-4">
+        <Txt variant="body" tone="muted">
+          {studioT('No trigger history yet.')}
+        </Txt>
+      </div>
     );
   }
 
@@ -78,7 +80,7 @@ export function ScheduleTriggersList({
         const isLinked = isTriggerLinked(t);
         if (isLinked) interactiveIndex += 1;
         const runIdLabel = (
-          <Txt as="span" variant="caption" font="mono" tone={isLinked ? 'ink' : 'muted'} className="whitespace-nowrap">
+          <Txt as="span" variant="caption" font="mono" tone={isLinked ? 'ink' : 'muted'} wrap="nowrap">
             {t.runId}
           </Txt>
         );
@@ -90,23 +92,16 @@ export function ScheduleTriggersList({
             <DataList.Cell>
               <span className="inline-flex items-center gap-2">
                 {isPublishFailure ? (
-                  <Txt
-                    as="span"
-                    variant="caption"
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap text-destructive-foreground"
-                  >
-                    <IconExclamationTriangle />
-                    {studioT('publish failed')}
-                  </Txt>
+                  <span className="inline-flex items-center gap-1.5">
+                    <IconExclamationTriangle tone="destructive" className="size-icon-sm" />
+                    <Txt as="span" variant="caption" tone="destructive" wrap="nowrap">
+                      {studioT('publish failed')}
+                    </Txt>
+                  </span>
                 ) : t.run ? (
                   <WorkflowRunStatusInline status={t.run.status} />
                 ) : (
-                  <Txt
-                    as="span"
-                    variant="caption"
-                    tone="muted"
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap"
-                  >
+                  <Txt as="span" variant="caption" tone="muted" wrap="nowrap">
                     {studioT('pending')}
                   </Txt>
                 )}

@@ -1,12 +1,12 @@
-import { t as studioT } from '@/lib/i18n';
 import type { CustomProviderInfo } from '@mastra/client-js';
-
 import { useState } from 'react';
 import type { CustomProviderActions } from '../provider-actions';
+
 import { SCOPE_AUDIENCE } from '../provider-credential';
 import type { CredentialScope } from '../provider-credential';
 import { CustomProviderForm } from './custom-provider-form';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/ds/components/Dialog';
+import { t as studioT } from '@/lib/i18n';
 
 /** Adds a custom OpenAI-compatible endpoint to a provider list, or edits one in it. It cannot close mid-save. */
 export function CustomProviderDialog({
@@ -29,9 +29,12 @@ export function CustomProviderDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {provider ? studioT('Edit {value0}', { value0: provider.name }) : 'Add custom endpoint'}
+            {provider ? studioT('Edit {value0}', { value0: provider.name }) : studioT('Add custom endpoint')}
           </DialogTitle>
-          <DialogDescription>Any OpenAI-compatible API. {SCOPE_AUDIENCE[savedAt]}</DialogDescription>
+          <DialogDescription>
+            {studioT('Any OpenAI-compatible API.')}
+            {SCOPE_AUDIENCE[savedAt]}
+          </DialogDescription>
         </DialogHeader>
         <CustomProviderForm
           provider={provider}

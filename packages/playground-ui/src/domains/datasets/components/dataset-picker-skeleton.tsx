@@ -1,8 +1,8 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { Field, FieldLabel } from '@/ds/components/Field';
 import { Select, SelectTrigger, SelectValue } from '@/ds/components/Select';
+import { t as studioT } from '@/lib/i18n';
 
 /** The dataset field while the host loads the datasets. */
 export function DatasetPickerSkeleton() {

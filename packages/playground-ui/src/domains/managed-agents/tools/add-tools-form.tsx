@@ -6,6 +6,8 @@ import { DialogBody, DialogFooter } from '@/ds/components/Dialog';
 import { SearchInput } from '@/ds/components/SearchInput';
 import { Txt } from '@/ds/components/Txt';
 import { SettingsContainer } from '@/ds/new/settings/settings-container';
+import { t as studioT } from '@/lib/i18n';
+
 import { rankBySearch } from '@/lib/search/search-score';
 
 export function AddToolsForm({
@@ -32,9 +34,14 @@ export function AddToolsForm({
   return (
     <>
       <DialogBody>
-        <SearchInput label="Search tools" placeholder="Search tools" value={query} onValueChange={setQuery} />
+        <SearchInput
+          label={studioT('Search tools')}
+          placeholder={studioT('Search tools')}
+          value={query}
+          onValueChange={setQuery}
+        />
         {shown.length > 0 ? (
-          <SettingsContainer aria-label="Available tools" role="group">
+          <SettingsContainer aria-label={studioT('Available tools')} role="group">
             {shown.map(tool => (
               <CatalogRow
                 key={tool.id}
@@ -46,14 +53,15 @@ export function AddToolsForm({
           </SettingsContainer>
         ) : (
           <Txt variant="body-sm" tone="muted">
-            No tools match “{query}”.
+            {studioT('No tools match “')}
+            {query}”.
           </Txt>
         )}
       </DialogBody>
       <DialogFooter>
-        <Button onClick={onCancel}>Cancel</Button>
+        <Button onClick={onCancel}>{studioT('Cancel')}</Button>
         <Button variant="primary" disabled={picked.length === 0} onClick={() => onAdd(picked)}>
-          {picked.length > 1 ? `Add ${picked.length} tools` : 'Add tool'}
+          {picked.length > 1 ? studioT('Add {value0} tools', { value0: picked.length }) : studioT('Add tool')}
         </Button>
       </DialogFooter>
     </>

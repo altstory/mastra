@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
-
 import { SourceDescriptionLines } from './card-description';
 import { overviewSectionClass } from './session-layout';
+
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 export function SectionLoadError({ children }: { children: string }) {
   return (
-    <Txt variant="caption" tone="muted" className="m-0 px-2">
+    <Txt variant="caption" tone="muted" className="mx-2">
       {children}
     </Txt>
   );
@@ -16,7 +17,7 @@ export function SectionLoadError({ children }: { children: string }) {
 export function OverviewSkeleton({ workspace }: { workspace?: ReactNode }) {
   return (
     <>
-      <section role="status" aria-label="Loading overview" className={overviewSectionClass}>
+      <section role="status" aria-label={studioT('Loading overview')} className={overviewSectionClass}>
         <SourceDescriptionLines />
       </section>
       {workspace}
@@ -43,7 +44,7 @@ export interface CardOverviewProps {
 export function CardOverview({ reference, source, description, automation, workspace, activity }: CardOverviewProps) {
   return (
     <>
-      <section aria-label="Card" className={`${overviewSectionClass} empty:hidden`}>
+      <section aria-label={studioT('Card')} className={`${overviewSectionClass} empty:hidden`}>
         {reference}
         {source}
         {description}
@@ -51,7 +52,7 @@ export function CardOverview({ reference, source, description, automation, works
       {automation}
       {workspace}
       {activity ? (
-        <section aria-label="Card activity" className={overviewSectionClass}>
+        <section aria-label={studioT('Card activity')} className={overviewSectionClass}>
           {activity}
         </section>
       ) : null}

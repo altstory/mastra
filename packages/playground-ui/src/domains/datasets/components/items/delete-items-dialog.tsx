@@ -1,5 +1,4 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { useState } from 'react';
 import { AlertDialog } from '@/ds/components/AlertDialog';
@@ -7,6 +6,7 @@ import { Button } from '@/ds/components/Button';
 import { Notice } from '@/ds/components/Notice';
 import { TrashIcon } from '@/ds/icons/TrashIcon';
 import { usePendingAction } from '@/hooks/use-pending-action';
+import { t as studioT } from '@/lib/i18n';
 import { pluralize } from '@/lib/string';
 
 export function DeleteItemsDialog({
@@ -41,7 +41,10 @@ export function DeleteItemsDialog({
         </AlertDialog.Header>
         {deletion.failed && failure && (
           <Notice variant="destructive" role="alert">
-            <Notice.Message>Could not delete the items: {failure}</Notice.Message>
+            <Notice.Message>
+              {studioT('Could not delete the items:')}
+              {failure}
+            </Notice.Message>
           </Notice>
         )}
         <AlertDialog.Footer>

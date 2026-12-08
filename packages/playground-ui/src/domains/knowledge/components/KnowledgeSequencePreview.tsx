@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import type { Ref } from 'react';
-
 import { SEQUENCE_PREVIEW_LIMIT, sequenceItemText } from '../lib/sequencePreview';
 import type { SequencePreview } from '../lib/sequencePreview';
+
 import type { KnowledgePagePayload } from '../pageTypes';
 import type { KnowledgeExplorerSequenceItem } from './KnowledgePageExplorer';
-
 import { Badge } from '@/ds/components/Badge';
 import { Txt } from '@/ds/components/Txt';
+
 import { IconFileText } from '@/ds/icons/central/IconFileText';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 const shortTime = new Intl.DateTimeFormat(undefined, {
@@ -71,7 +73,7 @@ export function KnowledgeSequenceItemLine({
   return (
     <>
       <ItemMarker item={item} orderBy={orderBy} slot={slot} />
-      {item.pageId ? <IconFileText aria-hidden className="size-icon-xs shrink-0 text-muted-foreground" /> : null}
+      {item.pageId ? <IconFileText aria-hidden tone="muted" className="size-icon-xs shrink-0" /> : null}
       {item.type ? (
         <Badge variant="neutral" size="sm">
           {item.type}
@@ -86,8 +88,12 @@ export function KnowledgeSequenceItemLine({
 export function KnowledgeSequenceMoreLabel({ count }: { count: number }) {
   return (
     <span className="flex items-center gap-1.5">
-      {count > 0 ? <span data-testid="knowledge-sequence-more-count">{count} more</span> : null}
-      <span className="underline-offset-2 hover:underline">Open list</span>
+      {count > 0 ? (
+        <span data-testid="knowledge-sequence-more-count">
+          {count} {studioT('more')}
+        </span>
+      ) : null}
+      <span className="underline-offset-2 hover:underline">{studioT('Open list')}</span>
     </span>
   );
 }
@@ -116,12 +122,12 @@ export function KnowledgeSequencePreviewList({
     <div className="flex flex-col gap-1" data-testid="knowledge-sequence-preview">
       {pending && !preview ? (
         <Txt as="p" variant="meta" tone="muted">
-          Loading items…
+          {studioT('Loading items…')}
         </Txt>
       ) : null}
       {preview && shown.length === 0 ? (
         <Txt as="p" variant="meta" tone="muted">
-          No items yet.
+          {studioT('No items yet.')}
         </Txt>
       ) : null}
       {shown.length > 0 ? (
@@ -167,7 +173,7 @@ export function KnowledgeSequencePreviewCard({
   return (
     <section
       ref={ref}
-      aria-label={`${sequence.name} items`}
+      aria-label={studioT('{value0} items', { value0: sequence.name })}
       data-testid="knowledge-sequence-card"
       className={cn(
         'flex max-h-[35%] flex-col gap-1 overflow-y-auto rounded-md border border-border bg-card p-2 shadow-overlay',
@@ -175,11 +181,11 @@ export function KnowledgeSequencePreviewCard({
       )}
     >
       <div className="flex items-center gap-2">
-        <Txt as="h3" variant="label" tone="ink" className="min-w-0 flex-1 truncate">
+        <Txt as="h3" variant="label" tone="ink" truncate className="min-w-0 flex-1">
           {sequence.name}
           {total !== undefined ? (
             <Txt as="span" variant="meta" tone="muted" className="ml-1.5">
-              {total} {total === 1 ? 'item' : 'items'}
+              {total} {total === 1 ? studioT('item') : studioT('items')}
             </Txt>
           ) : null}
         </Txt>
@@ -190,7 +196,7 @@ export function KnowledgeSequencePreviewCard({
           className="shrink-0 rounded-sm px-1 text-caption text-muted-foreground hover:text-foreground"
           onClick={() => setCollapsed(current => !current)}
         >
-          {collapsed ? 'Show items' : 'Hide items'}
+          {collapsed ? studioT('Show items') : studioT('Hide items')}
         </button>
       </div>
       {collapsed ? null : <KnowledgeSequencePreviewList limit={3} {...list} />}

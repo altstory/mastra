@@ -1,5 +1,4 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import type { DatasetItem, UpdateDatasetItemParams } from '@mastra/client-js';
 import { useDatasetItemDraft } from '../../hooks/use-dataset-item-draft';
@@ -12,6 +11,7 @@ import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
 import { IconPencil } from '@/ds/icons/central/IconPencil';
 import { usePendingAction } from '@/hooks/use-pending-action';
+import { t as studioT } from '@/lib/i18n';
 import { toast } from '@/utils/toast';
 
 /** What an edit changes on an item; the host adds which dataset and item it is. */
@@ -99,9 +99,10 @@ export function DatasetItemEditForm({ item, onSave, onDone }: DatasetItemEditFor
 
   return (
     <>
-      <div className="mb-4">
-        <Txt as="h3" variant="heading" className="flex items-center gap-2">
-          <IconPencil className="size-icon-lg" /> {' ' + studioT('Edit Item')}
+      <div className="mb-4 flex items-center gap-1.5">
+        <IconPencil className="size-icon-lg" />
+        <Txt as="h3" variant="heading">
+          {studioT('Edit Item')}
         </Txt>
       </div>
 
@@ -117,7 +118,9 @@ export function DatasetItemEditForm({ item, onSave, onDone }: DatasetItemEditFor
           <DatasetItemFields.ToolMocks
             value={draft.toolMocks}
             onChange={edit('toolMocks')}
-            description='Ordered static mocks served in place of executing the tool. Each entry is { "toolName", "args", "output" }. Calling a mocked tool with non-matching args fails the item; unmocked tools run live.'
+            description={studioT(
+              'Ordered static mocks served in place of executing the tool. Each entry is { "toolName", "args", "output" }. Calling a mocked tool with non-matching args fails the item; unmocked tools run live.',
+            )}
             className="min-h-25"
           />
           <DatasetItemFields.RequestContext value={draft.requestContext} onChange={edit('requestContext')} />

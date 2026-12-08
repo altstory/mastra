@@ -6,8 +6,8 @@ import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
 import { IconSquareBehindSquare1 } from '@/ds/icons/central/IconSquareBehindSquare1';
 import { Icon } from '@/ds/icons/Icon';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 const badgeLabel = 'shrink-0 text-muted-foreground';
@@ -41,7 +41,7 @@ function SignalId({ id }: { id: string }) {
             />
           }
         >
-          <Badge variant="neutral" emphasis="subtle" size="sm" className="group-hover:bg-fill">
+          <Badge variant="neutral" emphasis="subtle" size="sm" interactive>
             <span className={badgeLabel}>{studioT('Signal id')}</span>
             {id.slice(0, 6)}
             <Icon size="xs">{isCopied ? <IconCheckmark2Medium /> : <IconSquareBehindSquare1 />}</Icon>

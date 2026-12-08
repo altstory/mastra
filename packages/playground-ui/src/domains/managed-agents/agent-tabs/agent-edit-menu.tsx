@@ -8,6 +8,7 @@ import { IconPencil } from '@/ds/icons/central/IconPencil';
 import { IconSettingsGear5 } from '@/ds/icons/central/IconSettingsGear5';
 import { SkillIcon } from '@/ds/icons/SkillIcon';
 import { useLinkComponent } from '@/lib/framework';
+import { t as studioT } from '@/lib/i18n';
 
 /** Channels either link to a page or open over the current one, such as a dialog on the chat. */
 type AgentEditMenuChannels =
@@ -35,38 +36,38 @@ export function AgentEditMenu({
       <DropdownMenu.Trigger
         render={
           <Button variant="ghost" size="sm" icon={<IconPencil />} iconEnd={<IconChevronDownMedium />}>
-            Edit
+            {studioT('Edit')}
           </Button>
         }
       />
       <DropdownMenu.Content align="end" className="w-56">
         <DropdownMenu.Item render={<Link href={instructionsHref} />}>
           <IconFileText />
-          Instructions
+          {studioT('Instructions')}
         </DropdownMenu.Item>
         <DropdownMenu.Item render={<Link href={toolsHref} />}>
           <IconHammer />
-          Tools and connections
+          {studioT('Tools and connections')}
         </DropdownMenu.Item>
         <DropdownMenu.Item render={<Link href={skillsHref} />}>
           <SkillIcon />
-          Skills
+          {studioT('Skills')}
         </DropdownMenu.Item>
         {onOpenChannels ? (
           <DropdownMenu.Item onClick={onOpenChannels}>
             <IconHashtag />
-            Channels and workspace
+            {studioT('Channels and workspace')}
           </DropdownMenu.Item>
         ) : (
           <DropdownMenu.Item render={<Link href={channelsHref} />}>
             <IconHashtag />
-            Channels and workspace
+            {studioT('Channels and workspace')}
           </DropdownMenu.Item>
         )}
         <DropdownMenu.Separator />
         <DropdownMenu.Item render={<Link href={settingsHref} />}>
           <IconSettingsGear5 />
-          Agent settings
+          {studioT('Agent settings')}
         </DropdownMenu.Item>
       </DropdownMenu.Content>
     </DropdownMenu>

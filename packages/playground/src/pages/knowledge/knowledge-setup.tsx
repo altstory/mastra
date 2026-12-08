@@ -1,13 +1,14 @@
 import { Button } from '@mastra/playground-ui/components/Button';
 import { EmptyState } from '@mastra/playground-ui/components/EmptyState';
 import { IconSquareArrowTopRight } from '@mastra/playground-ui/icons/central/IconSquareArrowTopRight';
+import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 
 const KNOWLEDGE_DOCS = 'https://mastra.ai/docs/knowledge/overview';
 
 /** Empty state for Studio's Knowledge page when there is nothing to browse, with a link to the Knowledge docs. */
 export function KnowledgeSetup({
-  title = 'Set up Knowledge',
-  description = 'Let your agent save and search notes across chats.',
+  title = studioT('Set up Knowledge'),
+  description = studioT('Let your agent save and search notes across chats.'),
 }: {
   title?: string;
   description?: string;
@@ -23,7 +24,7 @@ export function KnowledgeSetup({
           render={<a href={KNOWLEDGE_DOCS} target="_blank" rel="noopener noreferrer" />}
           icon={<IconSquareArrowTopRight />}
         >
-          Knowledge documentation
+          {studioT('Knowledge documentation')}
         </Button>
       }
     />

@@ -52,9 +52,7 @@ export function SignalDeltaColumn({
         style={{ color: getSignalColor(signalName) }}
       >
         <Tooltip>
-          <TooltipTrigger aria-label={signalName} className="cursor-default uppercase">
-            {label}
-          </TooltipTrigger>
+          <TooltipTrigger aria-label={signalName}>{label}</TooltipTrigger>
           <TooltipContent>{signalDescription(signalCatalog, signalName)}</TooltipContent>
         </Tooltip>
       </Txt>
@@ -71,14 +69,14 @@ export function SignalDeltaColumn({
           const card = (
             <>
               <div className="flex items-baseline justify-between gap-2">
-                <Txt aria-label={delta.label} as="span" variant="column" tone="ink" className="truncate">
+                <Txt as="span" variant="column" tone="ink" truncate title={delta.label}>
                   {delta.label}
                 </Txt>
-                <Txt as="span" variant="column" tone="ink" className="shrink-0 tabular-nums">
+                <Txt as="span" variant="column" tone="ink" numeric className="shrink-0">
                   {deltaLabel(delta.delta)}
                 </Txt>
               </div>
-              <Txt variant="caption" tone="muted" className="tabular-nums">
+              <Txt variant="caption" tone="muted" numeric>
                 {percent(delta.fromShare)} → {percent(delta.toShare)}
               </Txt>
               <ThemeCompareSparkline
@@ -96,11 +94,11 @@ export function SignalDeltaColumn({
               }`}
             >
               {themeId === undefined ? (
-                <div className="px-2.5 py-2">{card}</div>
+                <div className="px-3 py-2">{card}</div>
               ) : (
                 <button
                   aria-label={studioT('View theme details for {value0}', { value0: delta.label })}
-                  className="block w-full cursor-pointer rounded-lg px-2.5 py-2 text-left hover:border-border-strong hover:bg-white/[0.03]"
+                  className="block w-full cursor-pointer rounded-lg px-3 py-2 text-left hover:border-border-strong hover:bg-white/[0.03]"
                   onClick={() =>
                     onThemeSelect({ kind: 'theme', signalName, themeId, label: delta.label }, detailIndexFor(delta))
                   }

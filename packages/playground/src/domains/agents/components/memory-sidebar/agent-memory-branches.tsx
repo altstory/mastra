@@ -1,4 +1,5 @@
 import { useLinkComponent } from '@mastra/playground-ui/lib/framework';
+import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 import { useThreadBranches } from '@mastra/react/hooks/memory';
 import { GitFork } from 'lucide-react';
 
@@ -22,7 +23,7 @@ export function AgentMemoryBranches({ agentId, threadId }: AgentMemoryBranchesPr
 
   return (
     <div className="border-border1 border-b p-4">
-      <h3 className="text-neutral5 text-ui-md font-medium">Branches</h3>
+      <h3 className="text-neutral5 text-ui-md font-medium">{studioT('Branches')}</h3>
       {parentThread && (
         <div className="mt-2">
           <Link
@@ -30,7 +31,8 @@ export function AgentMemoryBranches({ agentId, threadId }: AgentMemoryBranchesPr
             className="text-neutral3 text-ui-sm hover:text-neutral5 flex items-center gap-1"
           >
             <GitFork className="size-icon-xs" aria-hidden />
-            Branched from {parentThread.title ?? parentThread.id}
+            {studioT('Branched from')}
+            {parentThread.title ?? parentThread.id}
           </Link>
         </div>
       )}
@@ -45,14 +47,18 @@ export function AgentMemoryBranches({ agentId, threadId }: AgentMemoryBranchesPr
                 {thread.title ?? thread.id}
               </Link>
               <span className="text-neutral3 text-ui-xs">
-                Forked {new Date(branch.branchCreatedAt).toLocaleString()}
+                {studioT('Forked')}
+                {new Date(branch.branchCreatedAt).toLocaleString()}
               </span>
             </li>
           ))}
         </ul>
       )}
       {hasMoreBranches && (
-        <p className="text-neutral3 text-ui-xs mt-2">Showing the first {branches.length} branches.</p>
+        <p className="text-neutral3 text-ui-xs mt-2">
+          {studioT('Showing the first')}
+          {branches.length} {studioT('branches.')}
+        </p>
       )}
     </div>
   );

@@ -6,6 +6,7 @@ import { THREAD_TIME_RANGE_PRESETS, useThreadsFilterBar } from '../hooks/use-thr
 import { FilterBar } from '@/ds/components/FilterBar';
 import type { FilterBarField } from '@/ds/components/FilterBar';
 import { FILTER_BAR_TIME_RANGE_FIELD_ID } from '@/ds/components/FilterBar/filter-bar-time-range';
+import { t as studioT } from '@/lib/i18n';
 
 // Items are rebuilt from tokens with `id: fieldId` (traceTokensToFilterBarItems); give the
 // draft that id so the chip survives the round trip without remounting.
@@ -54,7 +55,7 @@ export function ThreadsFilterBar({
       onValueChange={onFilterBarChange}
       createItemId={createItemId}
       maxDepth={3}
-      aria-label="Thread filters"
+      aria-label={studioT('Thread filters')}
       className="min-w-64 flex-1"
     >
       <FilterBar.Chips
@@ -77,7 +78,7 @@ export function ThreadsFilterBar({
           )
         }
       />
-      <FilterBar.Input placeholder="Filter threads" />
+      <FilterBar.Input placeholder={studioT('Filter threads')} />
     </FilterBar>
   );
 }

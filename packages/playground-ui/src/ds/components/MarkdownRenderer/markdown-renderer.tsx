@@ -8,16 +8,16 @@ import remarkCjkFriendly from 'remark-cjk-friendly';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import remend from 'remend';
-
 import { rehypeArriving } from './arriving';
+
 import { splitBlocks, splitList } from './blocks';
 import type { ListBlock } from './blocks';
 import { MarkdownTable } from './markdown-table';
 import { remarkTableMarkdown } from './table-markdown';
 import { useSettledWords } from './use-settled';
 import { CodeBlock } from '@/ds/components/CodeBlock';
-
 import { useLocale, t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 import 'katex/dist/katex.min.css';
@@ -30,9 +30,27 @@ type RehypePlugins = NonNullable<Options['rehypePlugins']>;
 type ListItem = 'tight' | 'loose';
 type MarkdownChild = NonNullable<ExtraProps['node']>['children'][number];
 
+const markdownSizes = {
+  body: '',
+  // A utility, so it also takes the caption's line height over the prose leading.
+  caption: 'text-caption',
+};
+
+const markdownTones = {
+  ink: '',
+  muted: 'text-muted-foreground',
+  /** The ink of the surface it sits on (a Notice, a tinted bubble). */
+  inherit: 'text-current',
+};
+
 export interface MarkdownRendererProps {
   children: string;
   className?: string;
+  /** Text size of the prose. `caption` for markdown set inside a detail or a fold. Defaults to `body`. */
+  size?: keyof typeof markdownSizes;
+  /** Ink of the prose. `muted` for text that steps back (a thought, a suggestion); `inherit` takes the ink of the
+   * surface it sits on. Defaults to `ink`. Headings, bold text and links keep their own ink. */
+  tone?: keyof typeof markdownTones;
   externalLinkTarget?: MarkdownExternalLinkTarget;
   /** The text is a prefix of one still being written: close the markers the stream has not reached. */
   streaming?: boolean;
@@ -66,6 +84,8 @@ export interface MarkdownRendererProps {
 export const MarkdownRenderer = memo(function MarkdownRenderer({
   children,
   className,
+  size = 'body',
+  tone = 'ink',
   externalLinkTarget = 'tab',
   streaming = false,
   tableActions = false,
@@ -121,7 +141,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   let next = 0;
 
   return (
-    <div className={cn('mastra-markdown', className)}>
+    <div className={cn('mastra-markdown', markdownSizes[size], markdownTones[tone], className)}>
       {blocks.map((block, index) => {
         const first = next;
 

@@ -1,8 +1,8 @@
 import type { ComponentPropsWithoutRef } from 'react';
 import { useMaybeSidebarState } from '../root/sidebar-context';
 import { ScrollArea, ScrollAreaViewport } from '@/ds/components/ScrollArea';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export type SidebarNavProps = ComponentPropsWithoutRef<'nav'>;
@@ -31,8 +31,8 @@ export function SidebarNav({
       <ScrollArea className="min-h-0 flex-1" mask={{ top: '3rem', bottom: '5rem' }}>
         {/* 2px around the rows for their focus rings, plus 8px under the header and after the last row (the end
             space only shows once you scroll to it). */}
-        <ScrollAreaViewport className="px-0.5 py-2.5">
-          <div data-slot="sidebar-nav-rows" className="pr-1.5">
+        <ScrollAreaViewport className="p-0.5">
+          <div data-slot="sidebar-nav-rows" className="py-2 pr-1.5">
             {children}
           </div>
         </ScrollAreaViewport>

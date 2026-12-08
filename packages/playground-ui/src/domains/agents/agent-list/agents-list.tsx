@@ -51,26 +51,26 @@ export function AgentsList({
           {studioT('Name')}
         </DataList.SortableTopCell>
         <DataList.TopCell>{studioT('Purpose')}</DataList.TopCell>
-        <DataList.TopCell className="text-center">{studioT('Provider')}</DataList.TopCell>
+        <DataList.TopCell align="center">{studioT('Provider')}</DataList.TopCell>
         {capabilities.includes('workflows') ? (
-          <DataList.TopCell className="text-center">
-            <TextAndIcon className="text-column">
+          <DataList.TopCell align="center">
+            <TextAndIcon variant="column">
               <WorkflowIcon aria-hidden="true" />
               <span>{studioT('Workflows')}</span>
             </TextAndIcon>
           </DataList.TopCell>
         ) : null}
         {capabilities.includes('agents') ? (
-          <DataList.TopCell className="text-center">
-            <TextAndIcon className="text-column">
+          <DataList.TopCell align="center">
+            <TextAndIcon variant="column">
               <AgentIcon aria-hidden="true" />
               <span>{studioT('Agents')}</span>
             </TextAndIcon>
           </DataList.TopCell>
         ) : null}
         {capabilities.includes('tools') ? (
-          <DataList.TopCell className="text-center">
-            <TextAndIcon className="text-column">
+          <DataList.TopCell align="center">
+            <TextAndIcon variant="column">
               <ToolsIcon aria-hidden="true" />
               <span>{studioT('Tools')}</span>
             </TextAndIcon>

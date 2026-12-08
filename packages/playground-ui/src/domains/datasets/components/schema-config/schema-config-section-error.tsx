@@ -3,6 +3,7 @@
 import { LoadRetryNotice } from '../load-retry-notice';
 import { SchemaConfigSectionTrigger } from './schema-config-section-trigger';
 import { Collapsible } from '@/ds/components/Collapsible';
+import { t as studioT } from '@/lib/i18n';
 
 export interface SchemaConfigSectionErrorProps {
   /** Loads the workflows again (e.g. the workflows query's `refetch`). */
@@ -16,7 +17,7 @@ export function SchemaConfigSectionError({ onRetry }: SchemaConfigSectionErrorPr
       <Collapsible open={false}>
         <SchemaConfigSectionTrigger disabled />
       </Collapsible>
-      <LoadRetryNotice message="Could not load the workflows to import schemas from." onRetry={onRetry} />
+      <LoadRetryNotice message={studioT('Could not load the workflows to import schemas from.')} onRetry={onRetry} />
     </div>
   );
 }

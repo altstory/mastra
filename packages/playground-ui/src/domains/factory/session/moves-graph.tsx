@@ -1,9 +1,9 @@
 import { differenceInCalendarDays, format, isSameDay } from 'date-fns';
 import { useState } from 'react';
 import type { KeyboardEvent } from 'react';
-
 import { BoardStageIcon, stageColorClass } from '../board/board-icons';
 import { movesGraph } from './moves-graph-model';
+
 import type { MovesGraphEntry, MovesGraphLabels, MovesGraphPhase } from './moves-graph-model';
 import { elapsedLabel } from './session-layout';
 import { PanelHeading } from './session-panel';
@@ -18,6 +18,8 @@ import {
 import type { HypnogramSegment } from '@/ds/components/Hypnogram';
 import { Txt } from '@/ds/components/Txt';
 import { focusRing } from '@/ds/primitives/transitions';
+import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 import { formatClock, formatDate } from '@/utils/date-format';
 
@@ -108,12 +110,12 @@ export function MovesGraph({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex min-w-0 items-center justify-between gap-3 pr-2">
-        <PanelHeading detail={moved}>Moves</PanelHeading>
+        <PanelHeading detail={moved}>{studioT('Moves')}</PanelHeading>
         <div aria-hidden className="flex min-w-0 items-center gap-1.5 [&>svg]:size-icon-sm">
           {shown ? (
             <>
               <BoardStageIcon stage={shown.entry.stage} kind={shown.kind} decorative />
-              <Txt as="span" variant="caption" tone="ink" className="min-w-0 truncate">
+              <Txt as="span" variant="caption" tone="ink" truncate className="min-w-0">
                 {shown.name}
               </Txt>
               <Txt as="span" variant="caption" tone="muted" className="shrink-0">
@@ -125,7 +127,8 @@ export function MovesGraph({
             </>
           ) : first ? (
             <Txt as="span" variant="caption" tone="faint" className="shrink-0">
-              Since {labels.start(first.from, now)}
+              {studioT('Since')}
+              {labels.start(first.from, now)}
             </Txt>
           ) : null}
         </div>
@@ -134,7 +137,7 @@ export function MovesGraph({
         lanes={lanes.map(stage => ({ id: stage }))}
         segments={segments}
         active={shown ? String(shown.index) : undefined}
-        className="px-2"
+        className="mx-2"
       >
         <HypnogramLaneLabels>
           {({ id }) => {
@@ -147,7 +150,7 @@ export function MovesGraph({
                 )}
               >
                 <BoardStageIcon stage={id} kind={kind} decorative />
-                <Txt as="span" variant="caption" tone="muted" className="max-w-24 truncate">
+                <Txt as="span" variant="caption" tone="muted" truncate className="max-w-24">
                   {name}
                 </Txt>
               </span>
@@ -157,7 +160,7 @@ export function MovesGraph({
         <HypnogramPlot
           role="slider"
           tabIndex={0}
-          aria-label="Moves"
+          aria-label={studioT('Moves')}
           aria-valuemin={1}
           aria-valuemax={points.length}
           aria-valuenow={(active ?? last) + 1}
@@ -175,11 +178,9 @@ export function MovesGraph({
         {ticks.length > 0 ? <HypnogramAxis ticks={ticks} /> : null}
         {parked ? (
           <HypnogramLegend>
-            {working ? (
-              <HypnogramLegendItem className="text-muted-foreground">Agent working</HypnogramLegendItem>
-            ) : null}
-            <HypnogramLegendItem fill="hatched" className="text-muted-foreground">
-              Parked, no agent
+            {working ? <HypnogramLegendItem tone="muted">{studioT('Agent working')}</HypnogramLegendItem> : null}
+            <HypnogramLegendItem fill="hatched" tone="muted">
+              {studioT('Parked, no agent')}
             </HypnogramLegendItem>
           </HypnogramLegend>
         ) : null}

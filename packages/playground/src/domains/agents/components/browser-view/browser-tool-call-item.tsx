@@ -99,7 +99,7 @@ export function BrowserToolCallItem({ entry }: BrowserToolCallItemProps) {
         aria-expanded={isExpanded}
         className="flex w-full items-center gap-2 px-3 py-0.5 text-left hover:bg-fill-subtle"
       >
-        <DisclosureChevron direction="right" className="size-3 text-muted-foreground" />
+        <DisclosureChevron direction="right" tone="muted" className="size-3" />
 
         <StatusDot status={entry.status} />
 
@@ -108,7 +108,7 @@ export function BrowserToolCallItem({ entry }: BrowserToolCallItemProps) {
         </Txt>
 
         {keyArg && (
-          <Txt as="span" variant="caption" tone="muted" className="truncate">
+          <Txt as="span" variant="caption" tone="muted" truncate>
             {keyArg}
           </Txt>
         )}
@@ -117,7 +117,7 @@ export function BrowserToolCallItem({ entry }: BrowserToolCallItemProps) {
       {isExpanded && (
         <div className="space-y-2 px-3 pb-2">
           <div>
-            <Txt variant="column" tone="muted" className="pb-1">
+            <Txt variant="column" tone="muted" className="mb-1">
               {studioT('Arguments')}
             </Txt>
             <CodeEditor data={displayArgs} data-testid="browser-tool-args" />
@@ -125,14 +125,11 @@ export function BrowserToolCallItem({ entry }: BrowserToolCallItemProps) {
 
           {entry.result !== undefined && entry.result !== null && (
             <div>
-              <Txt variant="column" tone="muted" className="pb-1">
+              <Txt variant="column" tone="muted" className="mb-1">
                 {studioT('Result')}
               </Txt>
               {typeof entry.result === 'string' ? (
-                <Code
-                  className="max-h-40 overflow-x-auto overflow-y-auto rounded-md bg-muted p-2 text-caption whitespace-pre"
-                  code={entry.result}
-                />
+                <Code size="caption" overflow="scroll" inset className="max-h-40" code={entry.result} />
               ) : (
                 <CodeEditor
                   data={entry.result as Record<string, unknown> | Record<string, unknown>[]}
@@ -150,10 +147,10 @@ export function BrowserToolCallItem({ entry }: BrowserToolCallItemProps) {
 function StatusDot({ status }: { status: BrowserToolCallEntry['status'] }) {
   switch (status) {
     case 'pending':
-      return <IconLoadingCircle className="size-icon-xs shrink-0 animate-spin text-muted-foreground" />;
+      return <IconLoadingCircle spin tone="muted" className="size-icon-xs shrink-0" />;
     case 'complete':
-      return <IconCheckmark2Medium className="size-icon-xs shrink-0 text-success-indicator" />;
+      return <IconCheckmark2Medium tone="success" className="size-icon-xs shrink-0" />;
     case 'error':
-      return <IconCrossMedium className="size-icon-xs shrink-0 text-destructive-foreground" />;
+      return <IconCrossMedium tone="destructive" className="size-icon-xs shrink-0" />;
   }
 }

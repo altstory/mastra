@@ -2304,6 +2304,7 @@ export class Workflow<
       sharePubsub: options.sharePubsub,
       autoRestartActiveRuns: options.autoRestartActiveRuns,
       leaseTtlMs: options.leaseTtlMs,
+      publishNestedFinish: options.publishNestedFinish,
     };
 
     if (!executionEngine) {

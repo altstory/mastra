@@ -1,5 +1,4 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import type { DatasetItem } from '@mastra/client-js';
 import { useState } from 'react';
@@ -16,6 +15,7 @@ import { IconHistory } from '@/ds/icons/central/IconHistory';
 import { IconPencil } from '@/ds/icons/central/IconPencil';
 import { TrashIcon } from '@/ds/icons/TrashIcon';
 import { useLinkComponent } from '@/lib/framework';
+import { t as studioT } from '@/lib/i18n';
 
 export interface DatasetItemPanelItemProps {
   item: DatasetItem;

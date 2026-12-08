@@ -50,7 +50,7 @@ function MobileNavbar() {
         <Sidebar.MobileTrigger />
         <span className="flex min-w-0 items-center gap-2">
           <LogoWithoutText className="size-[1.5rem] shrink-0" />
-          <Txt variant="body-sm" font="display" as="span" className="whitespace-nowrap">
+          <Txt variant="body-sm" font="display" as="span" wrap="nowrap">
             Altflow
           </Txt>
         </span>

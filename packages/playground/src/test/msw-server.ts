@@ -1,4 +1,5 @@
 import type { GetSystemPackagesResponse } from '@mastra/client-js';
+import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 import { http, HttpResponse } from 'msw';
 import type { HttpHandler } from 'msw';
 import { setupServer } from 'msw/node';
@@ -35,7 +36,7 @@ export const defaultHandlers: HttpHandler[] = [
   // The sidebar probes the end-user connect surface; the dev-server default is
   // "routes not mounted" (404). Suites exercising the surface override this.
   http.get('*/connect/providers', () =>
-    HttpResponse.json({ error: { code: 'not_found', message: 'Not found' } }, { status: 404 }),
+    HttpResponse.json({ error: { code: 'not_found', message: studioT('Not found') } }, { status: 404 }),
   ),
 ];
 

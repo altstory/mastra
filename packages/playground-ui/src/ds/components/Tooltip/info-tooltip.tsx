@@ -20,10 +20,15 @@ type InfoTooltipProps = {
   /** What the icon is about, e.g. "Version information": an icon-only button needs a name. */
   ({ 'aria-label': string; 'aria-labelledby'?: never } | { 'aria-label'?: never; 'aria-labelledby': string });
 
-type InfoTooltipVariant = 'text' | 'illustrated';
+/**
+ * `text` is a line or two. `rich` holds a few paragraphs or a list, spaced like the blocks of a card. `illustrated`
+ * holds `InfoTooltip.Panel`s side by side.
+ */
+type InfoTooltipVariant = 'text' | 'rich' | 'illustrated';
 
 const contentVariantClasses = {
   text: 'max-w-64',
+  rich: 'max-w-sm p-3',
   illustrated: 'w-80 max-w-(--available-width) p-3',
 } satisfies Record<InfoTooltipVariant, string>;
 
@@ -33,7 +38,14 @@ function InfoTooltipRoot(props: InfoTooltipProps) {
   return <IllustratedInfoTooltip {...props} />;
 }
 
-function IllustratedInfoTooltip({ children, side, align, variant = 'illustrated', contentClassName, ...name }: InfoTooltipProps) {
+function IllustratedInfoTooltip({
+  children,
+  side,
+  align,
+  variant = 'illustrated',
+  contentClassName,
+  ...name
+}: InfoTooltipProps) {
   const descriptionId = React.useId();
   const [open, setOpen] = React.useState(false);
   const tap = React.useRef<{ wasOpen: boolean }>(undefined);
@@ -95,6 +107,8 @@ function IllustratedInfoTooltip({ children, side, align, variant = 'illustrated'
       >
         {variant === 'illustrated' ? (
           <div className="grid auto-cols-fr grid-flow-col gap-x-4 gap-y-1.5">{children}</div>
+        ) : variant === 'rich' ? (
+          <div className="flex flex-col gap-3">{children}</div>
         ) : (
           children
         )}

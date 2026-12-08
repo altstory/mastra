@@ -1,8 +1,9 @@
 import type { IntakeRerouteApplyResponse, IntakeRerouteResponse } from '@mastra/client-js';
-
 import { RerouteNotice as SharedRerouteNotice } from '..';
 import { toast } from '@/ds/components/Toaster';
+
 import { usePendingAction } from '@/hooks/use-pending-action';
+import { t as studioT } from '@/lib/i18n';
 
 /**
  * After rules change, untouched cards (alone in their board's first phase, no session yet) may now belong on another
@@ -25,9 +26,11 @@ export function RoutingRerouteNotice({
     async () => {
       const { moved, skipped } = await onApply();
       const stayed = skipped > 0 ? ` ${skipped} changed meanwhile and stayed.` : '';
-      toast.success(`Moved ${moved === 1 ? '1 card' : `${moved} cards`}.${stayed}`);
+      toast.success(
+        studioT('Moved {value0}.{value1}', { value0: moved === 1 ? '1 card' : `${moved} cards`, value1: stayed }),
+      );
     },
-    { onError: error => toast.error(error instanceof Error ? error.message : 'The cards didn’t move.') },
+    { onError: error => toast.error(error instanceof Error ? error.message : studioT('The cards didn’t move.')) },
   );
 
   const targets = new Set(preview?.moves.map(move => move.toBoard));

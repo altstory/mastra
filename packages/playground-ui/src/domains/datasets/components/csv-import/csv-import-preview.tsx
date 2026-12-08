@@ -1,10 +1,10 @@
-import { t as studioT } from '@/lib/i18n';
 import type { ParsedCSV } from '../../hooks/use-csv-parser';
 import { CsvImportStepFrame } from './csv-import-step-frame';
 import { CSVPreviewTable } from './csv-preview-table';
 import { Button } from '@/ds/components/Button';
 import { DialogAction } from '@/ds/components/Dialog';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 export interface CsvImportPreviewProps {
   csv: ParsedCSV;
@@ -16,7 +16,7 @@ export interface CsvImportPreviewProps {
 export function CsvImportPreview({ csv, onBack, onNext }: CsvImportPreviewProps) {
   return (
     <CsvImportStepFrame
-      title="Preview Data"
+      title={studioT('Preview Data')}
       footer={
         <>
           <Button onClick={onBack}>{studioT('Back')}</Button>

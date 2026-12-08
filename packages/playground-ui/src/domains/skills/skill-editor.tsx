@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-
 import { SkillEditorFields } from './skill-editor-fields';
+
 import type { ParsedSkill } from './skill-markdown';
 import { SkillSaveBar } from './skill-save-bar';
 import { SkillUpload } from './skill-upload';
 import type { SavedSkill, SkillDraft, SkillEditsState } from './use-skill-edits';
 import { Button } from '@/ds/components/Button';
 import { Notice } from '@/ds/components/Notice';
-import { t as studioT, useLocale } from '@/lib/i18n';
 import { SegmentedControl, SegmentedControlItem } from '@/ds/components/SegmentedControl';
+import { t as studioT, useLocale } from '@/lib/i18n';
 
 const SKILL_FOLDER_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_SKILL_NAME_LENGTH = 64;
@@ -194,9 +194,14 @@ function NewSkillSource({
 }) {
   return (
     <div className="flex flex-col gap-6">
-      <SegmentedControl aria-label="Start from" className="self-start" value={source} onValueChange={onSourceChange}>
-        <SegmentedControlItem value="write">Write</SegmentedControlItem>
-        <SegmentedControlItem value="upload">Upload</SegmentedControlItem>
+      <SegmentedControl
+        aria-label={studioT('Start from')}
+        className="self-start"
+        value={source}
+        onValueChange={onSourceChange}
+      >
+        <SegmentedControlItem value="write">{studioT('Write')}</SegmentedControlItem>
+        <SegmentedControlItem value="upload">{studioT('Upload')}</SegmentedControlItem>
       </SegmentedControl>
       {source === 'upload' ? <SkillUpload onLoad={onUpload} /> : <div inert={saving}>{children}</div>}
     </div>

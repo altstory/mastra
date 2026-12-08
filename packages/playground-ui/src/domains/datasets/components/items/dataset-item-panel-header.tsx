@@ -1,9 +1,9 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import type { ReactNode } from 'react';
 import { usePanelClose } from './dataset-item-panel-context';
 import { DataPanel } from '@/ds/components/DataPanel';
+import { t as studioT } from '@/lib/i18n';
 
 export function DatasetItemPanelHeader({ actions }: { actions?: ReactNode }) {
   const onClose = usePanelClose();

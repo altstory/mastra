@@ -15,12 +15,12 @@ import { Txt } from '@mastra/playground-ui/components/Txt';
 import { IconCheckmark2Medium } from '@mastra/playground-ui/icons/central/IconCheckmark2Medium';
 import { IconFloppyDisk1 } from '@mastra/playground-ui/icons/central/IconFloppyDisk1';
 
+import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 import { Controller, useWatch } from 'react-hook-form';
 import type { UseFormReturn } from 'react-hook-form';
 import type { ScorerFormValues } from './utils/form-validation';
 import { SectionHeader } from '@/domains/cms';
 import { ModelField } from '@/domains/llm';
-import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 
 interface ScorerEditSidebarProps {
   form: UseFormReturn<ScorerFormValues>;
@@ -83,7 +83,7 @@ export function ScorerEditSidebar({
             <FieldError>{errors.model?.provider?.message ?? errors.model?.name?.message}</FieldError>
           </Field>
 
-          <Fieldset className="flex flex-col gap-1.5">
+          <Fieldset>
             <FieldsetLegend>{studioT('Score Range')}</FieldsetLegend>
             <div className="flex items-center gap-2">
               <Controller
@@ -122,10 +122,7 @@ export function ScorerEditSidebar({
               control={control}
               render={({ field }) => (
                 <Field>
-                  <Fieldset
-                    className="flex flex-col gap-1.5"
-                    render={<RadioGroup value={field.value ?? 'none'} onValueChange={field.onChange} />}
-                  >
+                  <Fieldset render={<RadioGroup value={field.value ?? 'none'} onValueChange={field.onChange} />}>
                     <FieldsetLegend>{studioT('Default Sampling')}</FieldsetLegend>
                     <FieldItem>
                       <RadioGroupItem value="none" />

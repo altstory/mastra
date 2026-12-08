@@ -1,7 +1,7 @@
-import { t as studioT } from '@/lib/i18n';
 import { ListHeading } from '../list-heading';
 import { Button } from '@/ds/components/Button';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 /** Why the providers did not load, with the host's way to read them again. */
 export function ProviderListError({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
@@ -14,8 +14,8 @@ export function ProviderListError({ error, onRetry }: { error: unknown; onRetry?
           </Button>
         )}
       </ListHeading>
-      <Txt as="p" variant="caption" className="text-destructive-foreground" role="alert">
-        {error instanceof Error ? error.message : 'Failed to load providers.'}
+      <Txt as="p" variant="caption" tone="destructive" role="alert">
+        {error instanceof Error ? error.message : studioT('Failed to load providers.')}
       </Txt>
     </div>
   );

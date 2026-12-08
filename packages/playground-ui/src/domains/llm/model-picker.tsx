@@ -14,8 +14,8 @@ import { IconChevronDownMedium } from '@/ds/icons/central/IconChevronDownMedium'
 import { IconExclamationTriangle } from '@/ds/icons/central/IconExclamationTriangle';
 import { focusRing } from '@/ds/primitives/transitions';
 import { useIsMobile } from '@/hooks/use-is-mobile';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 import { formatModelName } from '@/utils/model';
 
@@ -57,9 +57,8 @@ export interface ModelPickerProps {
 
 /** The trigger's leading mark: the provider's icon, or a warning triangle while the picked model can't run. */
 function TriggerMark({ blocked, icon }: { blocked: boolean; icon: ReactNode }) {
-  // `!`: a ghost button paints every icon inside it with its own icon color.
-  if (blocked)
-    return <IconExclamationTriangle aria-hidden className="size-icon-sm shrink-0 text-warning-foreground!" />;
+  // A toned icon keeps its ink inside the ghost button, which paints every other icon with its own icon color.
+  if (blocked) return <IconExclamationTriangle aria-hidden tone="warning" className="size-icon-sm shrink-0" />;
   return <span className="flex shrink-0">{icon}</span>;
 }
 
@@ -110,7 +109,9 @@ export function ModelPicker({
   const triggerProps = {
     type: 'button' as const,
     disabled: busy,
-    'aria-label': ariaLabel ?? (!children && value?.model ? studioT('Model: {value0}', { value0: formatModelName(value.model) }) : undefined),
+    'aria-label':
+      ariaLabel ??
+      (!children && value?.model ? studioT('Model: {value0}', { value0: formatModelName(value.model) }) : undefined),
     // A description, so it's read whatever name the trigger has (a caller's `aria-label` included).
     'aria-describedby': blocked ? blockedId : undefined,
     'aria-busy': busy,
@@ -118,7 +119,7 @@ export function ModelPicker({
   const field = appearance === 'field';
   const triggerClass = field
     ? comboboxTriggerClass({ variant: 'default', size: 'md', className: cn('gap-1.5', triggerClassName) })
-    : cn('max-w-full min-w-0 gap-1.5', triggerClassName);
+    : cn('max-w-full min-w-0', triggerClassName);
   const triggerContent = (
     <>
       {children ?? (
@@ -135,7 +136,7 @@ export function ModelPicker({
       )}
       {blocked ? (
         <span id={blockedId} className="sr-only">
-          Can't run
+          {studioT("Can't run")}
         </span>
       ) : null}
       {chevron && (
@@ -160,7 +161,8 @@ export function ModelPicker({
   );
 
   if (unavailableReason) {
-    const name = ariaLabel ?? (value?.model ? studioT('Model: {value0}', { value0: formatModelName(value.model) }) : 'Model');
+    const name =
+      ariaLabel ?? (value?.model ? studioT('Model: {value0}', { value0: formatModelName(value.model) }) : 'Model');
     return (
       <Tooltip>
         <TooltipTrigger
@@ -242,15 +244,9 @@ export function ModelPicker({
           {triggerContent}
         </DrawerTrigger>
         {/* Focusing search on open would raise the keyboard over the sheet; it stays one tap away. */}
-        <DrawerContent
-          showCloseButton={false}
-          initialFocus={false}
-          className="pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-        >
+        <DrawerContent showCloseButton={false} initialFocus={false} safeArea>
           <DrawerTitle className="sr-only">{studioT('Choose a model')}</DrawerTitle>
           {panel}
-          {/* Fills the drawer's 3rem swipe bleed below the screen edge, as Dialog does. */}
-          <div aria-hidden className="h-12 shrink-0" />
         </DrawerContent>
       </Drawer>
     );

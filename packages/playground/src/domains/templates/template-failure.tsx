@@ -35,7 +35,7 @@ export function TemplateFailure({ errorMsg, validationErrors }: TemplateFailureP
   const getIconAndTitle = () => {
     if (isValidationError) {
       return {
-        icon: <IconExclamationTriangle className="text-warning-foreground" />,
+        icon: <IconExclamationTriangle tone="warning" />,
         title: studioT('Template Installed with Warnings'),
       };
     }
@@ -48,7 +48,7 @@ export function TemplateFailure({ errorMsg, validationErrors }: TemplateFailureP
   const { icon, title } = getIconAndTitle();
 
   return (
-    <Container className="mb-5 content-center space-y-4 text-muted-foreground">
+    <Container className="content-center space-y-4 text-muted-foreground">
       {/* Main Error Display */}
       <div className="grid content-center items-center justify-items-center gap-4 [&>svg]:h-8 [&>svg]:w-8">
         {icon}
@@ -71,13 +71,10 @@ export function TemplateFailure({ errorMsg, validationErrors }: TemplateFailureP
           <div className="mt-4 max-h-60 space-y-2 overflow-auto rounded bg-muted p-3 text-left">
             {validationErrors.map((error, index) => (
               <div key={index} className="border-l-2 border-destructive-indicator pl-2">
-                <Txt as="p" variant="column" className="text-destructive-foreground">
+                <Txt as="p" variant="column" tone="destructive">
                   {error.type === 'typescript' ? studioT('🔴 TypeScript Error') : studioT('⚠️ Lint Error')}
                 </Txt>
-                <Code
-                  className="mt-1 text-caption wrap-break-word whitespace-pre-wrap text-muted-foreground"
-                  code={error.message}
-                />
+                <Code size="caption" tone="muted" overflow="wrap" className="mt-1" code={error.message} />
               </div>
             ))}
           </div>
@@ -92,8 +89,8 @@ export function TemplateFailure({ errorMsg, validationErrors }: TemplateFailureP
               {studioT('Show Details')}
             </Txt>
           </summary>
-          <div className="mt-4 max-h-60 overflow-auto rounded bg-muted p-3 text-left">
-            <Code className="text-caption wrap-break-word whitespace-pre-wrap" code={errorString} />
+          <div className="mt-4 text-left">
+            <Code size="caption" overflow="wrap" inset className="max-h-60" code={errorString} />
           </div>
         </details>
       )}

@@ -25,7 +25,7 @@ export function TemplateSuccess({ name, installedEntities }: TemplateSuccessProp
       <Txt as="h2" variant="heading">
         {studioT('Done!')}
       </Txt>
-      <Txt tone="muted" className="text-center">
+      <Txt tone="muted" align="center">
         <Trans
           id="The {part0} template has been successfully installed. {part1}"
           values={{

@@ -1,6 +1,7 @@
 import { Button } from '@/ds/components/Button';
 import { IconChevronLeftMedium } from '@/ds/icons/central/IconChevronLeftMedium';
 import { IconChevronRightMedium } from '@/ds/icons/central/IconChevronRightMedium';
+import { t as studioT } from '@/lib/i18n';
 
 export type FeedbackThreadPaginationProps = {
   /** The page shown, from 0. */
@@ -22,7 +23,7 @@ export function FeedbackThreadPagination({ page, hasMore, onPageChange }: Feedba
         disabled={page === 0}
         onClick={() => onPageChange(page - 1)}
       >
-        Previous
+        {studioT('Previous')}
       </Button>
       <Button
         icon={<IconChevronRightMedium />}
@@ -31,7 +32,7 @@ export function FeedbackThreadPagination({ page, hasMore, onPageChange }: Feedba
         disabled={!hasMore}
         onClick={() => onPageChange(page + 1)}
       >
-        Next
+        {studioT('Next')}
       </Button>
     </div>
   );

@@ -5,7 +5,7 @@ import { LinkComponentProvider } from '@mastra/playground-ui/lib/framework';
 import type { LinkComponentProviderProps } from '@mastra/playground-ui/lib/framework';
 import { MastraReactProvider } from '@mastra/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import type { AnchorHTMLAttributes } from 'react';
 import { forwardRef } from 'react';
@@ -24,9 +24,6 @@ const BASE_URL = 'http://localhost:4111';
 const AGENT_ID = 'chef-agent';
 const THREAD_ID = 'real-thread';
 
-// The capabilities footer always renders, so it fetches the agent details and the
-// system packages (CMS availability). Keep CMS disabled so the editor capability
-// stays gated and the versions query never fires.
 const capabilityAgent: GetAgentResponse = {
   ...v2Agent,
   id: AGENT_ID,
@@ -151,15 +148,12 @@ describe('MemorySidebar', () => {
     expect(screen.queryByText('Working Memory')).toBeNull();
     expect(screen.queryByText('Observational Memory')).toBeNull();
   });
-  it('shows the remaining capabilities without memory or sub-agent rows', async () => {
+  it('keeps the sidebar limited to conversation navigation', async () => {
     renderSidebar([]);
-    const footer = await screen.findByTestId('agent-capabilities-footer');
-    expect(footer.textContent).toMatch(/\/3/);
-    fireEvent.click(footer);
-    expect(await screen.findByRole('link', { name: /^Tools:/ })).not.toBeNull();
+    expect(await screen.findByText('New Thread')).not.toBeNull();
+    expect(screen.queryByTestId('agent-capabilities-footer')).toBeNull();
     expect(screen.queryByRole('link', { name: /^Memory:/ })).toBeNull();
     expect(screen.queryByRole('link', { name: /^Sub-agents:/ })).toBeNull();
-    expect(screen.queryByRole('link', { name: /^Editor:/ })).toBeNull();
   });
   it('explains missing thread storage when the server has no memory configured', async () => {
     renderSidebar([], false);

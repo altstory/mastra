@@ -5,7 +5,12 @@ import type {
   KnowledgeReadScope,
   KnowledgeStorage,
 } from '../storage/domains/knowledge';
-import { canonicalKnowledgeName, knowledgeScopeReadable, parseKnowledgePageRef } from '../storage/domains/knowledge';
+import {
+  canonicalKnowledgeName,
+  knowledgeItemTypeHidden,
+  knowledgeScopeReadable,
+  parseKnowledgePageRef,
+} from '../storage/domains/knowledge';
 import { knowledgeRoleOn } from './access';
 import { mintKnowledgeAgentScopes } from './agent-scopes';
 import {
@@ -39,6 +44,17 @@ export class KnowledgeScopePageRefusedError extends Error {
   constructor(ref: string) {
     super(`"${ref}" is a scope page; scope pages can't be moved, merged or deleted.`);
     this.name = 'KnowledgeScopePageRefusedError';
+  }
+}
+
+/** A page name that matches more than one readable page; `candidates` are their refs. */
+export class KnowledgeAmbiguousNameError extends Error {
+  constructor(
+    name: string,
+    readonly candidates: string[],
+  ) {
+    super(`Knowledge page name "${name}" is ambiguous; use one of these refs: ${candidates.join(', ')}.`);
+    this.name = 'KnowledgeAmbiguousNameError';
   }
 }
 
@@ -118,6 +134,38 @@ export class KnowledgeRun {
   }
 
   /**
+   * The run's role on items of `type` in a sequence whose home scope is `home`: by the type's
+   * `itemTypeAccess` rules where the scope lists it (`listed`), else the scope's own role. Null wherever
+   * the run's read filter hides the type, so writes never go where reads can't.
+   */
+  async itemRole(
+    home: KnowledgePage,
+    type: string | null | undefined,
+  ): Promise<{ listed: boolean; role: KnowledgeRole | null }> {
+    if (type && home.address) {
+      if (knowledgeItemTypeHidden(home, type, this.read)) return { listed: true, role: null };
+      const role = await this.runtime.itemTypeRoleOn(this.principals, home, type);
+      if (role !== undefined) return { listed: true, role };
+    }
+    return { listed: false, role: await this.roleOn(home) };
+  }
+
+  /**
+   * Throws unless the run may write an item of `type` in a sequence whose home scope is `home`:
+   * contributor on the scope, or on the type where `itemTypeAccess` lists it. Never names a role on a type
+   * the run can't read. `verb` starts the refusal, e.g. "Appending".
+   */
+  async requireItemWrite(home: KnowledgePage, type: string | null | undefined, verb: string): Promise<void> {
+    const { listed, role } = await this.itemRole(home, type);
+    if (!listed) return this.require(home, 'contributor', `${verb} an item`);
+    if (knowledgeRoleAtLeast(role, 'contributor')) return;
+    if (!role) throw new Error(`${verb} a "${type}" item isn't allowed in "${home.address}" for this run.`);
+    throw new Error(
+      `${verb} a "${type}" item needs contributor on "${type}" items in "${home.address}"; this run has ${role} there.`,
+    );
+  }
+
+  /**
    * A scope a write names (create home, move destination, note stamp). Unmaterialized scopes are
    * created only when the run's rules already give it at least `min` there, so a model can't spawn
    * scope pages it couldn't write to.
@@ -140,15 +188,32 @@ export class KnowledgeRun {
   }
 
   /**
+   * Whether `address` is a held scope that start left for its first write
+   * ({@link KnowledgeScopeRuntime.defersOnWrite}), doesn't exist yet, and where the run's rules give it at least
+   * `min`: a caller can then create it inside its own write, so a refused write leaves no empty scope.
+   */
+  async defersScopeToWrite(address: string, min: KnowledgeRole): Promise<boolean> {
+    if (!this.writes || !this.principals.includes(address) || !this.runtime.defersOnWrite(address)) return false;
+    if ((await this.storage.getScopesByAddress([address])).length) return false;
+    return knowledgeRoleAtLeast(knowledgeRoleOn(this.runtime.compiled, this.principals, { address }), min);
+  }
+
+  /**
    * Resolves a page reference through the run's read view: a page id, a scope address,
    * `<scope>#<key>[/<key>…]` (walked key by key), or an exact name (ambiguous names are refused with candidate ids).
    * A scope that hasn't been created yet is not found, unless `createAt` is given and the run's rules give it at
    * least that role there: model-supplied references never create scope pages on a read. In a write run, a held
    * scope that start left for its first write ({@link KnowledgeScopeRuntime.defersOnWrite}) is created by any
    * reference to it, even without `createAt`, as start would have created it, unless `refusesScope`: the
-   * caller refuses scope pages, so naming the scope is refused without creating it.
+   * caller refuses scope pages, so naming the scope is refused without creating it, or `createsNothing`: the
+   * caller only looks (a link check), so the reference resolves as in a read run.
    */
-  async page(ref: string, createAt?: KnowledgeRole, options: { refusesScope?: boolean } = {}): Promise<KnowledgePage> {
+  async page(
+    ref: string,
+    createAt?: KnowledgeRole,
+    options: { refusesScope?: boolean; createsNothing?: boolean } = {},
+  ): Promise<KnowledgePage> {
+    const writes = this.writes && !options.createsNothing;
     const byId = await this.storage.getPage({ id: ref, read: this.read });
     if (byId && !byId.deletedAt) return byId;
 
@@ -174,7 +239,7 @@ export class KnowledgeRun {
         if (scope) return scope;
         if (deferred) throw new KnowledgeScopePageRefusedError(ref);
       } else {
-        const scope = await this.#readableScope(ref, createAt ?? (deferred && this.writes ? 'viewer' : undefined));
+        const scope = await this.#readableScope(ref, createAt ?? (deferred && writes ? 'viewer' : undefined));
         if (scope) return scope;
       }
       if (deferred) throw new KnowledgeNotFoundError(ref);
@@ -188,8 +253,7 @@ export class KnowledgeRun {
       address => address !== ref && canonicalKnowledgeName(address) === name && this.runtime.defersOnWrite(address),
     );
     let absent: string[] = [];
-    if (this.writes && !options.refusesScope)
-      for (const address of variants) await this.#readableScope(address, 'viewer');
+    if (writes && !options.refusesScope) for (const address of variants) await this.#readableScope(address, 'viewer');
     else if (variants.length) {
       const existing = new Set((await this.storage.getScopesByAddress(variants)).map(scope => scope.address));
       absent = variants.filter(address => !existing.has(address));
@@ -199,12 +263,7 @@ export class KnowledgeRun {
     if (named.length === 1 && !absent.length) return named[0]!;
     if (named.length + absent.length > 1) {
       const { refs } = await knowledgePageRefs(this.storage, this.read, named);
-      throw new Error(
-        `Knowledge page name "${ref}" is ambiguous; use one of these refs: ${[
-          ...named.map(page => refs.get(page.id) ?? page.id),
-          ...absent,
-        ].join(', ')}.`,
-      );
+      throw new KnowledgeAmbiguousNameError(ref, [...named.map(page => refs.get(page.id) ?? page.id), ...absent]);
     }
     // The name would have found only the scope page, which the caller refuses.
     if (absent.length && options.refusesScope) throw new KnowledgeScopePageRefusedError(ref);

@@ -1,13 +1,12 @@
-import { t as studioT } from '@/lib/i18n';
 import { cardThreadSession, itemThreadSession } from '@internal/factory-contract';
 import type { SessionRowStatus, WorkItem, FactoryDecisionSummary, InstalledBoardInfo } from '@mastra/client-js';
 import type { ReactElement } from 'react';
 import { BoardCard, useBoardNavigation } from '../board';
 import type { DragPayload } from '../board/board-drag';
 import type { BoardLayout } from '../board/board-layout';
-
 import type { AuditEventPage } from './audit';
 import { REVEAL_ON_CARD_HOVER } from './board-card-parts';
+
 import type { BoardCardOwner } from './board-card-state';
 import { itemBoard } from './board-stages';
 import { cardControls } from './card-controls';
@@ -24,9 +23,11 @@ import { WorkItemUpstreamLinks } from './work-item-upstream-links';
 import { Button } from '@/ds/components/Button';
 import { DropdownMenu } from '@/ds/components/DropdownMenu';
 import { IconDotGrid1x3Vertical } from '@/ds/icons/central/IconDotGrid1x3Vertical';
+import { t as studioT } from '@/lib/i18n';
 
 export function WorkItemCard({
   item,
+  interrupted,
   boards,
   deepLinkRef,
   highlighted,
@@ -54,6 +55,7 @@ export function WorkItemCard({
   repository,
 }: {
   item: WorkItem;
+  interrupted?: boolean;
   /** The project's boards, from the catalog: the card's own and the ones it can move to. */
   boards: readonly InstalledBoardInfo[];
   deepLinkRef: (element: HTMLElement | null) => void;
@@ -87,7 +89,7 @@ export function WorkItemCard({
    * skips that rule on the server, so the card holds it back instead.
    */
   ownerCurrent?: boolean;
-  onMove: (toStage: string) => void;
+  onMove: (toStage: string, options?: { reenter: true }) => void;
   onMoveToBoard: (toBoard: string, toStage: string) => void;
   onRemove: () => void;
   layout: BoardLayout;
@@ -116,6 +118,7 @@ export function WorkItemCard({
     sessionStatus,
     sessionHolds,
     ...(attentionReason ? { attentionReason } : {}),
+    interrupted,
     onApproveProposal,
     onRetryDecision,
     onMove,

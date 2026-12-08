@@ -1,5 +1,4 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { formatPayload } from '../../utils/format-payload';
 import { ComparisonPayload } from '../comparison/comparison-payload';
@@ -9,6 +8,7 @@ import { ResultToolCallsSection } from '../result-tool-calls-section';
 import { ToolMockReportSection } from '../tool-mock-report-section';
 import { useExperimentResultPanel } from './experiment-result-panel-context';
 import { CopyButton } from '@/ds/components/CopyButton';
+import { t as studioT } from '@/lib/i18n';
 
 /** What the run was given and what it produced: input, ground truth, output (or error), tool calls and tool mocks. */
 export function ExperimentResultPanelPayloads() {

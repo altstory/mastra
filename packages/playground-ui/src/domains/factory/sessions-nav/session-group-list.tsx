@@ -1,8 +1,8 @@
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
-
 import { SESSION_GROUP_INCREMENT, SESSION_ROW_WINDOW } from './session-nav-item';
 import type { SessionGroup, SessionGroupIcon } from './session-nav-item';
+
 import { Sidebar } from '@/ds/components/Sidebar';
 import { IconChatBubble7 } from '@/ds/icons/central/IconChatBubble7';
 import { IconCircleDashed } from '@/ds/icons/central/IconCircleDashed';
@@ -10,6 +10,7 @@ import { IconKanbanView } from '@/ds/icons/central/IconKanbanView';
 import { IconPullRequest } from '@/ds/icons/central/IconPullRequest';
 import { IconRobot } from '@/ds/icons/central/IconRobot';
 import { IconUser } from '@/ds/icons/central/IconUser';
+import { t as studioT } from '@/lib/i18n';
 
 type ToggleName = 'more' | 'less';
 
@@ -71,7 +72,7 @@ export function SessionGroupList<Row>({
   };
 
   return (
-    <section className="flex flex-col gap-1" aria-label={`${group.label} sessions`}>
+    <section className="flex flex-col gap-1" aria-label={studioT('{value0} sessions', { value0: group.label })}>
       {showHeader && (
         <Sidebar.NavHeader className="mt-0" icon={GROUP_ICONS[group.icon]}>
           {group.label}

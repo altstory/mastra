@@ -13,6 +13,7 @@ import type {
   FilterBarScalar,
   FilterBarValue,
 } from '@/ds/components/FilterBar/types';
+import { t as studioT } from '@/lib/i18n';
 
 // A trace predicate (`TraceQuery['where']`) and the FilterBar expression that edits it, both ways.
 // Chips carry the predicate operator as `operatorId` and the field path as `fieldId` (the path inside
@@ -48,8 +49,8 @@ export const TRACE_PREDICATE_SCOPE_IDS = ['spans', 'scores', 'feedback'] as cons
 
 /** Quantifiers of a related clause, `some` first as the default. */
 export const TRACE_PREDICATE_QUANTIFIERS: FilterBarQuantifier[] = [
-  { id: 'some', label: 'Has' },
-  { id: 'none', label: 'Has no' },
+  { id: 'some', label: studioT('Has') },
+  { id: 'none', label: studioT('Has no') },
 ];
 
 const isConditionOp = (id: string): id is ConditionOp =>

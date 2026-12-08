@@ -4,6 +4,8 @@ import type { ActivityCounts, ActivityKind, ActivitySlot, RunsState } from './ac
 import { IconInboxEmpty } from '@/ds/icons/central/IconInboxEmpty';
 import { IconPackageCkeck } from '@/ds/icons/central/IconPackageCkeck';
 import { IconRobot } from '@/ds/icons/central/IconRobot';
+import { t as studioT } from '@/lib/i18n';
+
 import { formatClock } from '@/utils/date-format';
 
 interface ActivityKindLook {
@@ -14,10 +16,20 @@ interface ActivityKindLook {
 }
 
 const LOOKS: Record<ActivityKind, ActivityKindLook> = {
-  cameIn: { label: 'Came in', counted: { one: 'came in', other: 'came in' }, icon: IconInboxEmpty, tone: 'opacity-20' },
-  ran: { label: 'Agent runs', counted: { one: 'agent run', other: 'agent runs' }, icon: IconRobot, tone: 'opacity-40' },
+  cameIn: {
+    label: studioT('Came in'),
+    counted: { one: 'came in', other: 'came in' },
+    icon: IconInboxEmpty,
+    tone: 'opacity-20',
+  },
+  ran: {
+    label: studioT('Agent runs'),
+    counted: { one: 'agent run', other: 'agent runs' },
+    icon: IconRobot,
+    tone: 'opacity-40',
+  },
   shipped: {
-    label: 'Shipped',
+    label: studioT('Shipped'),
     counted: { one: 'shipped', other: 'shipped' },
     icon: IconPackageCkeck,
     tone: 'opacity-70',
@@ -39,10 +51,11 @@ export function totalOf(kind: ActivityKind, counts: ActivityCounts, runs: RunsSt
   const { counted } = LOOKS[kind];
   const value = counts[kind];
   if (kind === 'ran' && runs.status === 'pending') {
-    return { count: '…', noun: counted.other, label: `${counted.other} loading` };
+    return { count: '…', noun: counted.other, label: studioT('{value0} loading', { value0: counted.other }) };
   }
   const known = kind !== 'ran' || (runs.status === 'success' && (runs.complete || value > 0));
-  if (!known) return { count: '–', noun: counted.other, label: `${counted.other} unavailable` };
+  if (!known)
+    return { count: '–', noun: counted.other, label: studioT('{value0} unavailable', { value0: counted.other }) };
   const atLeast = kind === 'ran' && !runs.complete;
   const count = `${value.toLocaleString()}${atLeast ? '+' : ''}`;
   const noun = plural.select(value) === 'one' && !atLeast ? counted.one : counted.other;

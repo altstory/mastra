@@ -39,14 +39,14 @@ export const ToolCard = ({ item, editable, onToggle }: ToolCardProps) => {
       footer={
         isIntegration ? (
           needsConnection ? (
-            <Txt
-              variant="meta"
-              tone="muted"
+            <div
               className="flex h-7 items-center"
               data-testid={`tool-card-requires-connection-${item.type}-${item.id}`}
             >
-              {studioT('Requires connection')}
-            </Txt>
+              <Txt variant="meta" tone="muted">
+                {studioT('Requires connection')}
+              </Txt>
+            </div>
           ) : hasConnectionBadges ? (
             <div
               className="flex min-h-7 flex-wrap items-center gap-2"

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-
 import type { SettingsScope } from '../preferences/settings-scope';
 import { SettingsSubsection } from '../preferences/settings-subsection';
 
 import { useFactorySettingsSlice } from './factory-settings-host';
 import { Badge } from '@/ds/components/Badge';
+
 import { Button } from '@/ds/components/Button';
 import { ClampedText } from '@/ds/components/ClampedText';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ds/components/Collapsible';
@@ -26,6 +26,7 @@ import {
   SettingsRow,
   SettingsSkeleton,
 } from '@/ds/new/settings';
+import { t as studioT } from '@/lib/i18n';
 
 export interface SettingsToolConnection {
   id: string;
@@ -124,7 +125,7 @@ export function ToolsSection() {
       )}
       {connections.status === 'pending' ? (
         <SettingsContainer>
-          <SettingsSkeleton variant="item" label="Loading Mastra Connect tools" />
+          <SettingsSkeleton variant="item" label={studioT('Loading Mastra Connect tools')} />
         </SettingsContainer>
       ) : connections.status === 'off' ? (
         <Notice variant="info">
@@ -141,7 +142,7 @@ export function ToolsSection() {
       ) : connections.connections.length === 0 ? (
         <SettingsContainer>
           <SettingsEmptyRow action={<ManageLink href={tools.manageHref} label={tools.manageLabel} />}>
-            No connections
+            {studioT('No connections')}
           </SettingsEmptyRow>
         </SettingsContainer>
       ) : (
@@ -181,7 +182,9 @@ function ConnectionList({
   return (
     <SettingsContainer>
       <SettingsListHeader action={<ManageLink href={manageHref} label={manageLabel} />}>
-        {connections.length === 1 ? '1 connection' : `${connections.length} connections`}
+        {connections.length === 1
+          ? studioT('1 connection')
+          : studioT('{value0} connections', { value0: connections.length })}
       </SettingsListHeader>
       {connections.map(connection => (
         <ToolsDisclosure
@@ -194,7 +197,7 @@ function ConnectionList({
           toggle={
             selection && (
               <Switch
-                aria-label={`Select ${switchName(connection, connections)}`}
+                aria-label={studioT('Select {value0}', { value0: switchName(connection, connections) })}
                 checked={selection.enabledIds.includes(connection.id)}
                 disabled={selection.disabled}
                 onCheckedChange={enabled => selection.onToggle(connection.id, enabled)}
@@ -203,7 +206,7 @@ function ConnectionList({
           }
         />
       ))}
-      {selection?.errorMessage && <SettingsRow label="Tools" errorMsg={selection.errorMessage} />}
+      {selection?.errorMessage && <SettingsRow label={studioT('Tools')} errorMsg={selection.errorMessage} />}
       {groups && groups.other.length > 0 && (
         <ToolsDisclosure
           name={toolList.otherLabel}
@@ -212,14 +215,14 @@ function ConnectionList({
               <IconCodeBrackets />
             </SettingsItemIcon>
           }
-          description="Not from a connection listed here"
+          description={studioT('Not from a connection listed here')}
           tools={groups.other}
           status={status}
         />
       )}
       {status === 'error' && (
         <RetryRow
-          label="Tools"
+          label={studioT('Tools')}
           errorMsg={toolList.errorMessage ?? "Couldn't list the tools."}
           onRetry={toolList.onRetry}
         />
@@ -232,13 +235,13 @@ function RetryRow({ label, errorMsg, onRetry }: { label: string; errorMsg: strin
   return (
     <SettingsRow label={label} errorMsg={errorMsg}>
       <Button size="sm" icon={<IconArrowRotateCounterClockwise />} onClick={onRetry}>
-        Retry
+        {studioT('Retry')}
       </Button>
     </SettingsRow>
   );
 }
 
-function ManageLink({ href, label = 'Manage in Platform' }: { href: string; label?: string }) {
+function ManageLink({ href, label = studioT('Manage in Platform') }: { href: string; label?: string }) {
   return (
     <Button size="sm" iconEnd={<IconSquareArrowTopRight />} render={<a href={href} target="_blank" rel="noreferrer" />}>
       {label}
@@ -272,11 +275,11 @@ function ToolsDisclosure({
       <SettingsItem media={media} title={name} description={description}>
         {status === 'pending' ? (
           <Txt as="span" variant="meta" tone="muted">
-            Loading tools…
+            {studioT('Loading tools…')}
           </Txt>
         ) : status === 'error' ? null : tools.length === 0 ? (
           <Txt as="span" variant="meta" tone="muted">
-            No tools
+            {studioT('No tools')}
           </Txt>
         ) : (
           <CollapsibleTrigger
@@ -294,9 +297,11 @@ function ToolsDisclosure({
         )}
         {toggle}
       </SettingsItem>
-      <CollapsibleContent className="flex gap-3 pt-3">
-        <span aria-hidden className="w-avatar-md shrink-0" />
-        <ToolList tools={tools} />
+      <CollapsibleContent gap="list">
+        <div className="flex gap-3">
+          <span aria-hidden className="w-avatar-md shrink-0" />
+          <ToolList tools={tools} />
+        </div>
       </CollapsibleContent>
     </Collapsible>
   );
@@ -310,15 +315,15 @@ function ToolList({ tools }: { tools: SettingsToolInfo[] }) {
       {ordered.map(tool => (
         <li key={tool.name} className="flex min-w-0 flex-col gap-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Txt as="span" font="mono" variant="meta" className="min-w-0 break-all">
+            <Txt as="span" font="mono" variant="meta" wrap="anywhere" className="min-w-0">
               {tool.name}
             </Txt>
             {tool.requiresApproval && (
               <Badge size="xs" variant="warning" emphasis="subtle">
-                Needs approval
+                {studioT('Needs approval')}
               </Badge>
             )}
-            {tool.excluded && <Badge size="xs">Left out: deletes or archives</Badge>}
+            {tool.excluded && <Badge size="xs">{studioT('Left out: deletes or archives')}</Badge>}
           </div>
           {tool.description && (
             <ClampedText variant="meta" tone="muted" lines={2}>
@@ -343,7 +348,7 @@ function ConnectionDescription({ connection }: { connection: SettingsToolConnect
   return (
     <Metadata>
       {connection.accountLabel && <Metadata.Item>{connection.accountLabel}</Metadata.Item>}
-      <Metadata.Item className="text-destructive-foreground">{status}</Metadata.Item>
+      <Metadata.Item tone="destructive">{status}</Metadata.Item>
     </Metadata>
   );
 }
@@ -356,8 +361,8 @@ function ProviderLogo({ connection }: { connection: SettingsToolConnection }) {
       {logoUrl && failedSrc !== logoUrl ? (
         <img src={logoUrl} alt="" className="size-4 shrink-0 object-contain" onError={() => setFailedSrc(logoUrl)} />
       ) : (
-        <Txt as="span" variant="column" className="uppercase">
-          {providerName.charAt(0)}
+        <Txt as="span" variant="column">
+          {providerName.charAt(0).toUpperCase()}
         </Txt>
       )}
     </SettingsItemIcon>

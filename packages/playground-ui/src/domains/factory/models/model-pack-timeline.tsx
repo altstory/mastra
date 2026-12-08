@@ -8,11 +8,12 @@ import { PACK_FALLBACK_CLASS, PACK_MODEL_ROW_CLASS } from './pack-layout';
 import { THINKING_LEVEL_LABELS } from './thinking-levels';
 import { DropdownMenu } from '@/ds/components/DropdownMenu';
 import { IconArrowDown } from '@/ds/icons/central/IconArrowDown';
-
 import { IconArrowUp } from '@/ds/icons/central/IconArrowUp';
+
 import { IconDotGrid1x3Horizontal } from '@/ds/icons/central/IconDotGrid1x3Horizontal';
 import { TrashIcon } from '@/ds/icons/TrashIcon';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 const EMPTY_CATALOG: AvailableModelOption[] = [];
@@ -85,33 +86,35 @@ export function ModelPackTimeline({
                       />
                     </div>
                     {entries.length > 1 && (
-                      <DropdownMenu>
-                        <DropdownMenu.Trigger
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={studioT('{value0} actions', { value0: label })}
-                          className="pointer-fine:opacity-0 pointer-fine:group-focus-within/model:opacity-100 pointer-fine:group-hover/model:opacity-100 pointer-fine:aria-expanded:opacity-100"
-                          tooltip={studioT('{value0} actions', { value0: label })}
-                          disabled={disabled}
-                        >
-                          <IconDotGrid1x3Horizontal />
-                        </DropdownMenu.Trigger>
-                        <DropdownMenu.Content align="end">
-                          <DropdownMenu.Item disabled={index === 0} onClick={() => move(index - 1)}>
-                            <IconArrowUp /> {studioT('Move up')}
-                          </DropdownMenu.Item>
-                          <DropdownMenu.Item disabled={index === entries.length - 1} onClick={() => move(index + 1)}>
-                            <IconArrowDown /> {studioT('Move down')}
-                          </DropdownMenu.Item>
-                          <DropdownMenu.Separator />
-                          <DropdownMenu.Item
-                            variant="destructive"
-                            onClick={() => onChange(entries.filter((_, at) => at !== index))}
+                      // The row's actions show while it is hovered or focused, or while their menu is open.
+                      <span className="flex shrink-0 pointer-fine:opacity-0 pointer-fine:group-focus-within/model:opacity-100 pointer-fine:group-hover/model:opacity-100 pointer-fine:has-[[aria-expanded=true]]:opacity-100">
+                        <DropdownMenu>
+                          <DropdownMenu.Trigger
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={studioT('{value0} actions', { value0: label })}
+                            tooltip={studioT('{value0} actions', { value0: label })}
+                            disabled={disabled}
                           >
-                            <TrashIcon /> {studioT('Remove model')}
-                          </DropdownMenu.Item>
-                        </DropdownMenu.Content>
-                      </DropdownMenu>
+                            <IconDotGrid1x3Horizontal />
+                          </DropdownMenu.Trigger>
+                          <DropdownMenu.Content align="end">
+                            <DropdownMenu.Item disabled={index === 0} onClick={() => move(index - 1)}>
+                              <IconArrowUp /> {studioT('Move up')}
+                            </DropdownMenu.Item>
+                            <DropdownMenu.Item disabled={index === entries.length - 1} onClick={() => move(index + 1)}>
+                              <IconArrowDown /> {studioT('Move down')}
+                            </DropdownMenu.Item>
+                            <DropdownMenu.Separator />
+                            <DropdownMenu.Item
+                              variant="destructive"
+                              onClick={() => onChange(entries.filter((_, at) => at !== index))}
+                            >
+                              <TrashIcon /> {studioT('Remove model')}
+                            </DropdownMenu.Item>
+                          </DropdownMenu.Content>
+                        </DropdownMenu>
+                      </span>
                     )}
                   </div>
                 ) : (

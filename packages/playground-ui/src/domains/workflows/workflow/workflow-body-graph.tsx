@@ -24,7 +24,7 @@ export function WorkflowBodyGraph({
     >
       {isForEach && (
         <div className="flex shrink-0 items-start gap-2 px-4 py-3 text-muted-foreground">
-          <IconArrowsRepeat aria-hidden className="mt-0.5 size-icon-md shrink-0 text-muted-foreground" />
+          <IconArrowsRepeat aria-hidden tone="muted" className="mt-0.5 size-icon-md shrink-0" />
           <Txt variant="meta">{studioT('Runs for every item. All items finish before the workflow continues.')}</Txt>
         </div>
       )}

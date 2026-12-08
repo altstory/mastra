@@ -5,6 +5,7 @@ import { useModelCredential } from '../hooks/useModelCredential';
 import { HolderBadge } from './StatusLine/ModelCredential';
 import { Metadata } from '@/ds/components/Metadata';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 /**
  * Only the latest failure, while the session is still on the failed model: older cards may predate a
@@ -23,9 +24,10 @@ export function RunErrorCredential({ entryId, modelId }: { entryId: string; mode
   return (
     <Txt variant="body-sm" tone="muted">
       <Metadata>
-        <Metadata.Item className="gap-1.5">
+        <Metadata.Item>
           <HolderBadge holder={modelCredential.holder} />
-          Runs on {modelCredential.credential}
+          {studioT('Runs on')}
+          {modelCredential.credential}
         </Metadata.Item>
         <Metadata.Item>{modelCredential.holderDescription}</Metadata.Item>
       </Metadata>

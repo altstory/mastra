@@ -1,5 +1,4 @@
-import { t as studioT } from '@/lib/i18n';
-('use client');
+'use client';
 
 import { createContext, useContext } from 'react';
 import { SavingContext } from './dataset-picker-saving-context';
@@ -7,6 +6,7 @@ import type { SaveAsDatasetPickerProps } from './save-as-dataset-item-dialog-typ
 import { Field, FieldLabel } from '@/ds/components/Field';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/ds/components/Select';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 /**
  * The dataset field over the datasets the host loaded. The host keeps the pick: a pick that is not listed
@@ -35,9 +35,11 @@ export function DatasetPicker({ datasets, value, onValueChange, onCreateDataset 
           {onCreateDataset && <SelectItem value={CREATE_DATASET_VALUE}>{studioT('Create dataset')}</SelectItem>}
           {datasets.length === 0
             ? !onCreateDataset && (
-                <Txt as="p" variant="body" tone="muted" className="px-2 py-4 text-center">
-                  {studioT('No datasets available')}
-                </Txt>
+                <div className="px-2 py-4">
+                  <Txt as="p" variant="body" tone="muted" align="center">
+                    {studioT('No datasets available')}
+                  </Txt>
+                </div>
               )
             : datasets.map(dataset => (
                 <SelectItem key={dataset.id} value={dataset.id}>

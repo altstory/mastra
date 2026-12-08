@@ -6,6 +6,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ds/compon
 import { DisclosureChevron } from '@/ds/components/DisclosureChevron';
 import { Metadata } from '@/ds/components/Metadata';
 import { SettingsContainer, SettingsItem, SettingsItemIcon } from '@/ds/new/settings';
+import { t as studioT } from '@/lib/i18n';
 
 export interface IntakeSectionProps {
   config: IntakeConfig;
@@ -42,8 +43,13 @@ export function IntakeProviderCard({
   const toggle = collapsible ? (
     <CollapsibleTrigger
       render={
-        <Button variant="ghost" size="sm" iconEnd={<DisclosureChevron />} aria-label={`Configure ${name}`}>
-          Configure
+        <Button
+          variant="ghost"
+          size="sm"
+          iconEnd={<DisclosureChevron />}
+          aria-label={studioT('Configure {value0}', { value0: name })}
+        >
+          {studioT('Configure')}
         </Button>
       }
     />
@@ -72,7 +78,7 @@ export function IntakeProviderCard({
         {summary}
         {/* The collapsible is one card row, so its body draws the row divider and spacing itself. */}
         <CollapsibleContent>
-          <div className="mt-3.25 flex flex-col gap-3 border-t border-separator pt-3.25">{children}</div>
+          <div className="mt-3 flex flex-col gap-3 border-t border-separator pt-3">{children}</div>
         </CollapsibleContent>
       </Collapsible>
     </SettingsContainer>

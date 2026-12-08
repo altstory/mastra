@@ -4,6 +4,7 @@ import { CARD_PORT, Port } from '../flow-links';
 import { passwordManagerOptOutProps } from '@/ds/primitives/password-manager-autofill';
 import { raisedSurfaceStyle } from '@/ds/primitives/raised-surface';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 const FIELD = 'hover:bg-fill -mx-1.5 min-w-0 flex-1 rounded-md bg-transparent px-1.5 outline-none';
@@ -69,7 +70,7 @@ export function NewPhaseCard({
       }}
       className={cn(
         raisedSurfaceStyle,
-        'relative flex w-75 flex-col gap-1.75 rounded-2xl px-3.25 pt-2.75 pb-3 max-sm:w-full',
+        'relative flex w-75 flex-col gap-1.5 rounded-2xl p-3 max-sm:w-full',
         'has-focus-visible:[--surface-rim:var(--border-focus)]',
       )}
     >

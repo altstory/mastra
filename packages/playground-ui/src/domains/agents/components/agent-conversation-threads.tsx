@@ -1,9 +1,9 @@
-import { t as studioT } from '@/lib/i18n';
 import { AgentConversationSidebar } from './agent-conversation-sidebar';
 import { ThreadListEmpty, ThreadListItem, ThreadListItems, ThreadListNewItem } from '@/ds/components/ThreadList';
 import { Txt } from '@/ds/components/Txt';
 import { Icon } from '@/ds/icons';
 import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
+import { t as studioT } from '@/lib/i18n';
 
 export interface AgentConversationThread {
   id: string;
@@ -53,7 +53,7 @@ export const AgentConversationThreads = ({
             isActive={thread.id === selectedThreadId}
             onClick={() => onSelectThread(thread.id)}
           >
-            <Txt as="span" variant="body-sm" className="block truncate">
+            <Txt as="span" variant="body-sm" truncate className="block">
               {thread.title}
             </Txt>
           </ThreadListItem>

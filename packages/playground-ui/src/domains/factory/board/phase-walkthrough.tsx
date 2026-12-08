@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from 'react';
-
 import { BoardStageIcon, phaseIconKind } from './board-icons';
+
 import type { BoardPhaseKind } from './board-icons';
 import { Txt } from '@/ds/components/Txt';
 import { IconArrowInbox } from '@/ds/icons/central/IconArrowInbox';
@@ -8,8 +8,8 @@ import { IconArrowRight } from '@/ds/icons/central/IconArrowRight';
 import { IconCircleCheck } from '@/ds/icons/central/IconCircleCheck';
 import { IconFlag2 } from '@/ds/icons/central/IconFlag2';
 import { IconHand5Finger } from '@/ds/icons/central/IconHand5Finger';
-
 import { IconPlay } from '@/ds/icons/central/IconPlay';
+
 import { IconRobot } from '@/ds/icons/central/IconRobot';
 import { t as studioT, useLocale } from '@/lib/i18n';
 
@@ -24,7 +24,7 @@ export function Step({
   children: ReactNode;
 }) {
   return (
-    <li className="group relative flex gap-2.5 pb-3 last:pb-0">
+    <li className="group relative flex gap-1.5 pb-3 last:pb-0">
       <span aria-hidden className="relative flex w-4 shrink-0 justify-center">
         <Icon className="relative top-0.5 size-icon-sm text-muted-foreground" />
         <span className="absolute top-5 bottom-[-0.125rem] w-px bg-border group-last:hidden" />
@@ -135,7 +135,7 @@ export function PhaseWalkthrough({
       </Step>
       {phase.exitTool && (
         <Step label={studioT('Ends with')} icon={IconFlag2}>
-          <Txt as="span" variant="caption" tone="ink" className="truncate">
+          <Txt as="span" variant="caption" tone="ink" truncate>
             {phase.exitTool.id}
           </Txt>
           <Muted>{phase.exitTool.approval}</Muted>
@@ -172,7 +172,7 @@ export function PhaseSetupCard({
     <>
       <div className="flex items-center gap-2">
         <BoardStageIcon stage={phase.key} kind={phaseIconKind(boardId, phase.kind)} decorative />
-        <Txt as="span" variant="label" tone="ink" className="min-w-0 flex-1 truncate">
+        <Txt as="span" variant="label" tone="ink" truncate className="min-w-0 flex-1">
           {label}
         </Txt>
         {actions && <div className="-mr-1.5 flex items-center">{actions}</div>}

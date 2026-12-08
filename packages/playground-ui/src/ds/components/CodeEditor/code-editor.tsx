@@ -28,9 +28,10 @@ import { Button } from '@/ds/components/Button';
 import { CopyButton } from '@/ds/components/CopyButton';
 import { IconCodeBrackets } from '@/ds/icons/central/IconCodeBrackets';
 import { fieldErrorRimWithin, inputSurfaceAndFocusWithinStyle } from '@/ds/primitives/form-element';
+import { raisedSurfaceStyle } from '@/ds/primitives/raised-surface';
 import { formatJSON } from '@/lib/formatting';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import type { JsonSchema } from '@/lib/json-schema';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -53,6 +54,11 @@ export const useCodemirrorTheme = (font: CodemirrorFont = 'mono'): Extension => 
   return useMemo(() => [codemirrorChrome(font), syntaxHighlighting(syntaxHighlighter)], [font]);
 };
 
+// Focus in the text itself, not in the copy or format button, which draw their own ring.
+const contentFocusRimColor = 'has-[.cm-content:focus-visible]:[--surface-rim:var(--border-focus)]';
+// For a variant with no rim at rest: the rim appears with the focus.
+const contentFocusRim = cn('has-[.cm-content:focus-visible]:shadow-rim', contentFocusRimColor);
+
 const codeEditorVariants = cva(
   cn(
     'relative flex flex-col font-mono outline-hidden focus-within:outline-hidden focus:outline-hidden',
@@ -62,8 +68,22 @@ const codeEditorVariants = cva(
     variants: {
       variant: {
         default: cn(inputSurfaceAndFocusWithinStyle, 'rounded-md p-1', fieldErrorRimWithin),
-        embedded: 'rounded-none border-none bg-transparent p-0',
+        // An editor in a container that already frames it: no surface of its own. An editable one still draws the
+        // focus rim while it is being typed in.
+        embedded: cn('rounded-none border-none bg-transparent p-0', contentFocusRim),
         inline: 'rounded-none border-none bg-transparent p-0',
+        // Prose typed into a form beside Inputs and Textareas: the Textarea's surface and radius, no gutter, three
+        // lines tall at rest. A disabled `Field` around it gives it the disabled fill.
+        prose: cn(
+          inputSurfaceAndFocusWithinStyle,
+          fieldErrorRimWithin,
+          'rounded-xl px-2 py-1.5 in-data-disabled:bg-field-disabled',
+        ),
+        // A payload in a box inside a card or a panel: the `CardInset` fill and radius, 12px from its edge, no rim
+        // at rest.
+        inset: cn('rounded-lg bg-nested p-3', contentFocusRim),
+        // A payload that stands on its own as a raised card, 12px from its edge.
+        raised: cn(raisedSurfaceStyle, 'rounded-lg p-3', contentFocusRimColor),
       },
     },
     defaultVariants: {
@@ -154,7 +174,7 @@ export const CodeEditor = forwardRef<ReactCodeMirrorRef, CodeEditorProps>(
         ...editorFocusExtensions,
         codeFoldPlaceholder,
         contentAttributes,
-        variant === 'inline' ? inlineFieldTheme : codeFoldGutter,
+        variant === 'inline' || variant === 'prose' ? inlineFieldTheme : codeFoldGutter,
       ];
 
       if (lineWrapping) {

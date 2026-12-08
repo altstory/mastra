@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { suspensionResumeSchema } from '../services/transcript';
+import { suspensionResumeSchema, suspensionToAnswer } from '../services/transcript';
 import type { SubagentEntry, SuspensionPrompt } from '../services/transcript';
 import { AskUserPromptAnswers } from './AskUserPromptAnswers';
 import { SubmitPlanCard } from './SubmitPlanCard';
@@ -8,10 +8,11 @@ import type { TranscriptSlots } from '@/domains/chat/transcript/components/slots
 import { SuspensionResumeForm } from '@/domains/chat/transcript/components/SuspensionResumeForm';
 import * as AskUser from '@/ds/components/ai/ask-user';
 import type { AskUserAnswer, AskUserPayload } from '@/ds/components/ai/ask-user';
-
 import { Badge } from '@/ds/components/Badge';
 import { Button } from '@/ds/components/Button';
+
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 const promptCardSuspension =
   'border-border border-l-warning-indicator bg-fill my-2 min-w-0 rounded-lg border border-l-4 px-4 py-3';
@@ -79,7 +80,8 @@ function suspensionPayloadShape(payload: unknown): SuspendPayloadShape {
 /** The chat transcript's `Suspension` slot owns this contract, `isSubmitting` included. */
 type SuspensionCardProps = ComponentProps<NonNullable<TranscriptSlots['Suspension']>>;
 
-export function SuspensionCard({ prompt, isSubmitting, onRespond }: SuspensionCardProps) {
+export function SuspensionCard({ prompt: suspended, isSubmitting, onRespond }: SuspensionCardProps) {
+  const prompt = suspensionToAnswer(suspended);
   const payload = suspensionPayloadShape(prompt.suspendPayload);
   const SubmitPlan = useTranscriptSlots().SubmitPlan ?? SubmitPlanCard;
 
@@ -95,34 +97,42 @@ export function SuspensionCard({ prompt, isSubmitting, onRespond }: SuspensionCa
   }
 
   if (prompt.toolName === 'request_access') {
+    // Never offer to grant access to a path the reader can't see, as when Code Mode capped the payload.
+    const path = payload.requestedPath;
     return (
-      <div className={promptCardSuspension} role="group" aria-label="Access request">
+      <div className={promptCardSuspension} role="group" aria-label={studioT('Access request')}>
         <Txt as="p" variant="subheading" tone="ink" className={promptTitle}>
-          Grant access to {payload.requestedPath ?? 'a path'}?
+          {path
+            ? studioT('Grant access to {value0}?', { value0: path })
+            : studioT("Access requested to a path that can't be shown")}
         </Txt>
         {payload.reason && (
           <Txt as="p" variant="caption" tone="muted" className="mt-0.5">
-            Reason: {payload.reason}
+            {studioT('Reason:')}
+            {payload.reason}
           </Txt>
         )}
         <div className={promptActions}>
+          {path && (
+            <Button
+              variant="primary"
+              size="sm"
+              aria-label={studioT('Allow access to {value0}', { value0: path })}
+              autoFocus
+              disabled={isSubmitting}
+              onClick={() => onRespond(prompt.toolCallId, 'Yes', prompt.id)}
+            >
+              {studioT('Allow')}
+            </Button>
+          )}
           <Button
-            variant="primary"
             size="sm"
-            aria-label={`Allow access to ${payload.requestedPath ?? 'the requested path'}`}
-            autoFocus
-            disabled={isSubmitting}
-            onClick={() => onRespond(prompt.toolCallId, 'Yes', prompt.id)}
-          >
-            Allow
-          </Button>
-          <Button
-            size="sm"
-            aria-label={`Deny access to ${payload.requestedPath ?? 'the requested path'}`}
+            aria-label={studioT('Deny access to {value0}', { value0: path ?? 'the requested path' })}
+            autoFocus={!path}
             disabled={isSubmitting}
             onClick={() => onRespond(prompt.toolCallId, 'No', prompt.id)}
           >
-            Deny
+            {studioT('Deny')}
           </Button>
         </div>
       </div>
@@ -142,7 +152,11 @@ export function SuspensionCard({ prompt, isSubmitting, onRespond }: SuspensionCa
 
 function SchemaSuspensionCard(props: SuspensionCardProps & { schema: Record<string, unknown> }) {
   return (
-    <div className={promptCardSuspension} role="group" aria-label={`${props.prompt.toolName} is waiting for input`}>
+    <div
+      className={promptCardSuspension}
+      role="group"
+      aria-label={studioT('{value0} is waiting for input', { value0: props.prompt.toolName })}
+    >
       <SuspensionResumeForm {...props} />
     </div>
   );
@@ -173,7 +187,7 @@ function AskUserCard({
       onSubmit={handleAnswerSubmit}
     >
       <AskUser.Body>
-        <AskUser.Question>{payload.question ?? 'The agent has a question'}</AskUser.Question>
+        <AskUser.Question>{payload.question ?? studioT('The agent has a question')}</AskUser.Question>
         <AskUserPromptAnswers options={options} selectionMode={selectionMode} />
         {isSubmitting ? <AskUser.Pending className="mt-3 block" /> : null}
       </AskUser.Body>
@@ -185,12 +199,15 @@ export function SubagentCard({ entry }: { entry: SubagentEntry }) {
   return (
     <div className="my-2 rounded-lg border border-l-4 border-border border-l-info-indicator bg-fill px-3 py-2">
       <div className="flex items-center gap-2">
-        <Badge variant={entry.done ? 'success' : 'info'}>subagent: {entry.agentType}</Badge>
+        <Badge variant={entry.done ? 'success' : 'info'}>
+          {studioT('subagent:')}
+          {entry.agentType}
+        </Badge>
         <Txt tone="muted" variant="meta">
           {lastSegment(entry.modelId)}
         </Txt>
       </div>
-      <Txt variant="caption" className="py-1">
+      <Txt variant="caption" className="my-1">
         {entry.task}
       </Txt>
     </div>

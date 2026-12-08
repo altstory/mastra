@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-
 import {
   ComboboxContent,
   ComboboxEmpty,
@@ -9,12 +8,14 @@ import {
   ComboboxSearch,
   ComboboxTrigger,
 } from '@/ds/components/Combobox';
+
 import type { FilterBarField, FilterBarOption } from '@/ds/components/FilterBar';
 import { Input } from '@/ds/components/Input';
 import { SegmentedControl, SegmentedControlItem } from '@/ds/components/SegmentedControl';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/ds/components/Select';
 import { Txt } from '@/ds/components/Txt';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 /** A value a condition tests for: one, or several for "is any of". */
@@ -153,7 +154,7 @@ export function ValueControl({
         onValueChange={value => value !== null && onChange({ ...row, value })}
       >
         <SelectTrigger size="sm" aria-label={studioT('Value')} className="w-fit">
-          <Txt as="span" variant="caption" className="font-medium">
+          <Txt as="span" variant="column">
             {current?.label ?? (row.value === undefined ? studioT('Choose a value') : String(row.value))}
           </Txt>
         </SelectTrigger>
@@ -207,7 +208,7 @@ function ManyValues({
       onValueChange={next => onChange(next.map(option => option.value))}
     >
       <ComboboxTrigger size="sm" aria-label={studioT('Values')} title={labels.join(', ')} className="w-fit max-w-64">
-        <Txt as="span" variant="caption" tone={labels.length === 0 ? 'muted' : undefined} className="font-medium">
+        <Txt as="span" variant="column" tone={labels.length === 0 ? 'muted' : undefined}>
           {listSummary(labels)}
         </Txt>
       </ComboboxTrigger>
@@ -280,7 +281,7 @@ function OpenValues({
     </ComboboxContent>
   );
   const summary = (
-    <Txt as="span" variant="caption" tone={labels.length === 0 ? 'muted' : undefined} className="font-medium">
+    <Txt as="span" variant="column" tone={labels.length === 0 ? 'muted' : undefined}>
       {labels.length === 0 ? placeholder : listSummary(labels)}
     </Txt>
   );

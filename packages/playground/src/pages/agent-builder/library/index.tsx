@@ -6,7 +6,6 @@ import { PageLayout } from '@mastra/playground-ui/components/PageLayout';
 import { SearchInput, listSearchProps } from '@mastra/playground-ui/components/SearchInput';
 import { Txt } from '@mastra/playground-ui/components/Txt';
 import { PermissionDenied } from '@mastra/playground-ui/domains/auth/components/permission-denied';
-import { SessionExpired } from '@mastra/playground-ui/domains/auth/components/session-expired';
 import { IconLibrary } from '@mastra/playground-ui/icons/central/IconLibrary';
 
 import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
@@ -27,6 +26,7 @@ import {
 } from '@/domains/agent-builder/components/skill-list/skill-builder-list';
 import { useBuilderAgentAccess } from '@/domains/agent-builder/hooks/use-builder-agent-access';
 import { useBuilderAgentFeatures } from '@/domains/agent-builder/hooks/use-builder-agent-features';
+import { StudioSessionExpired } from '@/domains/auth/components/studio-session-expired';
 
 type Tab = 'agents' | 'skills';
 
@@ -52,23 +52,13 @@ export default function AgentBuilderLibraryPage() {
 
   const renderError = (error: Error) => {
     if (is401UnauthorizedError(error)) {
-      return (
-        <div className="flex items-center justify-center pt-10">
-          <SessionExpired />
-        </div>
-      );
+      return <StudioSessionExpired />;
     }
     if (is403ForbiddenError(error)) {
-      return (
-        <div className="flex items-center justify-center pt-10">
-          <PermissionDenied resource={tab} />
-        </div>
-      );
+      return <PermissionDenied resource={tab} />;
     }
     return (
-      <div className="flex items-center justify-center pt-10">
-        <EmptyState tone="error" titleSlot={studioT('Failed to load the library')} descriptionSlot={error.message} />
-      </div>
+      <EmptyState tone="error" titleSlot={studioT('Failed to load the library')} descriptionSlot={error.message} />
     );
   };
 
@@ -125,7 +115,7 @@ export default function AgentBuilderLibraryPage() {
         variant="page"
         actionRow={
           <>
-            <ActionRow className="items-start">
+            <ActionRow align="start">
               <ActionRow.Start>
                 <PageHeader>
                   <PageHeader.Title>

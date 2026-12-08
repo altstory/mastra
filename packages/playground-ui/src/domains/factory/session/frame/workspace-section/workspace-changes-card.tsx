@@ -17,13 +17,15 @@ import { DiffStat } from '@/ds/components/DiffStat';
 import { Skeleton } from '@/ds/components/Skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ds/components/Tooltip';
 import { Txt } from '@/ds/components/Txt';
-
 import { IconChanges } from '@/ds/icons/central/IconChanges';
 import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
+
 import { IconChevronRightMedium } from '@/ds/icons/central/IconChevronRightMedium';
 import { IconExclamationTriangle } from '@/ds/icons/central/IconExclamationTriangle';
 import { IconPageCross } from '@/ds/icons/central/IconPageCross';
 import { focusRing } from '@/ds/primitives/transitions';
+import { t as studioT } from '@/lib/i18n';
+
 import { pluralize } from '@/lib/string';
 import { cn } from '@/lib/utils';
 
@@ -70,13 +72,13 @@ function changesName(changes: WorkspaceChangesSummary): string {
     .join(', ');
 }
 
-const chevron = <IconChevronRightMedium aria-hidden className="ml-auto size-icon-sm shrink-0 text-muted-foreground" />;
+const chevron = <IconChevronRightMedium aria-hidden tone="muted" className="ml-auto size-icon-sm shrink-0" />;
 
 function StateRow({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
     <span className="flex h-7 items-center gap-1.5 text-muted-foreground [&>svg]:size-icon-sm [&>svg]:shrink-0">
       {icon}
-      <Txt as="span" variant="caption" tone="muted" className="min-w-0 truncate">
+      <Txt as="span" variant="caption" tone="muted" truncate className="min-w-0">
         {children}
       </Txt>
       {chevron}
@@ -98,9 +100,7 @@ function RatioBar({ change }: { change: WorkspaceChange }) {
   );
 }
 
-const conflictIcon = (
-  <IconExclamationTriangle aria-hidden className="size-icon-xs shrink-0 text-destructive-foreground" />
-);
+const conflictIcon = <IconExclamationTriangle aria-hidden tone="destructive" className="size-icon-xs shrink-0" />;
 
 function FileRow({ change }: { change: WorkspaceChange }) {
   const { name, directory } = splitPath(change.path);
@@ -108,10 +108,10 @@ function FileRow({ change }: { change: WorkspaceChange }) {
     <span className="flex h-6 min-w-0 items-center gap-2" title={change.path}>
       <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
         {change.status === 'conflicted' ? conflictIcon : null}
-        <Txt as="span" variant="body-sm" tone="ink" className="max-w-full shrink-0 truncate">
+        <Txt as="span" variant="body-sm" tone="ink" truncate className="max-w-full shrink-0">
           {name}
         </Txt>
-        <Txt as="span" variant="caption" tone="faint" className="min-w-0 truncate">
+        <Txt as="span" variant="caption" tone="faint" truncate className="min-w-0">
           {directory}
         </Txt>
       </span>
@@ -169,7 +169,7 @@ function Mosaic({
             ref={measure}
             aria-hidden
             onPointerLeave={() => setPointed(undefined)}
-            className="flex flex-wrap gap-[3px] pt-1 pb-0.5"
+            className="flex flex-wrap gap-0.5 pt-1 pb-0.5"
           />
         }
       >
@@ -195,7 +195,7 @@ function Mosaic({
         })}
       </TooltipTrigger>
       {pointed ? (
-        <TooltipContent side="top" sideOffset={8} className="max-w-72 px-3 py-2">
+        <TooltipContent side="top" sideOffset={8} className="max-w-72">
           <TileDetails change={pointed} />
         </TooltipContent>
       ) : null}
@@ -209,17 +209,19 @@ function TileDetails({ change }: { change: WorkspaceChange }) {
     <span className="flex min-w-0 flex-col gap-0.5">
       <span className="flex min-w-0 items-center gap-1.5">
         {change.status === 'conflicted' ? conflictIcon : null}
-        <Txt as="span" variant="caption" tone="ink" className="min-w-0 truncate font-medium">
+        <Txt as="span" variant="column" tone="ink" truncate className="min-w-0">
           {name}
         </Txt>
         {change.additions !== undefined && change.deletions !== undefined ? (
-          <Txt as="span" variant="caption" className="ml-auto shrink-0 pl-3">
-            <DiffStat additions={change.additions} deletions={change.deletions} />
-          </Txt>
+          <span className="ml-auto shrink-0 pl-3">
+            <Txt as="span" variant="caption">
+              <DiffStat additions={change.additions} deletions={change.deletions} />
+            </Txt>
+          </span>
         ) : null}
       </span>
       {directory ? (
-        <Txt as="span" variant="meta" tone="muted" className="truncate">
+        <Txt as="span" variant="meta" tone="muted" truncate>
           {directory}
         </Txt>
       ) : null}
@@ -229,17 +231,20 @@ function TileDetails({ change }: { change: WorkspaceChange }) {
 
 function RepositoriesRow({ repositories }: { repositories: WorkspaceRepositoryCounts }) {
   return (
-    <Txt as="span" variant="caption" tone="muted" className="flex h-6 min-w-0 items-center gap-2.5">
-      <span className="shrink-0">
-        {repositories.changed} of {repositories.total} repos
-      </span>
+    <span className="flex h-6 min-w-0 items-center gap-2">
+      <Txt as="span" variant="caption" tone="muted" className="shrink-0">
+        {repositories.changed} {studioT('of')}
+        {repositories.total} {studioT('repos')}
+      </Txt>
       {repositories.unreadable > 0 ? (
-        <span className="flex min-w-0 items-center gap-1 text-warning-foreground">
-          <IconExclamationTriangle aria-hidden className="size-icon-xs shrink-0" />
-          <span className="truncate">{repositories.unreadable} unreadable</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <IconExclamationTriangle aria-hidden tone="warning" className="size-icon-xs shrink-0" />
+          <Txt as="span" variant="caption" tone="warning" truncate>
+            {repositories.unreadable} {studioT('unreadable')}
+          </Txt>
         </span>
       ) : null}
-    </Txt>
+    </span>
   );
 }
 
@@ -268,7 +273,7 @@ function ReadChanges({ stats, linesId }: { stats: WorkspaceChangeStats; linesId:
         <Mosaic files={files} capacity={capacity} measure={measure} />
       )}
       <span className="flex h-7 min-w-0 items-center gap-2">
-        <Txt as="span" variant="body-sm" tone="ink" className="shrink-0 tabular-nums">
+        <Txt as="span" variant="body-sm" tone="ink" numeric className="shrink-0">
           {pluralize(files.length, 'file')}
         </Txt>
         {lines ? (
@@ -277,15 +282,17 @@ function ReadChanges({ stats, linesId }: { stats: WorkspaceChangeStats; linesId:
           </Txt>
         ) : null}
         {hidden > 0 ? (
-          <Txt as="span" variant="caption" tone="faint" className="shrink-0 tabular-nums">
-            +{hidden} more
+          <Txt as="span" variant="caption" tone="faint" numeric className="shrink-0">
+            +{hidden} {studioT('more')}
           </Txt>
         ) : null}
         {conflicts > 0 ? (
-          <Txt as="span" variant="caption" className="flex shrink-0 items-center gap-1 text-destructive-foreground">
+          <span className="flex shrink-0 items-center gap-1.5">
             {conflictIcon}
-            {pluralize(conflicts, 'conflict')}
-          </Txt>
+            <Txt as="span" variant="caption" tone="destructive">
+              {pluralize(conflicts, 'conflict')}
+            </Txt>
+          </span>
         ) : null}
         {chevron}
       </span>
@@ -333,17 +340,19 @@ export function WorkspaceChangesCard({
         <span className="flex h-7 items-center gap-1.5 text-muted-foreground [&>svg]:size-icon-sm [&>svg]:shrink-0">
           <IconChanges aria-hidden />
           <Txt as="span" variant="caption" tone="muted" className="shrink-0">
-            Reading changes
+            {studioT('Reading changes')}
           </Txt>
-          <Skeleton aria-hidden className="h-3 w-16 motion-reduce:before:animate-none" />
+          <Skeleton aria-hidden className="h-3 w-16" />
           {chevron}
         </span>
       ) : null}
       {changes.state === 'failed' ? (
-        <StateRow icon={<IconPageCross aria-hidden />}>Changes unavailable</StateRow>
+        <StateRow icon={<IconPageCross aria-hidden />}>{studioT('Changes unavailable')}</StateRow>
       ) : null}
-      {changes.state === 'unread' ? <StateRow icon={<IconChanges aria-hidden />}>Show changes</StateRow> : null}
-      {clean ? <StateRow icon={<IconCheckmark2Medium aria-hidden />}>No changes</StateRow> : null}
+      {changes.state === 'unread' ? (
+        <StateRow icon={<IconChanges aria-hidden />}>{studioT('Show changes')}</StateRow>
+      ) : null}
+      {clean ? <StateRow icon={<IconCheckmark2Medium aria-hidden />}>{studioT('No changes')}</StateRow> : null}
       {changes.state === 'read' && !clean ? <ReadChanges stats={changes.stats} linesId={linesId} /> : null}
     </button>
   );
@@ -353,8 +362,8 @@ export function WorkspaceChangesCardSkeleton() {
   return (
     <div aria-hidden className={cardSurfaceClass}>
       <span className="flex h-7 items-center gap-1.5">
-        <Skeleton className="size-icon-sm shrink-0 rounded-full motion-reduce:before:animate-none" />
-        <Skeleton className="h-3 w-1/4 motion-reduce:before:animate-none" />
+        <Skeleton shape="circle" className="size-icon-sm shrink-0" />
+        <Skeleton className="h-3 w-1/4" />
         {chevron}
       </span>
     </div>

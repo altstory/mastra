@@ -27,6 +27,7 @@ import { IconArrowRotateCounterClockwise } from '@/ds/icons/central/IconArrowRot
 import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
 import { useMeasuredAutoHeight } from '@/hooks/use-measured-auto-height';
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 import { compareModelReleaseDates } from '@/utils/model';
 
@@ -135,8 +136,8 @@ function GroupHeading({ provider }: { provider: ModelPickerProvider }) {
   return (
     <span className="flex items-center gap-1.5">
       {provider.name}
-      <Badge variant="success" size="xs" className="normal-case">
-        Recommended
+      <Badge variant="success" size="xs">
+        {studioT('Recommended')}
       </Badge>
     </span>
   );
@@ -237,7 +238,7 @@ export function ModelPickerPanel({
             placeholder={studioT('Search models')}
             value={query}
             onValueChange={setQuery}
-            wrapperClassName={cn(modelPickerStyles.searchWrapper, addProvider && 'pr-1')}
+            wrapperClassName={modelPickerStyles.searchWrapper}
             className={modelPickerStyles.searchInput}
             rightSlot={
               addProvider ? (
@@ -245,7 +246,8 @@ export function ModelPickerPanel({
                   onKeyDown={keepKeysFromList}
                   variant="ghost"
                   size="icon-sm"
-                  className={cn('shrink-0', sheet && 'size-11')}
+                  // Sits 4px into the search row's inset, so the button's edge lines up with the rows below.
+                  className={cn('-mr-1 shrink-0', sheet && 'size-11')}
                   aria-label={addProvider.label}
                   tooltip={addProvider.label}
                   render={addProvider.render}

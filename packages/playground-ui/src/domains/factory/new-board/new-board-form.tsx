@@ -1,17 +1,17 @@
-import { t as studioT } from '@/lib/i18n';
 import { FactoryRequestError } from '@mastra/client-js';
 import type { CreateBoardBody, InstalledBoardInfo } from '@mastra/client-js';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-
 import { keyFromName, keyProblem, starterBoard } from '../rules/board-draft';
 import type { BoardDraft } from '../rules/board-draft';
+
 import { Button } from '@/ds/components/Button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/ds/components/Field';
 import { Input } from '@/ds/components/Input';
 import { Notice } from '@/ds/components/Notice';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/ds/components/Select';
 import type { LinkComponent } from '@/ds/types/link-component';
+import { t as studioT } from '@/lib/i18n';
 
 const STARTER = '__starter__';
 
@@ -136,7 +136,7 @@ export function NewBoardForm({
         />
       </Field>
       <Field invalid={keyError !== undefined}>
-        <FieldLabel htmlFor={`${id}-key`}>Board key</FieldLabel>
+        <FieldLabel htmlFor={`${id}-key`}>{studioT('Board key')}</FieldLabel>
         <Input
           id={`${id}-key`}
           value={key}
@@ -149,34 +149,39 @@ export function NewBoardForm({
         {keyError ? (
           <FieldError>{keyError}</FieldError>
         ) : (
-          <FieldDescription>Names the board in links and the API. Cannot be changed later.</FieldDescription>
+          <FieldDescription>
+            {studioT('Names the board in links and the API. Cannot be changed later.')}
+          </FieldDescription>
         )}
       </Field>
       <Field>
-        <FieldLabel htmlFor={`${id}-source`}>Start from</FieldLabel>
+        <FieldLabel htmlFor={`${id}-source`}>{studioT('Start from')}</FieldLabel>
         <Select value={source} disabled={pending} onValueChange={value => void startFrom(String(value))}>
-          <SelectTrigger id={`${id}-source`} size="sm" aria-label="Start from">
+          <SelectTrigger id={`${id}-source`} size="sm" aria-label={studioT('Start from')}>
             {sourceName(source)}
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={STARTER}>{sourceName(STARTER)}</SelectItem>
             {boards.map(board => (
               <SelectItem key={board.id} value={board.id}>
-                Copy of {board.title}
+                {studioT('Copy of')}
+                {board.title}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-        <FieldDescription>The phases the board starts with. Change them once it's created.</FieldDescription>
+        <FieldDescription>
+          {studioT("The phases the board starts with. Change them once it's created.")}
+        </FieldDescription>
       </Field>
       {copyError && (
-        <Notice variant="destructive" role="alert" title="The board was not copied">
+        <Notice variant="destructive" role="alert" title={studioT('The board was not copied')}>
           {copyError}
         </Notice>
       )}
       {children}
       {createError && !refusedKey && (
-        <Notice variant="destructive" role="alert" title="The board was not created">
+        <Notice variant="destructive" role="alert" title={studioT('The board was not created')}>
           <span className="whitespace-pre-wrap">
             {createError instanceof FactoryRequestError && createError.conflicts.length > 0
               ? createError.conflicts.join('\n')
@@ -194,7 +199,7 @@ export function NewBoardForm({
           disabled={pending || name.trim() === '' || invalidKey !== undefined}
           loading={creating}
         >
-          Create board
+          {studioT('Create board')}
         </Button>
       </div>
     </form>
@@ -203,5 +208,5 @@ export function NewBoardForm({
 
 /** Shown instead of the form to someone the server would refuse a board to. */
 export function NewBoardAdminOnlyNotice() {
-  return <Notice variant="info">Only organization admins can create boards.</Notice>;
+  return <Notice variant="info">{studioT('Only organization admins can create boards.')}</Notice>;
 }

@@ -13,6 +13,7 @@ import { Steps } from '@mastra/playground-ui/components/Steps';
 import { Txt } from '@mastra/playground-ui/components/Txt';
 import { ProviderLogo } from '@mastra/playground-ui/domains/llm';
 import { IconArrowUpRight } from '@mastra/playground-ui/icons/central/IconArrowUpRight';
+import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -79,10 +80,8 @@ function GuideLayout({
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
-      <DialogBody className="flex flex-col gap-6">
-        <Steps headingLevel={3} className="text-foreground">
-          {children}
-        </Steps>
+      <DialogBody>
+        <Steps headingLevel={3}>{children}</Steps>
         {footer}
       </DialogBody>
     </>
@@ -92,17 +91,20 @@ function GuideLayout({
 function GatewayPlatformGuide({ settingsUrl }: { settingsUrl: string }) {
   return (
     <GuideLayout
-      title="Turn on Mastra Gateway"
-      description="Your deploys get a Gateway key from Mastra, and every model shows up in this picker."
+      title={studioT('Turn on Mastra Gateway')}
+      description={studioT('Your deploys get a Gateway key from Mastra, and every model shows up in this picker.')}
     >
-      <Steps.Step title="Turn on the deploy key" description="In this project’s settings, under Gateway.">
+      <Steps.Step
+        title={studioT('Turn on the deploy key')}
+        description={studioT('In this project’s settings, under Gateway.')}
+      >
         <LinkButton href={settingsUrl} logo={GATEWAY_PROVIDER_ID}>
-          Open settings
+          {studioT('Open settings')}
         </LinkButton>
       </Steps.Step>
       <Steps.Step
-        title="Deploy again"
-        description="The key applies on your next deploy: push a commit, or deploy from the CLI."
+        title={studioT('Deploy again')}
+        description={studioT('The key applies on your next deploy: push a commit, or deploy from the CLI.')}
       />
     </GuideLayout>
   );
@@ -110,10 +112,13 @@ function GatewayPlatformGuide({ settingsUrl }: { settingsUrl: string }) {
 
 function GatewayLocalGuide({ keysUrl }: { keysUrl: string }) {
   return (
-    <GuideLayout title="Set up Mastra Gateway" description="One API key, and every model shows up in this picker.">
-      <Steps.Step title="Create an API key" description="In Mastra, under Gateway, API keys.">
+    <GuideLayout
+      title={studioT('Set up Mastra Gateway')}
+      description={studioT('One API key, and every model shows up in this picker.')}
+    >
+      <Steps.Step title={studioT('Create an API key')} description={studioT('In Mastra, under Gateway, API keys.')}>
         <LinkButton href={keysUrl} logo={GATEWAY_PROVIDER_ID}>
-          Open Mastra
+          {studioT('Open Mastra')}
         </LinkButton>
       </Steps.Step>
       <EnvStep names={[GATEWAY_ENV]} example="msk-…" />
@@ -124,20 +129,20 @@ function GatewayLocalGuide({ keysUrl }: { keysUrl: string }) {
 function ProviderPlatformGuide({ guide, envVarsUrl }: { guide: ProviderGuide; envVarsUrl: string }) {
   return (
     <GuideLayout
-      title={`Use your ${guide.name} key`}
-      description="Studio reads it from this project’s environment variables."
+      title={studioT('Use your {value0} key', { value0: guide.name })}
+      description={studioT('Studio reads it from this project’s environment variables.')}
       footer={<GatewayCard />}
     >
       <KeyStep guide={guide} />
       <Steps.Step
-        title="Add it to environment variables"
+        title={studioT('Add it to environment variables')}
         description={<EnvVarNames names={guide.envVar.split(', ')} />}
       >
-        <LinkButton href={envVarsUrl}>Open environment variables</LinkButton>
+        <LinkButton href={envVarsUrl}>{studioT('Open environment variables')}</LinkButton>
       </Steps.Step>
       <Steps.Step
-        title="Save and restart"
-        description="On that page. Studio updates once the project is back up, no deploy needed."
+        title={studioT('Save and restart')}
+        description={studioT('On that page. Studio updates once the project is back up, no deploy needed.')}
       />
     </GuideLayout>
   );
@@ -146,8 +151,8 @@ function ProviderPlatformGuide({ guide, envVarsUrl }: { guide: ProviderGuide; en
 function ProviderLocalGuide({ guide }: { guide: ProviderGuide }) {
   return (
     <GuideLayout
-      title={`Use your ${guide.name} key`}
-      description="Studio reads it from your project’s .env."
+      title={studioT('Use your {value0} key', { value0: guide.name })}
+      description={studioT('Studio reads it from your project’s .env.')}
       footer={<GatewayCard />}
     >
       <KeyStep guide={guide} />
@@ -160,24 +165,25 @@ function ProviderLocalGuide({ guide }: { guide: ProviderGuide }) {
 function EnvVarNames({ names }: { names: string[] }) {
   return (
     <>
-      As{' '}
+      {studioT('As')}{' '}
       {names.map((name, index) => (
         <Fragment key={name}>
-          {index > 0 ? (index === names.length - 1 ? ' and ' : ', ') : null}
+          {index > 0 ? (index === names.length - 1 ? studioT('and') : ', ') : null}
           <InlineCode>{name}</InlineCode>
         </Fragment>
       ))}
-      , in this project’s settings.
+      {studioT(', in this project’s settings.')}
     </>
   );
 }
 
 function KeyStep({ guide }: { guide: ProviderGuide }) {
   return (
-    <Steps.Step title={`Get an API key from ${guide.name}`}>
+    <Steps.Step title={studioT('Get an API key from {value0}', { value0: guide.name })}>
       {guide.keyUrl ? (
         <LinkButton href={guide.keyUrl} logo={guide.providerId}>
-          Open {guide.name}
+          {studioT('Open')}
+          {guide.name}
         </LinkButton>
       ) : null}
     </Steps.Step>
@@ -186,7 +192,7 @@ function KeyStep({ guide }: { guide: ProviderGuide }) {
 
 function EnvStep({ names, example }: { names: string[]; example: string }) {
   return (
-    <Steps.Step title="Add the key to .env" description={SAVE_HINT}>
+    <Steps.Step title={studioT('Add the key to .env')} description={SAVE_HINT}>
       <div className="flex">
         <EnvVariablesField variables={names.map(name => ({ name, example }))} />
       </div>
@@ -199,10 +205,10 @@ function GatewayCard() {
     <div className="flex items-center gap-3 rounded-xl bg-fill-subtle py-2 pr-2 pl-3">
       <ProviderLogo providerId={GATEWAY_PROVIDER_ID} size={16} />
       <Txt as="p" variant="body-sm" tone="muted" className="min-w-0 flex-1">
-        Or use Mastra Gateway: one key for every model.
+        {studioT('Or use Mastra Gateway: one key for every model.')}
       </Txt>
       <Button size="sm" className="shrink-0" onClick={() => openModelSetupGuide({ kind: 'gateway' })}>
-        Set it up
+        {studioT('Set it up')}
       </Button>
     </div>
   );

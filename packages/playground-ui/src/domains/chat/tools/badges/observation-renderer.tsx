@@ -2,10 +2,11 @@
 
 import { useMemo } from 'react';
 import { observationPriorityByEmoji, observationPriorityTone } from '@/domains/memory/lib/observation-priority';
+import { Badge } from '@/ds/components/Badge';
 import { MarkdownRenderer } from '@/ds/components/MarkdownRenderer';
 import { Txt } from '@/ds/components/Txt/Txt';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
+
 import { cn } from '@/utils/cn';
 
 type Priority = '🔴' | '🟡' | '🟢';
@@ -210,8 +211,8 @@ function ObservationItem({
   observation: ParsedObservation;
   useInheritedTextColor?: boolean;
 }) {
-  // When useInheritedTextColor is true, don't apply priority colors - inherit from parent
-  const priorityColor = useInheritedTextColor ? '' : observation.priority ? 'text-foreground' : 'text-muted-foreground';
+  // When useInheritedTextColor is true, don't apply priority colors: the prose keeps its own ink.
+  const markdownTone = useInheritedTextColor || observation.priority ? 'ink' : 'muted';
   const bgColor = useInheritedTextColor
     ? ''
     : observation.priority
@@ -233,26 +234,15 @@ function ObservationItem({
         )}
       >
         {observation.isNested && (
-          <Txt
-            as="span"
-            variant="caption"
-            tone={useInheritedTextColor ? undefined : 'muted'}
-            className={cn('shrink-0', useInheritedTextColor && 'opacity-60')}
-          >
+          <Txt as="span" variant="caption" tone="muted" className="shrink-0">
             →
           </Txt>
         )}
         <span className="flex-1">
-          <MarkdownRenderer className={priorityColor}>{observation.content}</MarkdownRenderer>
+          <MarkdownRenderer tone={markdownTone}>{observation.content}</MarkdownRenderer>
         </span>
         {observation.time && (
-          <Txt
-            as="span"
-            variant="meta"
-            font="mono"
-            tone={useInheritedTextColor ? undefined : 'muted'}
-            className={cn('ml-2 shrink-0', useInheritedTextColor && 'opacity-60')}
-          >
+          <Txt as="span" variant="meta" font="mono" tone="muted" className="ml-2 shrink-0">
             {observation.time}
           </Txt>
         )}
@@ -280,11 +270,11 @@ function DateBlock({ block, useInheritedTextColor }: { block: ParsedDateBlock; u
           useInheritedTextColor ? 'bg-transparent' : 'bg-background/95',
         )}
       >
-        <Txt as="span" variant="column" tone="ink" className={useInheritedTextColor ? 'opacity-80' : undefined}>
+        <Txt as="span" variant="column" tone="ink">
           {block.date}
         </Txt>
         {block.relativeTime && (
-          <Txt as="span" variant="meta" tone="muted" className={useInheritedTextColor ? 'opacity-60' : undefined}>
+          <Txt as="span" variant="meta" tone="muted">
             ({block.relativeTime})
           </Txt>
         )}
@@ -314,20 +304,12 @@ function ThreadSection({
   return (
     <div className="mb-3">
       {showThreadId && thread.threadId !== 'default' && (
-        <Txt
-          as="p"
-          variant="meta"
-          tone="muted"
-          className={cn(
-            'mb-1 inline-block rounded px-1 py-0.5',
-            useInheritedTextColor ? 'bg-current/10 opacity-60' : 'bg-muted/50',
-          )}
-        >
+        <Badge size="sm" emphasis="subtle" className="mb-1">
           {studioT('Thread')}{' '}
           <Txt as="span" variant="meta" font="mono">
             {thread.threadId}
           </Txt>
-        </Txt>
+        </Badge>
       )}
       {thread.dateBlocks.map((block, i) => (
         <DateBlock key={i} block={block} useInheritedTextColor={useInheritedTextColor} />
@@ -365,7 +347,7 @@ export function ObservationRenderer({
 
   if (parsed.threads.length === 0 && !parsed.currentTask && !parsed.suggestedResponse) {
     return (
-      <Txt as="p" variant="caption" tone="muted" className={cn('italic', className)}>
+      <Txt as="p" variant="caption" tone="muted" className={className}>
         {studioT('No observations')}
       </Txt>
     );
@@ -389,10 +371,10 @@ export function ObservationRenderer({
 
       {showCurrentTask && parsed.currentTask && (
         <div className="mt-2 border-t border-border pt-2">
-          <Txt as="p" variant="meta" tone="muted" className="mb-1 uppercase">
+          <Txt as="p" variant="eyebrow" tone="muted" className="mb-1">
             {studioT('Current Task')}
           </Txt>
-          <Txt as="p" variant="caption" tone="ink" className="whitespace-pre-wrap">
+          <Txt as="p" variant="caption" tone="ink" wrap="pre">
             {parsed.currentTask}
           </Txt>
         </div>
@@ -400,10 +382,10 @@ export function ObservationRenderer({
 
       {showSuggestedResponse && parsed.suggestedResponse && (
         <div className="mt-2 border-t border-border pt-2">
-          <Txt as="p" variant="meta" tone="muted" className="mb-1 uppercase">
+          <Txt as="p" variant="eyebrow" tone="muted" className="mb-1">
             {studioT('Suggested Response')}
           </Txt>
-          <Txt as="p" variant="caption" className="whitespace-pre-wrap text-foreground/80 italic">
+          <Txt as="p" variant="caption" tone="muted" wrap="pre">
             {parsed.suggestedResponse}
           </Txt>
         </div>

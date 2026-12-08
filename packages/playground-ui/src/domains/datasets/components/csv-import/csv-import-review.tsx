@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import type { CsvValidationResult } from '../../utils/csv-validation';
 import { AllRowsValidNotice } from './all-rows-valid-notice';
 import { CsvImportStepFrame } from './csv-import-step-frame';
@@ -7,6 +6,8 @@ import { ValidationReport } from './validation-report';
 import { Button } from '@/ds/components/Button';
 import { DialogAction } from '@/ds/components/Dialog';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
+
 import { pluralize } from '@/lib/string';
 
 /** What the import button adds: every row, or only the valid ones when some fail the schemas. */
@@ -28,7 +29,7 @@ export function CsvImportReview({ validation, hasSchemas, onBack, onImport }: Cs
   const hasSkippedRows = validation.invalidCount > 0;
   return (
     <CsvImportStepFrame
-      title="Review Validation"
+      title={studioT('Review Validation')}
       footer={
         <>
           <Button onClick={onBack}>{studioT('Back')}</Button>

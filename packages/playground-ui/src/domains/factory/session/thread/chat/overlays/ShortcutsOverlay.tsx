@@ -1,9 +1,9 @@
-import { t as studioT } from '@/lib/i18n';
 import { useOverlays } from './OverlaysContext';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/ds/components/Dialog';
 import { Kbd } from '@/ds/components/Kbd';
 import { Txt } from '@/ds/components/Txt';
 import { useKeyboardShortcutLabel } from '@/hooks/use-keyboard-shortcut-label';
+import { t as studioT } from '@/lib/i18n';
 
 interface Shortcut {
   keys: string[];
@@ -11,11 +11,11 @@ interface Shortcut {
 }
 
 const SHORTCUTS: Shortcut[] = [
-  { keys: ['?'], description: 'Show this shortcuts help' },
-  { keys: ['Enter'], description: 'Send the message' },
-  { keys: ['Shift', 'Enter'], description: 'Insert a newline' },
-  { keys: ['/'], description: 'Start a slash command' },
-  { keys: ['Esc'], description: 'Close a dialog, or stop a running turn' },
+  { keys: ['?'], description: studioT('Show this shortcuts help') },
+  { keys: ['Enter'], description: studioT('Send the message') },
+  { keys: ['Shift', 'Enter'], description: studioT('Insert a newline') },
+  { keys: ['/'], description: studioT('Start a slash command') },
+  { keys: ['Esc'], description: studioT('Close a dialog, or stop a running turn') },
 ];
 
 /** A help overlay listing the keyboard shortcuts, triggered by '?'. */
@@ -25,9 +25,9 @@ export function ShortcutsOverlay({ globalSearch }: { globalSearch: boolean }) {
 
   return (
     <Dialog open onOpenChange={open => !open && close('shortcuts')}>
-      <DialogContent aria-label="Keyboard shortcuts">
+      <DialogContent aria-label={studioT('Keyboard shortcuts')}>
         <DialogHeader>
-          <DialogTitle>Keyboard shortcuts</DialogTitle>
+          <DialogTitle>{studioT('Keyboard shortcuts')}</DialogTitle>
         </DialogHeader>
         <DialogBody>
           <ul className="flex flex-col gap-1">

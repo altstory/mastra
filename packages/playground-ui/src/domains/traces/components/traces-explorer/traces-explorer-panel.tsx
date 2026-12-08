@@ -13,6 +13,7 @@ import { TracesExplorerPanelContext, useTracesExplorerPanel } from './traces-exp
 import type { PanelSize, TracesExplorerPanelContextValue } from './traces-explorer-panel-context';
 import { ScoreDataPanelView } from '@/domains/scores/components/score-data-panel-view';
 import type { ScoreDataPanelDatasetDialogArgs } from '@/domains/scores/components/score-data-panel-view';
+import { t as studioT } from '@/lib/i18n';
 
 const NO_ROWS: TracesListViewTrace[] = [];
 
@@ -119,7 +120,7 @@ export type TracesExplorerPanelFrameProps = Omit<TracePanelFrameProps, 'variant'
 /** The trace drawer, sized for the open trace and named "Trace details". Takes the `TracePanel.Frame` slots. */
 export function TracesExplorerPanelFrame(props: TracesExplorerPanelFrameProps) {
   const { size } = useTracesExplorerPanel();
-  return <TracePanel.Frame {...props} title="Trace details" size={size} />;
+  return <TracePanel.Frame {...props} title={studioT('Trace details')} size={size} />;
 }
 
 /** Steps to the previous or next trace of the list. */

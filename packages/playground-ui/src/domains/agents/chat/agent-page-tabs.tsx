@@ -8,6 +8,7 @@ import { Icon } from '@/ds/icons/Icon';
 import { TraceIcon } from '@/ds/icons/TraceIcon';
 import { useLinkComponent } from '@/lib/framework';
 import { t as studioT } from '@/lib/i18n';
+
 import { cn } from '@/lib/utils';
 
 export type AgentPageTab = 'chat' | 'versions' | 'traces';
@@ -45,9 +46,7 @@ function AgentTab({ href, active, icon, label }: { href: string; active: boolean
       )}
     >
       <Icon size="xs">{icon}</Icon>
-      <Txt variant="caption" className="text-inherit">
-        {label}
-      </Txt>
+      <Txt variant="caption">{label}</Txt>
     </Link>
   );
 }

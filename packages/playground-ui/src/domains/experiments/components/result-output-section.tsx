@@ -1,4 +1,3 @@
-import { t as studioT } from '@/lib/i18n';
 import type { ReactNode } from 'react';
 import { formatPayload } from '../utils/format-payload';
 import { getMissingTextNotice, getResultErrorMessage, getResultOutputText } from '../utils/result-output';
@@ -7,6 +6,7 @@ import { ComparisonPayload } from './comparison/comparison-payload';
 import { ComparisonSection } from './comparison/comparison-section';
 import { CopyButton } from '@/ds/components/CopyButton';
 import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 
 export interface ResultOutputSectionProps {
   result: ResultOutputSource;
@@ -35,9 +35,11 @@ export function ResultOutputSection({ result, actions, expanded, onExpandedChang
         expanded={expanded}
         onExpandedChange={onExpandedChange}
       >
-        <Txt tone="muted" className="p-3 break-words">
-          {errorMessage}
-        </Txt>
+        <div className="p-3">
+          <Txt tone="muted" wrap="anywhere">
+            {errorMessage}
+          </Txt>
+        </div>
       </ComparisonSection>
     );
   }
@@ -57,9 +59,11 @@ export function ResultOutputSection({ result, actions, expanded, onExpandedChang
       onExpandedChange={onExpandedChange}
     >
       {missingTextNotice ? (
-        <Txt tone="muted" className="p-3 break-words">
-          {missingTextNotice}
-        </Txt>
+        <div className="p-3">
+          <Txt tone="muted" wrap="anywhere">
+            {missingTextNotice}
+          </Txt>
+        </div>
       ) : (
         <ComparisonPayload value={getResultOutputText(result) ?? result.output} />
       )}
