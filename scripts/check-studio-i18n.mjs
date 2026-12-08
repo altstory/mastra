@@ -98,6 +98,34 @@ export function findHardcodedCopy(file, source) {
   }
   function copyExpression(node) {
     // These labels are dispatch keys or chart modes, translated only at display boundaries.
+    const parent = node.parent;
+    if (ts.isJsxAttribute(parent)) {
+      const tag = parent.parent.parent.tagName.getText(sf);
+      const name = parent.name.getText(sf);
+      if (tag === 'DataList.Cell' && name === 'empty' && ['blank', 'dash'].includes(node.text)) return false;
+      if (tag === 'ChangeRequestLink' && name === 'label' && ['number', 'reference'].includes(node.text)) return false;
+    }
+    if (
+      file.endsWith('/card-panel/change-request-link.tsx') &&
+      ts.isBindingElement(parent) &&
+      parent.name.getText(sf) === 'label' &&
+      ['number', 'reference'].includes(node.text)
+    )
+      return false;
+    if (
+      file.endsWith('/card/card-primary-action.ts') &&
+      ts.isPropertyAssignment(parent) &&
+      parent.name.getText(sf) === 'label' &&
+      ['Investigate', 'Plan', 'Build', 'Prepare approval', 'Review', 'Re-review'].includes(node.text)
+    )
+      return false;
+    if (
+      file.endsWith('/workflow-status-tone.ts') &&
+      ts.isPropertyAssignment(parent) &&
+      parent.name.getText(sf) === 'info' &&
+      node.text === 'info'
+    )
+      return false;
     if (
       (file.endsWith('/ds/tokens/colors.ts') && node.text === 'var(--placeholder)') ||
       (file.endsWith('/LogStream/log-level-styles.ts') && node.text === 'before:bg-info-indicator')

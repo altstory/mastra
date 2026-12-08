@@ -27,6 +27,7 @@ export const AgentMetadataModelSwitcher = ({
   updateModel,
   resetModel,
 }: AgentMetadataModelSwitcherProps) => {
+  useLocale();
   // A pick shows only while it saves: once saved, the agent's own model (now that pick) shows, so a later change
   // to the agent, from anywhere, is never hidden behind it.
   const [picked, setPicked] = useState<ModelFieldValue>();

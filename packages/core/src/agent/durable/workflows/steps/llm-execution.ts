@@ -1351,7 +1351,6 @@ export function createDurableLLMExecutionStep(_options?: DurableLLMExecutionStep
                   runId,
                   llmRequestProcessorIds: ProcessorRunner.getLLMRequestProcessorIds(llmRequestInputProcessors),
                   messageList,
-                  runId,
                   stepNumber: stepIndex,
                   steps: expandDurableSteps(previousSteps),
                   tracingContext: modelSpanTracker?.getTracingContext() ?? tracingContext,

@@ -34,6 +34,7 @@ type OpenDialog = 'add-item' | 'duplicate' | 'schema' | 'delete' | 'experiment';
 
 /** The page once the dataset has loaded: its items, its actions and their dialogs. */
 function LoadedDatasetPage({ dataset }: { dataset: DatasetRecord }) {
+  useLocale();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const currentItemId = useMatch('/datasets/:datasetId/items/:itemId')?.params.itemId;

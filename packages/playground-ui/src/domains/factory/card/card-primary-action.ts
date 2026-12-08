@@ -87,7 +87,7 @@ export function cardMoves(item: MovableCard, columnStage: BoardStageId, board: B
   ) {
     return [
       {
-        label: studioT('Prepare approval'),
+        label: 'Prepare approval',
         role: loop.triage.context,
         stage: loop.triage.phase,
         awaitsHumanDecision: true,
@@ -214,7 +214,7 @@ export function cardPrimaryAction({
     return { label: studioT('Resume'), start: () => onMove(resumeStage) };
   }
   if (move !== undefined) {
-    return { label: move.label, start: () => onMove(move.stage) };
+    return { label: studioT(move.label), start: () => onMove(move.stage) };
   }
   // A board without a loop runs its phases' own steps, so the button advances the card rather than starting one.
   return nextPhase === undefined

@@ -10,6 +10,7 @@ import { useComparedExperimentIds } from './use-compared-experiment-ids';
 
 /** The compared dataset, as a badge linking to it. Falls back to its id when it cannot be loaded. */
 function LoadedCompareDatasetBadge({ datasetId }: { datasetId: string }) {
+  useLocale();
   const { Link, paths } = useLinkComponent();
   const { data: dataset, isPending } = useDataset({ datasetId });
   if (isPending) return null;

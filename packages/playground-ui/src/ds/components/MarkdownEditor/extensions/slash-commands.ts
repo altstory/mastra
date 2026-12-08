@@ -1,9 +1,6 @@
 import { completionStatus } from '@codemirror/autocomplete';
 import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete';
 import { markdownLanguage } from '@codemirror/lang-markdown';
-import type { EditorView } from '@codemirror/view';
-import { insideCodeBlock } from './markdown-commands';
-import { t as studioT } from '@/lib/i18n';
 import { MapMode } from '@codemirror/state';
 import type { EditorState } from '@codemirror/state';
 import { ViewPlugin } from '@codemirror/view';
@@ -11,6 +8,7 @@ import type { EditorView, ViewUpdate } from '@codemirror/view';
 import { blockMarksEnd } from './block-marks';
 import { blockAtSlash, blocks, lineHoldsBlocks } from './blocks';
 import type { Block } from './blocks';
+import { t as studioT } from '@/lib/i18n';
 
 const slashQuery = /\/[^\s/]*$/;
 

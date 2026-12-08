@@ -80,7 +80,7 @@ export function BoardListRow({
   const draggedPayload = locked ? undefined : dragPayload;
   const rowCells = (
     <>
-      <DataList.Cell empty={studioT('blank')} className="max-sm:col-start-1 max-sm:row-start-1">
+      <DataList.Cell empty="blank" className="max-sm:col-start-1 max-sm:row-start-1">
         {cells.icon}
       </DataList.Cell>
       <DataList.Cell tone="ink" interactive className="@container max-sm:contents">
@@ -132,7 +132,7 @@ export function BoardListRow({
         onClick={stopRowClick}
         align="end"
         interactive
-        empty={studioT('blank')}
+        empty="blank"
         className="max-sm:col-start-1 max-sm:row-start-2 max-sm:empty:hidden"
       >
         {cells.activity}

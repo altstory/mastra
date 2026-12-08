@@ -11,13 +11,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { useAgentSettings } from '../../context/agent-context';
 import { ThreadPreferencesProvider } from '../../context/thread-preferences-provider';
 import { ComposerModelSwitcher, ComposerModelWarning } from '../composer-model-switcher';
-import { threadPreferenceHandlers } from './fixtures/thread-preferences';
 import {
   gatewayProviders,
   missingKeyProviders,
   openAiProviders,
   severalKeysProviders,
 } from './fixtures/composer-model-switcher';
+import { threadPreferenceHandlers } from './fixtures/thread-preferences';
 import { ModelSetupGuide } from '@/domains/llm/components/model-setup-guide';
 import { closeModelSetupGuide } from '@/domains/llm/model-setup';
 import { server } from '@/test/msw-server';
@@ -53,7 +53,7 @@ const mockProviderRequests = (
 
 function SettingsProbe() {
   const { settings } = useAgentSettings();
-  return <output data-testid="settings">{JSON.stringify(settings)}</output>;
+  return <pre data-testid="settings">{JSON.stringify(settings)}</pre>;
 }
 
 const renderSwitcher = (agentModel?: { provider: string; model: string }) => {
@@ -197,7 +197,7 @@ describe('ComposerModelSwitcher', () => {
     const renderAnthropic = async () => {
       mockProviderRequests(Promise.resolve(), missingKeyProviders);
       renderSwitcher({ provider: 'anthropic', model: 'claude-sonnet-4-5' });
-      return screen.findByRole('button', { name: 'Model: Claude Sonnet 4.5', description: "Can't run" });
+      return screen.findByRole('button', { name: 'Model: Claude Sonnet 4.5' });
     };
 
     it('says which key to set under the chat, and the guide shows the .env line', async () => {
@@ -219,6 +219,7 @@ describe('ComposerModelSwitcher', () => {
 
     it('lists the Mastra Gateway first, recommended, and its guide stops at the key', async () => {
       fireEvent.click(await renderAnthropic());
+      fireEvent.click(await screen.findByRole('button', { name: /^Model (?!settings)/ }));
       const list = await screen.findByRole('listbox');
       // It opens filtered to the picked model's provider; "All" heads each provider's group.
       fireEvent.click(screen.getByRole('button', { name: 'All' }));
@@ -248,7 +249,10 @@ describe('ComposerModelSwitcher', () => {
         ),
       );
       renderSwitcher({ provider: 'anthropic', model: 'claude-sonnet-4-5' });
-      await screen.findByTestId('composer-model-locked');
+      fireEvent.click(await screen.findByRole('button', { name: 'Model: Claude Sonnet 4.5' }));
+      expect((await screen.findByRole('button', { name: 'Model Claude Sonnet 4.5' })).hasAttribute('disabled')).toBe(
+        true,
+      );
 
       fireEvent.click(within(await screen.findByRole('status')).getByRole('button', { name: 'How to set it up?' }));
 

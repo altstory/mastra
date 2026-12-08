@@ -43,7 +43,7 @@ function moveItem(move: CardMove, onMove: WorkItemMenuProps['onMove'], disabled:
   return (
     <DropdownMenu.Item key={move.label} disabled={disabled} onClick={() => onMove(move.stage)}>
       <ActionIcon label={move.label} />
-      <span>{move.label}</span>
+      <span>{studioT(move.label)}</span>
     </DropdownMenu.Item>
   );
 }

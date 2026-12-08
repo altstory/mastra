@@ -78,7 +78,7 @@ type BaseInputProps = {
 
 const BooleanValueInput: React.FC<BaseInputProps> = ({ value, onChange, className }) => {
   const handleChange = (newValue: string | null) => {
-    onChange(newValue === studioT('true'));
+    onChange(newValue === 'true');
   };
 
   return (
@@ -87,8 +87,8 @@ const BooleanValueInput: React.FC<BaseInputProps> = ({ value, onChange, classNam
         <SelectValue placeholder={studioT('Select value')} />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={studioT('true')}>{studioT('true')}</SelectItem>
-        <SelectItem value={studioT('false')}>{studioT('false')}</SelectItem>
+        <SelectItem value="true">{studioT('true')}</SelectItem>
+        <SelectItem value="false">{studioT('false')}</SelectItem>
       </SelectContent>
     </Select>
   );

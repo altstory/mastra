@@ -196,7 +196,7 @@ function InstructionsDiffView({ previousBlocks, currentBlocks }: { previousBlock
               <div className="absolute top-2 right-2">
                 <BlockCopyButton block={prevBlock} />
               </div>
-              <Txt variant="meta" className="mb-1 text-destructive-subtle-foreground">
+              <Txt variant="meta" tone="destructive" className="mb-1">
                 {studioT('− Removed in latest')}
               </Txt>
               <BlockDiff block={prevBlock} before={oldStr} after="" />
@@ -562,7 +562,7 @@ function ReadOnlyConfigWithDiff({
               currentVars={variablesDiff.currentValue as Record<string, unknown> | undefined}
             />
           ) : (
-            <ReadOnlyVariables variables={variables as Record<string, unknown> | undefined} />
+            <ReadOnlyVariables variables={variables} />
           )}
         </div>
       </TabContent>
@@ -682,7 +682,9 @@ export function AgentPlaygroundConfig({ agentId, selectedVersionId, latestVersio
                             id="Use {part0} syntax to insert dynamic values into your instruction blocks."
                             values={{
                               part0: (
-                                <InlineCode className="text-column text-foreground">{'{{variableName}}'}</InlineCode>
+                                <InlineCode size="caption" tone="ink">
+                                  {'{{variableName}}'}
+                                </InlineCode>
                               ),
                             }}
                           />

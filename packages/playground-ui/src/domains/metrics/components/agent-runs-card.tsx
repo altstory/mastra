@@ -68,6 +68,7 @@ export type AgentRunsCardProps = {
  * it wraps the card in `CardUpdating`.
  */
 export function AgentRunsCard({ onViewChange, total, children }: AgentRunsCardProps) {
+  useLocale();
   return (
     <ChartCard
       title={studioT('Agent runs')}
@@ -85,7 +86,6 @@ export function AgentRunsCard({ onViewChange, total, children }: AgentRunsCardPr
 }
 
 export type AgentRunsCardBodyProps = {
-  useLocale();
   /** The page's activity, from `useMetricsActivity`. */
   activity: MetricsActivityData;
   /** Called with the time range of the clicked column. */

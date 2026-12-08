@@ -50,7 +50,6 @@ export type BreakdownTableStateProps = Pick<
 
 /** One tab's sortable table, with % Change against the previous window; a row opens its traces. */
 export type BreakdownTableProps = BreakdownTableStateProps & {
-  useLocale();
   /** The tab's answers, from `useMetricsBreakdownSpans`, `useMetricsBreakdownTraces` or `useMetricsBreakdownModels`. */
   data: MetricsBreakdownData;
   /**
@@ -67,6 +66,7 @@ export type BreakdownTableProps = BreakdownTableStateProps & {
  * scope loads over them, it wraps the frame in `CardUpdating`.
  */
 export function BreakdownTable({ data, onRowClick, ...state }: BreakdownTableProps) {
+  useLocale();
   const { projectLabel } = useMetricsScope();
   const { tab, byProject } = state;
   const groupBy = breakdownGroupBy(tab, byProject);

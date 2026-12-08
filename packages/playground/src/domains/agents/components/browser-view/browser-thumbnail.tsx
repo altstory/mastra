@@ -9,7 +9,6 @@ import { IconStudioDisplay } from '@mastra/playground-ui/icons/central/IconStudi
 
 import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 
-import { Trans } from '@mastra/playground-ui/lib/i18n/trans';
 import { raisedSurfaceStyle } from '@mastra/playground-ui/primitives/raised-surface';
 import { controlStateColorTransition, focusRingInset } from '@mastra/playground-ui/primitives/transitions';
 import { quietTextHoverInGroup } from '@mastra/playground-ui/primitives/typography';

@@ -7,7 +7,7 @@ import { termClassName } from '@/ds/primitives/term';
 import { cn } from '@/lib/utils';
 
 /** Preview links remain navigable, without hover popups or preview-loading callbacks. */
-function HoverCard(props: PreviewCardPrimitive.Root.Props) {
+function HoverCard<Payload>(props: PreviewCardPrimitive.Root.Props<Payload>) {
   return <PreviewCardPrimitive.Root {...props} open={false} onOpenChange={undefined} />;
 }
 

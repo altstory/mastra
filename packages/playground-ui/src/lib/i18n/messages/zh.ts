@@ -1,6 +1,10 @@
 import type { en } from './en';
 
 export const zh = {
+  Investigate: '调查',
+  'Re-review': '重新审核',
+  'Add: Only people with write access': '添加：仅限有写入权限的人员',
+  'Also acts on pull request events from people without write access.': '也会处理无写入权限人员的拉取请求事件。',
   '{value0}: start automatically': '{value0}自动开始',
   'Start automatically': '自动启动',
   '. Drag to reorder.': '。拖动可调整顺序。',

@@ -45,7 +45,7 @@ async function pick(modelId: string) {
   fireEvent.click(await modelTrigger());
   fireEvent.change(screen.getByPlaceholderText('Search models'), { target: { value: modelId } });
   const options = await screen.findAllByRole('option');
-  const option = options.find(candidate => candidate.getAttribute('title') === modelId);
+  const option = options.find(candidate => candidate.getAttribute('aria-description') === modelId);
   if (!option) throw new Error(`No ${modelId} option`);
   fireEvent.click(option);
 }
@@ -53,27 +53,27 @@ async function pick(modelId: string) {
 describe('AgentMetadataModelSwitcher', () => {
   it('saves a picked model with its provider in one step', async () => {
     const { saved, refetched } = renderSwitcher();
-    await waitFor(async () => expect((await modelTrigger()).title).toBe('openai/gpt-5-mini'));
+    await waitFor(async () => expect((await modelTrigger()).getAttribute('aria-label')).toBe('Model: GPT-5 Mini'));
 
     await pick('anthropic/claude-haiku-5.5');
 
     await waitFor(() => expect(saved).toEqual([{ provider: 'mastra', modelId: 'anthropic/claude-haiku-5.5' }]));
     refetched({ provider: 'mastra', model: 'anthropic/claude-haiku-5.5' });
-    expect((await modelTrigger()).title).toBe('mastra/anthropic/claude-haiku-5.5');
+    expect((await modelTrigger()).getAttribute('aria-label')).toBe('Model: Claude Haiku 5.5');
   });
 
   it('goes back to the saved model when the save fails', async () => {
     renderSwitcher({ fail: true });
-    await waitFor(async () => expect((await modelTrigger()).title).toBe('openai/gpt-5-mini'));
+    await waitFor(async () => expect((await modelTrigger()).getAttribute('aria-label')).toBe('Model: GPT-5 Mini'));
 
     await pick('anthropic/claude-haiku-5.5');
 
-    await waitFor(async () => expect((await modelTrigger()).title).toBe('openai/gpt-5-mini'));
+    await waitFor(async () => expect((await modelTrigger()).getAttribute('aria-label')).toBe('Model: GPT-5 Mini'));
   });
 
   it('resets to the original model from the list', async () => {
     const { resets } = renderSwitcher();
-    await waitFor(async () => expect((await modelTrigger()).title).toBe('openai/gpt-5-mini'));
+    await waitFor(async () => expect((await modelTrigger()).getAttribute('aria-label')).toBe('Model: GPT-5 Mini'));
     fireEvent.click(await modelTrigger());
     fireEvent.click(await screen.findByRole('option', { name: 'Reset to the original model' }));
 
@@ -82,7 +82,7 @@ describe('AgentMetadataModelSwitcher', () => {
 
   it("shows the agent's model once it comes back with another one", async () => {
     const { saved, refetched } = renderSwitcher();
-    await waitFor(async () => expect((await modelTrigger()).title).toBe('openai/gpt-5-mini'));
+    await waitFor(async () => expect((await modelTrigger()).getAttribute('aria-label')).toBe('Model: GPT-5 Mini'));
 
     await pick('anthropic/claude-haiku-5.5');
     await waitFor(() => expect(saved).toHaveLength(1));
@@ -91,10 +91,10 @@ describe('AgentMetadataModelSwitcher', () => {
     field.focus();
     refetched({ provider: 'mastra', model: 'openai/gpt-6-luna' });
 
-    await waitFor(async () => expect((await modelTrigger()).title).toBe('mastra/openai/gpt-6-luna'));
+    await waitFor(async () => expect((await modelTrigger()).getAttribute('aria-label')).toBe('Model: GPT-6 Luna'));
     // And back to the model it had before the pick: the old pick stays gone.
     refetched({ provider: 'openai', model: 'gpt-5-mini' });
-    await waitFor(async () => expect((await modelTrigger()).title).toBe('openai/gpt-5-mini'));
+    await waitFor(async () => expect((await modelTrigger()).getAttribute('aria-label')).toBe('Model: GPT-5 Mini'));
     // The field is the same element throughout: focus stays put.
     expect(document.activeElement).toBe(field);
   });

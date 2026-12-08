@@ -1,4 +1,9 @@
 export const en = {
+  Investigate: 'Investigate',
+  'Re-review': 'Re-review',
+  'Add: Only people with write access': 'Add: Only people with write access',
+  'Also acts on pull request events from people without write access.':
+    'Also acts on pull request events from people without write access.',
   '{value0}: start automatically': '{value0}: start automatically',
   'Start automatically': 'Start automatically',
   'No assembly details recorded.': 'No assembly details recorded.',

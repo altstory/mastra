@@ -1,5 +1,5 @@
-import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
 import { checkDictionaries, findHardcodedCopy } from './check-studio-i18n.mjs';
 
 describe('Studio copy check', () => {
@@ -80,4 +80,32 @@ it('allows the absent Chinese plural suffix while rejecting empty labels', () =>
     [],
   );
   assert.match(checkDictionaries(new Map([['Save', 'Save']]), new Map([['Save', '']]))[0], /Missing Chinese/);
+});
+
+describe('when component options share names with interface copy', () => {
+  const cases = [
+    ['src/board.tsx', '<DataList.Cell empty="blank" />', '<div>blank</div>'],
+    ['src/card.tsx', '<ChangeRequestLink label="reference" />', '<span label="reference" />'],
+    [
+      'src/domains/factory/card-panel/change-request-link.tsx',
+      "function ChangeRequestLink({ label = 'number' }) {}",
+      '<span>number</span>',
+    ],
+    [
+      'src/domains/factory/card/card-primary-action.ts',
+      "const move = { label: 'Prepare approval', stage: 'triage' };",
+      "const action = { label: 'Accept' };",
+    ],
+    [
+      'src/domains/workflows/workflow-status-tone.ts',
+      "const tones = { info: 'info' };",
+      "const notice = { message: 'Workflow running' };",
+    ],
+  ];
+  for (const [file, option, copy] of cases) {
+    it(`preserves options while checking visible copy in ${file}`, () => {
+      assert.deepEqual(findHardcodedCopy(file, option), []);
+      assert.equal(findHardcodedCopy(file, copy).length, 1);
+    });
+  }
 });

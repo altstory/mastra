@@ -14,12 +14,10 @@ import { Button } from '@/ds/components/Button';
 import { Txt } from '@/ds/components/Txt';
 import { IconArrowUpRight } from '@/ds/icons/central/IconArrowUpRight';
 
-import { t as studioT } from '@/lib/i18n';
-
 export function ChangeRequestLink({
   request,
   sessionRepository,
-  label = studioT('number'),
+  label = 'number',
 }: {
   request: SessionChangeRequest;
   sessionRepository: string | undefined;

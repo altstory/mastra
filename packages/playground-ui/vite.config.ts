@@ -118,12 +118,11 @@ const distDir = resolve(__dirname, 'dist');
 const dtsTempDir = resolve(__dirname, 'node_modules/.cache/dts');
 const dtsSrcDir = resolve(distDir, 'src');
 
-// TypeScript 7 emits declarations while Vite bundles; vite-plugin-dts needs the TypeScript 6 compiler API and took ~14s.
+// Emit declarations before bundling so the compiler and bundler do not compete for memory.
 // tsc writes to a temp dir because Vite empties `dist` when it writes the bundle. Type errors fail the build.
 const typeDeclarations = (): Plugin => {
   let entries: Record<string, string> = {};
   let tsc: Promise<number> | undefined;
-  let isWatch = false;
 
   const startTsc = () =>
     (tsc ??= rm(dtsTempDir, { recursive: true, force: true }).then(() =>
@@ -134,11 +133,11 @@ const typeDeclarations = (): Plugin => {
     name: 'playground-ui:dts',
     configResolved(config) {
       if (config.build.lib) entries = config.build.lib.entry as Record<string, string>;
-      isWatch = Boolean(config.build.watch);
     },
     // Rolldown runs buildStart once per output format, so start tsc only once.
-    buildStart() {
-      startTsc();
+    async buildStart() {
+      const exitCode = await startTsc();
+      if (exitCode !== 0) throw new Error('tsc found type errors; see log above.');
     },
     async closeBundle() {
       // Rolldown calls closeBundle once per output format. Claim the tsc promise

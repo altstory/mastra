@@ -1,5 +1,4 @@
 import type { IconTone } from '@/ds/icons/icon-tones';
-import { t as studioT } from '@/lib/i18n';
 
 export type WorkflowStatusTone = 'success' | 'destructive' | 'info' | 'warning' | 'neutral';
 
@@ -29,7 +28,7 @@ export const workflowStatusToneText = {
 export const workflowStatusIconTone = {
   success: 'success',
   destructive: 'destructive',
-  info: studioT('info'),
+  info: 'info',
   warning: 'warning',
   neutral: 'muted',
 } satisfies Record<WorkflowStatusTone, IconTone>;

@@ -1,4 +1,3 @@
-import { Badge } from '@mastra/playground-ui/components/Badge';
 import { InlineCode } from '@mastra/playground-ui/components/InlineCode';
 import { Skeleton } from '@mastra/playground-ui/components/Skeleton';
 import { useChatMessages } from '@mastra/playground-ui/domains/chat/context/chat-context';

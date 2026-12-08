@@ -273,8 +273,6 @@ export function AgentCapabilitiesFooter({ agentId }: { agentId: string }) {
 
         <CollapsibleContent>
           <div className="grid gap-1 px-2 pb-2">
-            <MemoryCapability agentId={agentId} view="row" />
-            <EditorCapability agentId={agentId} view="row" />
             <ToolsCapability agentId={agentId} view="row" />
             <WorkflowsCapability agentId={agentId} view="row" />
             <ProcessorsCapability agentId={agentId} view="row" />

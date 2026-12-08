@@ -182,8 +182,7 @@ function KeyStep({ guide }: { guide: ProviderGuide }) {
     <Steps.Step title={studioT('Get an API key from {value0}', { value0: guide.name })}>
       {guide.keyUrl ? (
         <LinkButton href={guide.keyUrl} logo={guide.providerId}>
-          {studioT('Open')}
-          {guide.name}
+          {studioT('Open {value0}', { value0: guide.name })}
         </LinkButton>
       ) : null}
     </Steps.Step>

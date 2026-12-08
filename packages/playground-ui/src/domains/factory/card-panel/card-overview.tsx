@@ -110,7 +110,7 @@ export function CardPanelOverview({
     <SharedCardOverview
       reference={
         !workspace && ownRequest ? (
-          <ChangeRequestLink request={ownRequest} sessionRepository={repository?.slug} label={studioT('reference')} />
+          <ChangeRequestLink request={ownRequest} sessionRepository={repository?.slug} label="reference" />
         ) : null
       }
       source={<CardPanelSourceRow item={item} url={sourceUrl} repository={repository?.slug} />}

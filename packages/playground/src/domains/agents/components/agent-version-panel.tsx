@@ -4,7 +4,6 @@ import { Txt } from '@mastra/playground-ui/components/Txt';
 
 import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 
-import { Trans } from '@mastra/playground-ui/lib/i18n/trans';
 import { controlStateColorTransition } from '@mastra/playground-ui/primitives/transitions';
 import { quietTextHover } from '@mastra/playground-ui/primitives/typography';
 import { cn } from '@mastra/playground-ui/utils/cn';

@@ -42,7 +42,7 @@ export function AttachmentCard({
         </span>
       )}
       {(!preview || !previewOnly) && (
-        <span className="flex min-w-0 items-center gap-2.5 px-3 py-2.5">
+        <span className="flex min-w-0 items-center gap-3 p-3">
           {!preview && (
             <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground" aria-hidden="true">
               {icon}

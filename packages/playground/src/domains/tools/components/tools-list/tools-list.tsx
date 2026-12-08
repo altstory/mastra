@@ -127,8 +127,8 @@ export function ToolsList({
         const cells = (
           <>
             <DataList.NameCell>{name}</DataList.NameCell>
-            <DataList.Cell className="py-2">
-              <span className="grid min-w-0 gap-0.5">
+            <DataList.Cell>
+              <span className="grid min-w-0 gap-0.5 py-2">
                 <span className="line-clamp-2 leading-relaxed break-words whitespace-normal">{description}</span>
                 {entry && entry.status !== 'available' && (
                   <span className="line-clamp-2 break-words whitespace-normal text-muted-foreground">
@@ -140,7 +140,7 @@ export function ToolsList({
                 )}
               </span>
             </DataList.Cell>
-            <DataList.TextCell className="text-center">{tool.agentCount || ''}</DataList.TextCell>
+            <DataList.TextCell align="center">{tool.agentCount || ''}</DataList.TextCell>
           </>
         );
         return (
@@ -151,9 +151,7 @@ export function ToolsList({
             featured={tool.id === selectedToolId}
             {...getRowProps(interactive.indexOf(tool))}
           >
-            <DataList.NameCell>{name}</DataList.NameCell>
-            <DataList.DescriptionCell>{description}</DataList.DescriptionCell>
-            <DataList.TextCell align="center">{agentsCount || ''}</DataList.TextCell>
+            {cells}
           </DataList.RowLink>
         );
       })}

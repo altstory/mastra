@@ -5,6 +5,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: '@', replacement: path.resolve(__dirname, './src') },
+      { find: /^vitest$/, replacement: path.resolve(__dirname, '../../node_modules/vitest/dist/index.js') },
       // Keep shared UI contexts on this checkout when dependencies are linked from another worktree.
       // Match only these modules so child paths such as i18n/language-select retain their package exports.
       {

@@ -86,8 +86,7 @@ export function providerNotice(
         studioT('Turn on the deploy key to use the Gateway')
       ) : (
         <>
-          {studioT('Set')}
-          <InlineCode>{GATEWAY_ENV}</InlineCode> {studioT('to use the Gateway')}
+          {studioT('Set')} <InlineCode>{GATEWAY_ENV}</InlineCode> {studioT('to use the Gateway')}
         </>
       ),
       action: <ModelSetupLink guide={{ kind: 'gateway' }} />,
@@ -99,9 +98,7 @@ export function providerNotice(
   return {
     message: (
       <>
-        {studioT('Set')}
-        <InlineCode>{envVar}</InlineCode> {studioT('to use')}
-        {provider.name}
+        {studioT('Set')} <InlineCode>{envVar}</InlineCode> {studioT('to use')} {provider.name}
       </>
     ),
     action: (
