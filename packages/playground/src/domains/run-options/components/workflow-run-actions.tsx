@@ -1,19 +1,20 @@
 import { Field, FieldDescription, FieldLabel } from '@mastra/playground-ui/components/Field';
 import { Input } from '@mastra/playground-ui/components/Input';
-import type { WorkflowRunActionsContext } from '@mastra/playground-ui/domains/workflows/workflow/workflow-trigger';
-
+import { useWorkflowRunResourceId } from '@mastra/playground-ui/domains/workflows/workflow/workflow-run-resource-id';
 import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 import { useState } from 'react';
 
 import { RequestContextPopover } from './request-context-popover';
 import { RunOptionsPopover } from './run-options-popover';
 
-interface WorkflowRunActionsProps extends WorkflowRunActionsContext {
+interface WorkflowRunActionsProps {
   workflowId: string;
 }
 
-export function WorkflowRunActions({ workflowId, resourceId, setResourceId }: WorkflowRunActionsProps) {
+/** The request context and run options next to a workflow's Run button; given to `WorkflowTrigger` as `runActions`. */
+export function WorkflowRunActions({ workflowId }: WorkflowRunActionsProps) {
   useLocale();
+  const { resourceId, setResourceId } = useWorkflowRunResourceId();
   const [resourceIdDraft, setResourceIdDraft] = useState(resourceId);
 
   return (

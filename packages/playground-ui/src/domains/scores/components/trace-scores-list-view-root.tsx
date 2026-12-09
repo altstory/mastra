@@ -1,13 +1,13 @@
 import type { ClientScoreRowData, ListScoresResponse } from '@mastra/client-js';
 import { Fragment } from 'react';
 import { TraceScoresListViewEmpty } from './trace-scores-list-view-empty';
-import { DataList } from '@/ds/components/DataList';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/ds/components/HoverCard';
 import { MarkdownRenderer } from '@/ds/components/MarkdownRenderer';
+import { TablePagination } from '@/ds/components/Table/table-pagination';
 import { Txt } from '@/ds/components/Txt';
 import { IconCircleInfo } from '@/ds/icons/central/IconCircleInfo';
 import { ScorersIcon } from '@/ds/icons/ScorersIcon';
-import { t as studioT } from '@/lib/i18n';
+import { t as studioT, useLocale } from '@/lib/i18n';
 
 export type TraceScoresListViewProps = {
   /** A page of the anchor span's scores, as `listScoresBySpan` returns it. */
@@ -18,31 +18,34 @@ export type TraceScoresListViewProps = {
 };
 
 export function TraceScoresListViewRoot({ scores, onScoreSelect, onPageChange }: TraceScoresListViewProps) {
-  if (scores.scores.length === 0) return <TraceScoresListViewEmpty />;
-
+  useLocale();
   const { pagination } = scores;
-  const currentPage = pagination.page ?? 0;
+  const isEmpty = scores.scores.length === 0;
+  if (isEmpty && !pagination.page) return <TraceScoresListViewEmpty />;
+
+  const pageCount = pagination.perPage ? Math.ceil(pagination.total / pagination.perPage) : 1;
 
   return (
     <div className="grid gap-2">
+      {isEmpty && <TraceScoresListViewEmpty />}
       <dl className="grid auto-rows-[minmax(1.5rem,auto)] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1">
         {scores.scores.map(score => (
           <TraceScoreLine key={score.id} score={score} onSelect={() => onScoreSelect(score.id)} />
         ))}
       </dl>
-      {(currentPage > 0 || pagination.hasMore) && (
-        <DataList.Pagination
-          currentPage={currentPage}
-          hasMore={pagination.hasMore}
-          onNextPage={() => onPageChange(currentPage + 1)}
-          onPrevPage={() => onPageChange(currentPage - 1)}
-        />
-      )}
+      <TablePagination
+        aria-label={studioT('Score pages')}
+        numbers={false}
+        page={pagination.page ?? 0}
+        pageCount={pageCount}
+        onPageChange={onPageChange}
+      />
     </div>
   );
 }
 
 function TraceScoreLine({ score, onSelect }: { score: ClientScoreRowData; onSelect: () => void }) {
+  useLocale();
   const scorerName = String(score.scorer?.name || score.scorerId || 'Scorer');
   const reason = score.reason?.trim();
 

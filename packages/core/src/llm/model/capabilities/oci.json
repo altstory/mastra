@@ -30,10 +30,10 @@
     "xai.grok-4.7"
   ],
   "reasoning": {
-    "openai.gpt-oss-120b": [
+    "xai.grok-4.7": [
       {
         "type": "effort",
-        "values": ["low", "medium", "high"]
+        "values": ["low", "medium", "high", "xhigh"]
       }
     ],
     "xai.grok-4.3": [
@@ -42,13 +42,7 @@
         "values": ["none", "low", "medium", "high", "xhigh"]
       }
     ],
-    "xai.grok-4.7": [
-      {
-        "type": "effort",
-        "values": ["low", "medium", "high", "xhigh"]
-      }
-    ],
-    "openai.gpt-oss-20b": [
+    "openai.gpt-oss-120b": [
       {
         "type": "effort",
         "values": ["low", "medium", "high"]
@@ -58,6 +52,12 @@
       {
         "type": "effort",
         "values": ["low", "medium", "high", "xhigh"]
+      }
+    ],
+    "openai.gpt-oss-20b": [
+      {
+        "type": "effort",
+        "values": ["low", "medium", "high"]
       }
     ]
   }

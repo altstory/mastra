@@ -38,6 +38,7 @@ export function LogViewRows<T extends LogViewLine>({
   order = 'newest-first',
   wrap = true,
   timeFractionDigits,
+  timeSince,
   onFetchNextPage,
   ref,
 }: LogViewRowsProps<T>) {
@@ -108,7 +109,13 @@ export function LogViewRows<T extends LogViewLine>({
   );
 
   return (
-    <LogStream scrollRef={scrollRef} wrap={wrap} fractionDigits={timeFractionDigits} className="flex-1">
+    <LogStream
+      scrollRef={scrollRef}
+      wrap={wrap}
+      fractionDigits={timeFractionDigits}
+      since={timeSince}
+      className="flex-1"
+    >
       <LogStream.Header>
         <LogStream.HeaderCell>{studioT('Time')}</LogStream.HeaderCell>
         <LogStream.HeaderCell>{studioT('Level')}</LogStream.HeaderCell>
@@ -135,6 +142,7 @@ export function LogViewRows<T extends LogViewLine>({
             featured={id === featuredLogId}
             wrap={wrap}
             timeFractionDigits={timeFractionDigits}
+            timeSince={timeSince}
             measureRef={virtualizer.measureElement}
             keyboardProps={getRowProps(item.index)}
             onLogClick={onLogClick}

@@ -1,9 +1,9 @@
-import { EqualNot } from 'lucide-react';
+import { EqualNot, ListChecks, ListFilter } from 'lucide-react';
 import * as React from 'react';
 import type { ConditionOperator } from '../types';
+
 import type { RuleOperatorSelectProps } from './types';
 import { OPERATOR_LABELS, OPERATORS } from './types';
-
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ds/components/Select/select';
 import { Icon } from '@/ds/icons';
 import { IconAlignmentLeft } from '@/ds/icons/central/IconAlignmentLeft';
@@ -18,7 +18,6 @@ import { IconMathEquals } from '@/ds/icons/central/IconMathEquals';
 import { IconPageCross } from '@/ds/icons/central/IconPageCross';
 import { IconPageTextSearch } from '@/ds/icons/central/IconPageTextSearch';
 import { t as studioT, useLocale } from '@/lib/i18n';
-
 import { cn } from '@/lib/utils';
 
 /**
@@ -37,6 +36,8 @@ const OPERATOR_ICONS: Record<ConditionOperator, React.ReactNode> = {
   not_in: <IconPageCross />,
   exists: <IconCheckmark2Medium />,
   not_exists: <IconCircleBanSign />,
+  some: <ListFilter />,
+  every: <ListChecks />,
 };
 
 /**
@@ -46,8 +47,9 @@ export const RuleOperatorSelect: React.FC<RuleOperatorSelectProps> = ({ value, o
   useLocale();
   const operatorList = operators ?? OPERATORS;
 
+  // The select reports no value while its items change under it (a field switch swaps the operator list).
   return (
-    <Select value={value} onValueChange={onChange}>
+    <Select value={value} onValueChange={next => next && next !== value && onChange(next)}>
       <SelectTrigger size="sm" aria-label={studioT('Operator')} className={cn('w-fit max-w-full min-w-0', className)}>
         <SelectValue placeholder={studioT('Select operator')} />
       </SelectTrigger>

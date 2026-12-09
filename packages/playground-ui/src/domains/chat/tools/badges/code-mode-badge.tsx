@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { SectionLabel } from '../../components/section-label';
 import type { MessageMetadata } from '../../messages/message-metadata';
@@ -7,6 +7,8 @@ import { codeModeCallRows, getCodeModeSuspension, nestedApproval } from '../code
 import type { CodeModeResult } from '../code-mode';
 import { awaitsToolApproval } from './awaits-tool-approval';
 import { CodeModeCalls } from './code-mode-calls';
+import { CodeModeProgram } from './code-mode-program';
+import { CodeModeResultValue } from './code-mode-result-value';
 import type { ToolApprovalRequest } from './tool-approval-badge';
 import { ToolApprovalBadge } from './tool-approval-badge';
 import { ToolResumeQuestion } from './tool-resume-question';
@@ -17,11 +19,7 @@ import type { ActivityStatus } from '@/ds/components/ai/activity';
 import type { AskUserPayload } from '@/ds/components/ai/ask-user';
 import { Badge } from '@/ds/components/Badge';
 import { Code } from '@/ds/components/Code';
-import { CodeBlock } from '@/ds/components/CodeBlock';
-import { CodeEditor } from '@/ds/components/CodeEditor';
 import { t as studioT, useLocale } from '@/lib/i18n';
-
-import { formatTypeScript } from '@/utils/formatting';
 
 const CodeToolIcon = agentGlyph('inspecting');
 
@@ -68,6 +66,7 @@ export const CodeModeBadge = ({
   toolCalled: toolCalledProp,
   status = 'idle',
 }: CodeModeBadgeProps) => {
+  useLocale();
   // Resuming drops the suspension record before the program writes anything new. Its rows stay,
   // with the parked call running again, until progress events or the result take over.
   const [lastSuspension, setLastSuspension] = useState<unknown>(suspendPayload);
@@ -112,24 +111,6 @@ export const CodeModeBadge = ({
   // A program parked on a nested `ask_user` is answered through that tool's own card, as a direct call is.
   const askUserCard = waitingForInput && nestedQuestion ? askUserAnswer?.(nestedQuestion) : undefined;
 
-  // The model usually emits the program as a single line; pretty-print it so the
-  // highlighted block is readable. Falls back to the raw code if formatting fails
-  // (e.g. the program is still streaming and not yet syntactically valid).
-  const [formattedCode, setFormattedCode] = useState(code);
-  useEffect(() => {
-    let cancelled = false;
-    formatTypeScript(code)
-      .then(pretty => {
-        if (!cancelled) setFormattedCode(pretty);
-      })
-      .catch(() => {
-        if (!cancelled) setFormattedCode(code);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [code]);
-
   return (
     <>
       {/* Always mounted, so screen readers announce each change of its text. */}
@@ -162,9 +143,7 @@ export const CodeModeBadge = ({
         <div className="space-y-4">
           <div>
             <SectionLabel>{studioT('Program')}</SectionLabel>
-            <div data-testid="code-mode-program">
-              <CodeBlock code={formattedCode} lang="typescript" />
-            </div>
+            <CodeModeProgram code={code} />
           </div>
 
           {callCount > 0 && (
@@ -210,18 +189,7 @@ export const CodeModeBadge = ({
           {hasResultValue && (
             <div>
               <SectionLabel>{studioT('Result')}</SectionLabel>
-              {typeof resultValue === 'string' ? (
-                <Code
-                  size="caption"
-                  overflow="wrap"
-                  inset
-                  className="max-h-60"
-                  data-testid="code-mode-result"
-                  code={resultValue}
-                />
-              ) : (
-                <CodeEditor data={resultValue as Record<string, unknown>} data-testid="code-mode-result" />
-              )}
+              <CodeModeResultValue value={resultValue} />
             </div>
           )}
 

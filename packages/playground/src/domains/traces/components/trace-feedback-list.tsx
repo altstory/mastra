@@ -1,5 +1,7 @@
+import { TablePagination } from '@mastra/playground-ui/components/Table';
 import type { FeedbackOptions } from '@mastra/playground-ui/domains/traces/components/feedback-options';
 import { FeedbackThread } from '@mastra/playground-ui/domains/traces/components/feedback-thread';
+import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 import { useUpdateFeedbackReviewStatus } from '@mastra/react/hooks/feedback';
 import { useDeleteFeedback, useTraceFeedback } from '@mastra/react/hooks/traces';
 import { keepPreviousData } from '@tanstack/react-query';
@@ -15,6 +17,7 @@ type TraceFeedbackListProps = {
  * fails, the page shown before it stays, with a retry above it.
  */
 export function TraceFeedbackList({ traceId, feedbackOptions }: TraceFeedbackListProps) {
+  useLocale();
   const [paging, setPaging] = useState({ page: 0, shownBefore: 0 });
   const feedback = useTraceFeedback({
     traceId,
@@ -45,7 +48,10 @@ export function TraceFeedbackList({ traceId, feedbackOptions }: TraceFeedbackLis
             : feedbackId => updateReviewStatus.mutateAsync({ feedbackId, reviewStatus: 'reviewed' })
         }
       />
-      <FeedbackThread.Pagination
+      <TablePagination
+        aria-label={studioT('Feedback pages')}
+        numbers={false}
+        align="start"
         page={shownPage}
         hasMore={shown.pagination?.hasMore ?? false}
         onPageChange={page => setPaging({ page, shownBefore: shownPage })}

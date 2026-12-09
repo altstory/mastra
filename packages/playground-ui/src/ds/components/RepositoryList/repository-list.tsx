@@ -1,8 +1,8 @@
 import { useId, useState } from 'react';
-import type { HTMLAttributes } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
 import { Badge } from '@/ds/components/Badge';
-import { Button, buttonVariants } from '@/ds/components/Button';
 
+import { Button, buttonVariants } from '@/ds/components/Button';
 import { CommittedInput } from '@/ds/components/CommittedInput';
 import { ContentBlock, ContentBlocks } from '@/ds/components/ContentBlocks';
 import { DisclosureChevron } from '@/ds/components/DisclosureChevron';
@@ -17,8 +17,7 @@ import { GitlabIcon } from '@/ds/icons/GitlabIcon';
 import { TrashIcon } from '@/ds/icons/TrashIcon';
 import { SettingsItem, SettingsItemIcon, SettingsRow } from '@/ds/new/settings';
 import { focusRing } from '@/ds/primitives/transitions';
-import { t as studioT } from '@/lib/i18n';
-
+import { t as studioT, useLocale } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 export type RepositoryProvider = 'github' | 'gitlab';
@@ -35,6 +34,8 @@ export interface RepositoryListItem {
   teardownCommand?: string | null;
   lastBuildFailed?: boolean;
   lastBuildError?: string | null;
+  /** Shown under the last build's error, e.g. a link to the build's log. */
+  lastBuildErrorLink?: ReactNode;
 }
 
 export type RepositoryCommands = { setupCommand?: string | null; teardownCommand?: string | null };
@@ -68,6 +69,7 @@ export function RepositoryList({
   removingId,
   removeError,
 }: RepositoryListProps) {
+  useLocale();
   const live = repositories.filter(repository => repository.label !== null);
   const dead = repositories.filter(repository => repository.label === null);
   const errorFor = (id: string) => (removeError?.id === id ? removeError.message : undefined);
@@ -119,6 +121,7 @@ export function RepositoryList({
 
 /** The provider's mark, sized for a settings list row. */
 export function RepositoryProviderIcon({ provider, className }: { provider: RepositoryProvider; className?: string }) {
+  useLocale();
   const Icon = provider === 'gitlab' ? GitlabIcon : GithubIcon;
   return <Icon aria-hidden="true" focusable="false" className={cn('size-4 shrink-0', className)} />;
 }
@@ -134,6 +137,7 @@ function DeadRepositoryRow({
   removing: boolean;
   removeError?: string;
 }) {
+  useLocale();
   return (
     <div role="group" aria-label={UNAVAILABLE_LABEL} className="flex flex-col gap-2">
       <SettingsItem
@@ -188,6 +192,7 @@ function RepositoryRow({
   removing: boolean;
   removeError?: string;
 }) {
+  useLocale();
   const label = repository.label ?? '';
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
@@ -217,7 +222,7 @@ function RepositoryRow({
                 }
               />
               <TooltipContent>
-                {studioT('Clone order:') + ' '} {position}
+                {studioT('Clone order:')} {position}
                 {studioT('. Drag to reorder.')}
               </TooltipContent>
             </Tooltip>
@@ -276,10 +281,10 @@ function RepositoryRow({
           <SettingsRow
             label={
               <span className="inline-flex items-center gap-1">
-                {studioT('Pre-clone')}
+                {studioT('Pre-clone')}{' '}
                 <InfoTooltip aria-label={studioT('About pre-clone')}>
                   {studioT(
-                    'Clone this repository into the sandbox before new sessions start. Turning this off keeps it linked, but skips automatic cloning.',
+                    'Clone this repository into the sandbox before new sessions start. Turning this off keeps it linked,\n                  but skips automatic cloning.',
                   )}
                 </InfoTooltip>
               </span>
@@ -296,7 +301,7 @@ function RepositoryRow({
             {repository.defaultBranch ?? studioT('Unknown')}
           </SettingsRow>
           {repository.lastBuildFailed && repository.lastBuildError && (
-            <Notice variant="destructive">
+            <Notice variant="destructive" action={repository.lastBuildErrorLink}>
               <pre className="wrap-anywhere whitespace-pre-wrap">{repository.lastBuildError}</pre>
             </Notice>
           )}

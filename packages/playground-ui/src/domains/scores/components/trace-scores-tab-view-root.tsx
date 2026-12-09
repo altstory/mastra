@@ -2,13 +2,13 @@ import type { ClientScoreRowData, ListScoresResponse } from '@mastra/client-js';
 import { useState } from 'react';
 import { TraceScoresTabViewEmpty } from './trace-scores-tab-view-empty';
 import { Card, CardContent } from '@/ds/components/Card';
-import { DataList } from '@/ds/components/DataList';
 import { Metadata } from '@/ds/components/Metadata';
+import { TablePagination } from '@/ds/components/Table/table-pagination';
 import { getShortId } from '@/ds/components/Text';
 import { Txt } from '@/ds/components/Txt';
 import { controlStateColorTransition } from '@/ds/primitives/transitions';
 import { quietTextHover } from '@/ds/primitives/typography';
-import { t as studioT } from '@/lib/i18n';
+import { t as studioT, useLocale } from '@/lib/i18n';
 
 import { cn } from '@/utils/cn';
 import { formatDate } from '@/utils/date-format';
@@ -24,10 +24,13 @@ export type TraceScoresTabViewProps = {
 };
 
 export function TraceScoresTabViewRoot({ scores, onScoreSelect, onPageChange }: TraceScoresTabViewProps) {
-  if (scores.scores.length === 0) return <TraceScoresTabViewEmpty />;
+  useLocale();
+  const isEmpty = scores.scores.length === 0;
+  if (isEmpty && !scores.pagination?.page) return <TraceScoresTabViewEmpty />;
 
   return (
     <div className="grid content-start gap-3">
+      {isEmpty && <TraceScoresTabViewEmpty />}
       {scores.scores.map(score => (
         <TraceScoreCard key={score.id} score={score} onSelect={() => onScoreSelect(score.id)} />
       ))}
@@ -37,6 +40,7 @@ export function TraceScoresTabViewRoot({ scores, onScoreSelect, onPageChange }: 
 }
 
 function TraceScoreCard({ score, onSelect }: { score: ClientScoreRowData; onSelect: () => void }) {
+  useLocale();
   const createdAt = new Date(score.createdAt);
   const scorerName = String(score.scorer?.name || score.scorer?.id || 'Scorer');
 
@@ -76,6 +80,7 @@ function TraceScoreCard({ score, onSelect }: { score: ClientScoreRowData; onSele
 }
 
 function TraceScoreReason({ reason }: { reason: string }) {
+  useLocale();
   const [expanded, setExpanded] = useState(false);
   const isLong = reason.length > REASON_PREVIEW_LENGTH;
   const text = isLong && !expanded ? `${reason.slice(0, REASON_PREVIEW_LENGTH).trimEnd()}…` : reason;
@@ -108,15 +113,17 @@ function TraceScoresPagination({
   pagination?: ListScoresResponse['pagination'];
   onPageChange: (page: number) => void;
 }) {
-  const currentPage = pagination?.page ?? 0;
-  if (currentPage === 0 && !pagination?.hasMore) return null;
+  useLocale();
+  const pageCount = pagination?.perPage ? Math.ceil(pagination.total / pagination.perPage) : 1;
+  if (!pagination) return null;
 
   return (
-    <DataList.Pagination
-      currentPage={currentPage}
-      hasMore={pagination?.hasMore}
-      onNextPage={() => onPageChange(currentPage + 1)}
-      onPrevPage={() => onPageChange(currentPage - 1)}
+    <TablePagination
+      aria-label={studioT('Score pages')}
+      numbers={false}
+      page={pagination.page}
+      pageCount={pageCount}
+      onPageChange={onPageChange}
     />
   );
 }

@@ -4,6 +4,7 @@ dist/
 dist-agent/
 test-outputs/
 .vitest-reports/
+.vitest/
 .DS_Store
 .mastra-om-repro/
 

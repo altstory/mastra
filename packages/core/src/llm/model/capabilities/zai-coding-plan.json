@@ -20,13 +20,12 @@
     "glm-5.4"
   ],
   "reasoning": {
-    "glm-5.3-flash": [
+    "glm-5-turbo": [
       {
-        "type": "effort",
-        "values": ["low", "high", "max"]
+        "type": "toggle"
       }
     ],
-    "glm-5.2-highspeed": [
+    "glm-5.2": [
       {
         "type": "toggle"
       },
@@ -40,7 +39,13 @@
         "type": "toggle"
       }
     ],
-    "glm-5.2": [
+    "glm-5.4": [
+      {
+        "type": "effort",
+        "values": ["low", "high", "max"]
+      }
+    ],
+    "glm-5.2-highspeed": [
       {
         "type": "toggle"
       },
@@ -61,12 +66,7 @@
         "values": ["low", "high", "max"]
       }
     ],
-    "glm-5-turbo": [
-      {
-        "type": "toggle"
-      }
-    ],
-    "glm-5.4": [
+    "glm-5.3-flash": [
       {
         "type": "effort",
         "values": ["low", "high", "max"]

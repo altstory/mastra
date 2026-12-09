@@ -2,9 +2,9 @@ import type { StoredPromptBlockResponse } from '@mastra/client-js';
 import { useState } from 'react';
 import { usePromptBlockPickerContext } from './prompt-block-picker-context';
 import { PromptBlockPickerFrame } from './prompt-block-picker-frame';
-import { DataList } from '@/ds/components/DataList';
 import { EmptyState } from '@/ds/components/EmptyState';
 import { SearchInput } from '@/ds/components/SearchInput';
+import { TablePagination } from '@/ds/components/Table/table-pagination';
 import { Txt } from '@/ds/components/Txt';
 import { IconFileText } from '@/ds/icons/central/IconFileText';
 import { t as studioT, useLocale } from '@/lib/i18n';
@@ -27,6 +27,7 @@ export interface PromptBlockPickerDialogProps {
  * mounts it afresh each time, so every opening starts on the first page with no search.
  */
 export function PromptBlockPickerDialog({ blocks, page, hasMore, onPageChange }: PromptBlockPickerDialogProps) {
+  useLocale();
   const { open, onOpenChange, onSelect } = usePromptBlockPickerContext();
   const [search, setSearch] = useState('');
 
@@ -91,14 +92,13 @@ export function PromptBlockPickerDialog({ blocks, page, hasMore, onPageChange }:
         </div>
       )}
 
-      {(page > 0 || hasMore) && (
-        <DataList.Pagination
-          currentPage={page}
-          hasMore={hasMore}
-          onNextPage={() => onPageChange(page + 1)}
-          onPrevPage={() => onPageChange(Math.max(0, page - 1))}
-        />
-      )}
+      <TablePagination
+        aria-label={studioT('Prompt block pages')}
+        className="mt-3"
+        page={page}
+        hasMore={hasMore}
+        onPageChange={onPageChange}
+      />
     </PromptBlockPickerFrame>
   );
 }

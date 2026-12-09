@@ -1,58 +1,34 @@
-import { useWorkflows } from '@mastra/react/hooks/workflows';
-import { useEffect } from 'react';
+import type { GetWorkflowResponse } from '@mastra/client-js';
+import type { WorkflowComboboxTriggerProps } from './workflow-combobox-trigger-props';
 import { Combobox } from '@/ds/components/Combobox';
-import type { ComboboxProps } from '@/ds/components/Combobox';
 import { useLinkComponent } from '@/lib/framework';
-
 import { t as studioT, useLocale } from '@/lib/i18n';
-import { toast } from '@/utils/toast';
 
-export interface WorkflowComboboxProps {
-  requestContext?: Record<string, any>;
+export interface WorkflowComboboxProps extends WorkflowComboboxTriggerProps {
+  /** The workflows to pick from, by registry key, as the host loaded them. */
+  workflows: Record<string, Pick<GetWorkflowResponse, 'name'>>;
   value?: string;
+  /** Called with the picked workflow key. When omitted, picking a workflow navigates to it. */
   onValueChange?: (value: string) => void;
   placeholder?: string;
   searchPlaceholder?: string;
   emptyText?: string;
-  className?: string;
   disabled?: boolean;
-  variant?: ComboboxProps['variant'];
-  size?: ComboboxProps['size'];
-  popupWidth?: ComboboxProps['popupWidth'];
-  'aria-label'?: string;
-  align?: ComboboxProps['align'];
 }
 
+/** Picks a workflow among the ones the host loaded. A workflow without a name goes by its key. */
 export function WorkflowCombobox({
+  workflows,
   value,
   onValueChange,
   placeholder = studioT('Select a workflow'),
   searchPlaceholder = studioT('Search workflows'),
   emptyText = studioT('No workflows found.'),
-  className,
   disabled = false,
-  variant,
-  size,
-  popupWidth,
-  'aria-label': ariaLabel,
-  align,
-  requestContext,
+  ...trigger
 }: WorkflowComboboxProps) {
-  const studioLocale = useLocale();
-  const { data: workflows = {}, isLoading, isError, error } = useWorkflows({ requestContext });
+  useLocale();
   const { navigate, paths } = useLinkComponent();
-
-  useEffect(() => {
-    if (isError) {
-      const errorMessage = error instanceof Error ? error.message : 'Failed to load workflows';
-      toast.error(studioT('Error loading workflows: {value0}', { value0: errorMessage }));
-    }
-  }, [isError, error, studioLocale]);
-
-  const workflowOptions = Object.keys(workflows).map(key => ({
-    label: workflows[key]?.name || key,
-    value: key,
-  }));
 
   const handleValueChange = (newWorkflowId: string) => {
     if (onValueChange) {
@@ -64,19 +40,14 @@ export function WorkflowCombobox({
 
   return (
     <Combobox
-      options={workflowOptions}
+      {...trigger}
+      options={Object.entries(workflows).map(([key, workflow]) => ({ label: workflow.name || key, value: key }))}
       value={value}
       onValueChange={handleValueChange}
-      placeholder={isLoading ? studioT('Loading workflows...') : placeholder}
+      placeholder={placeholder}
       searchPlaceholder={searchPlaceholder}
       emptyText={emptyText}
-      className={className}
-      disabled={disabled || isLoading || isError}
-      variant={variant}
-      size={size}
-      popupWidth={popupWidth}
-      aria-label={ariaLabel}
-      align={align}
+      disabled={disabled}
     />
   );
 }

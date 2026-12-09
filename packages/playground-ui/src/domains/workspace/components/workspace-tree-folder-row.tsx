@@ -1,6 +1,6 @@
 import { MountIcon } from './mount-icon';
 import { useWorkspaceContext } from './use-workspace-context';
-import type { WorkspaceTreeRowActions } from './workspace-tree-row-actions';
+import type { WorkspaceEntryRef } from './use-workspace-context';
 import { DeleteButton, RowActions } from './workspace-tree-row-actions';
 import type { WorkspaceEntryRow } from './workspace-tree-rows';
 import { Button } from '@/ds/components/Button/Button';
@@ -13,12 +13,20 @@ import { IconLock } from '@/ds/icons/central/IconLock';
 import { FolderIcon } from '@/ds/icons/FolderIcon';
 import { t as studioT, useLocale } from '@/lib/i18n';
 
-export function FolderRow({ row, actions }: { row: WorkspaceEntryRow; actions: WorkspaceTreeRowActions }) {
+export interface FolderRowProps {
+  row: WorkspaceEntryRow;
+  /** Asks to delete the folder. Omit to offer no delete. */
+  onRequestDelete?: (entry: WorkspaceEntryRef) => void;
+  /** Asks for a new folder inside this one. Omit to offer none. */
+  onRequestCreate?: (path: string) => void;
+}
+
+export function FolderRow({ row, onRequestDelete, onRequestCreate }: FolderRowProps) {
   useLocale();
-  const { onDelete, onCreateDirectory, isReadOnly } = useWorkspaceContext();
+  const { isReadOnly } = useWorkspaceContext();
   const { name, mount } = row.entry;
-  const canDelete = onDelete && !isReadOnly(row.path);
-  const canCreate = onCreateDirectory && !isReadOnly(row.path);
+  const canDelete = onRequestDelete && !isReadOnly(row.path);
+  const canCreate = onRequestCreate && !isReadOnly(row.path);
 
   return (
     <>
@@ -27,6 +35,7 @@ export function FolderRow({ row, actions }: { row: WorkspaceEntryRow; actions: W
           <span
             role="img"
             aria-label={studioT('Mount: {value0}', { value0: mount.displayName ?? mount.provider })}
+            title={[mount.displayName ?? mount.provider, mount.description].filter(Boolean).join(': ')}
             className="flex"
           >
             <MountIcon mount={mount} />
@@ -40,6 +49,7 @@ export function FolderRow({ row, actions }: { row: WorkspaceEntryRow; actions: W
         <span
           role="img"
           aria-label={studioT('Mount error: {value0}', { value0: mount.error ?? 'unavailable' })}
+          title={mount.error}
           className="flex shrink-0"
         >
           <IconExclamationCircle tone="destructive" className="size-icon-xs" />
@@ -50,7 +60,7 @@ export function FolderRow({ row, actions }: { row: WorkspaceEntryRow; actions: W
           <IconLock tone="muted" className="size-icon-xs" />
         </span>
       ) : null}
-      {row.loading ? (
+      {row.pending ? (
         <span className="flex shrink-0 animate-in delay-200 fill-mode-backwards fade-in">
           <Spinner
             size="sm"
@@ -69,7 +79,7 @@ export function FolderRow({ row, actions }: { row: WorkspaceEntryRow; actions: W
               tooltip={studioT('New folder in {value0}', { value0: name })}
               onClick={event => {
                 event.stopPropagation();
-                actions.onRequestCreate(row.path);
+                onRequestCreate(row.path);
               }}
               onKeyDown={event => event.stopPropagation()}
             >
@@ -77,7 +87,7 @@ export function FolderRow({ row, actions }: { row: WorkspaceEntryRow; actions: W
             </Button>
           ) : null}
           {canDelete ? (
-            <DeleteButton name={name} onClick={() => actions.onRequestDelete({ path: row.path, type: 'directory' })} />
+            <DeleteButton name={name} onClick={() => onRequestDelete({ path: row.path, type: 'directory' })} />
           ) : null}
         </RowActions>
       ) : null}

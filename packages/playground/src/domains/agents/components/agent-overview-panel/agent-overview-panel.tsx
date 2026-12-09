@@ -4,7 +4,6 @@ import { Notice } from '@mastra/playground-ui/components/Notice';
 import { Skeleton } from '@mastra/playground-ui/components/Skeleton';
 import { Txt } from '@mastra/playground-ui/components/Txt';
 import { AgentConfigSurface } from '@mastra/playground-ui/domains/agents/config/agent-config-surface';
-import { AgentMemoryConfig } from '@mastra/playground-ui/domains/agents/config/agent-memory-config';
 import { AgentMetadataSection } from '@mastra/playground-ui/domains/agents/config/agent-metadata-section';
 import { AgentSystemPrompt } from '@mastra/playground-ui/domains/agents/config/agent-system-prompt';
 import { AgentMetadataWorkspaceToolsList } from '@mastra/playground-ui/domains/agents/config/agent-workspace-tools-list';
@@ -21,7 +20,7 @@ import { IconMaintenance } from '@mastra/playground-ui/icons/central/IconMainten
 import { IconSignalTower } from '@mastra/playground-ui/icons/central/IconSignalTower';
 import { IconSparklesTwo } from '@mastra/playground-ui/icons/central/IconSparklesTwo';
 import { WorkflowIcon } from '@mastra/playground-ui/icons/WorkflowIcon';
-import { t as studioT } from '@mastra/playground-ui/lib/i18n';
+import { t as studioT, useLocale } from '@mastra/playground-ui/lib/i18n';
 import { toast } from '@mastra/playground-ui/utils/toast';
 import {
   useAgent,
@@ -42,6 +41,7 @@ import {
   AgentMetadataWorkflowList,
 } from '../agent-metadata/agent-metadata-lists';
 import { AgentMetadataModelList } from '../agent-metadata/agent-metadata-model-list';
+import { AgentMemorySettings } from '../agent-settings/agent-memory-settings';
 import type { AgentEditFormContextValue } from '@/domains/agents/context/agent-edit-form-context';
 import { useOptionalAgentEditFormContext } from '@/domains/agents/context/agent-edit-form-context';
 import { getEditorOwnership } from '@/domains/agents/utils/editor-ownership';
@@ -53,6 +53,7 @@ export interface AgentOverviewPanelProps {
 }
 
 export function AgentOverviewPanel({ agentId }: AgentOverviewPanelProps) {
+  useLocale();
   const { isCollapsed } = useRouteSidePanel();
 
   return <AgentConfigSurface>{!isCollapsed && <AgentOverviewSections agentId={agentId} />}</AgentConfigSurface>;
@@ -66,6 +67,7 @@ function EditorOwnedModelList({
   readOnly,
   form,
 }: Pick<ModelListProps, 'modelList' | 'editable' | 'readOnly'> & Pick<AgentEditFormContextValue, 'form'>) {
+  useLocale();
   const formModelList = useWatch({ control: form.control, name: 'modelList' });
 
   const reorderModelList: NonNullable<ModelListProps['reorderModelList']> = async params => {
@@ -117,6 +119,7 @@ function EditorOwnedModelList({
 }
 
 function AgentOverviewSections({ agentId }: AgentOverviewPanelProps) {
+  useLocale();
   const editFormContext = useOptionalAgentEditFormContext();
   const { data: agent, isLoading } = useAgent({
     agentId: agentId,
@@ -307,7 +310,7 @@ function AgentOverviewSections({ agentId }: AgentOverviewPanelProps) {
         <AgentMetadataScorerList entityId={agent.name} entityType="AGENT" />
       </AgentMetadataSection>
       <AgentMetadataSection title={studioT('Memory')} accent="purple" icon={<IconBrain />}>
-        <AgentMemoryConfig agentId={agentId} />
+        <AgentMemorySettings agentId={agentId} />
       </AgentMetadataSection>
 
       {hasChannels && (
@@ -320,9 +323,8 @@ function AgentOverviewSections({ agentId }: AgentOverviewPanelProps) {
         {!isCmsLoading && !isCmsAvailable && (
           <Notice variant="warning" title={studioT('Read-only')}>
             <Notice.Message>
-              {studioT('To edit the system prompt in Altflow, add') + ' '}
-              <InlineCode>@mastra/editor</InlineCode>
-              {' ' + studioT('to your project. See the')}{' '}
+              {studioT('To edit the system prompt in Studio, add')} <InlineCode>@mastra/editor</InlineCode>{' '}
+              {studioT('to your project. See the')}{' '}
               <a
                 href="https://mastra.ai/docs/editor/overview"
                 target="_blank"
