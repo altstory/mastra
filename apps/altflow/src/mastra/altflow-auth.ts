@@ -247,6 +247,8 @@ export function createAltFlowAuth(options: {
       const request = context.req.raw;
       const gateway = await verifyCreatorGateway(request);
       const route = path.replace(/^\/api(?=\/)/, '');
+      const conversationUrl = /free(?::|%3a)fc_/i.test(request.url);
+      const adminRead = !gateway && user.role === 'admin' && ['GET', 'HEAD'].includes(method);
       const resource = gateway ? creatorResourceId(user.id) : resourceFor(user);
       if (gateway) {
         if (!creatorGatewayAllows(route, gateway)) return false;
@@ -263,7 +265,7 @@ export function createAltFlowAuth(options: {
         }
       } else {
         if (!permitted(user, path, method)) return false;
-        if (/free(?::|%3a)fc_/i.test(request.url)) return false;
+        if (conversationUrl && !adminRead) return false;
         if (method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE') {
           const body = await request
             .clone()
@@ -289,7 +291,7 @@ export function createAltFlowAuth(options: {
       }
       const requestContext = context.get('requestContext');
       if (gateway) requestContext.setRaw(creatorGatewayContextKey, gateway);
-      requestContext.set(MASTRA_RESOURCE_ID_KEY, resource);
+      if (!(adminRead && conversationUrl)) requestContext.set(MASTRA_RESOURCE_ID_KEY, resource);
       requestContext.setRaw(ALTFLOW_ACCOUNT_RESOURCE_KEY, resource);
       requestContext.set(MASTRA_SCOPES_KEY, [
         `resource:${resource}`,

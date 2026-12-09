@@ -121,3 +121,33 @@ docker run --rm --network host --user 1000:1000 --entrypoint node --env-file /ap
 ## 持久化应用日志
 
 日志页读取 `/var/lib/altflow/data/observability.duckdb` 的 `log_events`，调用追踪读取同一数据库的 `span_events`。该目录挂载在容器外，替换容器不会删除历史记录。`docker logs altflow-agent` 只包含当前容器的标准输出，不能用它判断历史日志是否存在。
+
+## Studio 静态部署
+
+Studio 由 `/studio/` 提供，与 Agent 同域名，只允许公司出口 IP 访问。Agent 运行镜像不含 Studio，两者独立发布；更新 Studio 不需要重启 Agent。
+
+`packages/playground/dist` 里的 `index.html` 是模板，含 `%%MASTRA_*%%` 占位符，平时由 Mastra 服务启动时填充。直接托管会因服务地址无效而打不开。先用脚本填好再上传：
+
+```bash
+node scripts/prepare-studio-dist.mjs <packages/playground/dist> studio-build/harness-dev
+rsync -a --delete studio-build/harness-dev/ <ecs>:/var/www/altflow-studio/studio/
+```
+
+脚本默认域名 `harness-dev.altflow.cn`、基础路径 `/studio`，可作为第三、四个参数覆盖。仍有未替换的占位符时脚本报错退出。`studio-build/` 不入库。
+
+构建 `playground` 要先编译 30 多个依赖包，内存占用高。在 16 GB 本机构建前先确认 swap，同一时间只运行这一个构建；2C4G 的云效构建机不够用。
+
+`/etc/nginx/conf.d/harness-dev.conf` 的 443 `server` 块里，在 `location /` 之前：
+
+```nginx
+location ^~ /studio/ {
+    allow <公司出口IP>;
+    deny all;
+    alias /var/www/altflow-studio/studio/;
+    try_files $uri $uri/ /studio/index.html;
+}
+```
+
+修改前备份，`nginx -t` 通过后 `systemctl reload nginx`。出口 IP 变化时只改 `allow` 一行。
+
+Studio 里 admin 可以只读打开创作会话详情（`altflow-auth.ts` 对 admin 的 GET/HEAD 放行 `free:fc_` 路径，并跳过资源归属绑定）；其他角色和写操作仍被拒绝。该规则随 Agent 发布生效。

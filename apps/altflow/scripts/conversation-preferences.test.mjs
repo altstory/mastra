@@ -67,6 +67,33 @@ test('only administrators can open the knowledge browser and read skill files', 
     }
   }
 });
+test('administrators can read creator conversations without owning them, and nobody else can', async () => {
+  const run = async (role, method, path) => {
+    const requestContext = new RequestContext();
+    const allowed = await auth.authorize(
+      path,
+      method,
+      { ...user, role },
+      {
+        req: { raw: new Request(origin + path, { method, headers: { Origin: origin, Authorization: 'Bearer t' } }) },
+        get: () => requestContext,
+      },
+    );
+    return { allowed, resource: requestContext.get('mastra__resourceId') };
+  };
+  const thread = '/api/memory/threads/free%3Afc_abc/messages';
+  const admin = await run('admin', 'GET', thread);
+  assert.equal(admin.allowed, true);
+  assert.equal(admin.resource, undefined);
+  assert.equal((await run('admin', 'GET', '/api/memory/threads/free:fc_abc')).allowed, true);
+  assert.equal((await run('admin', 'DELETE', thread)).allowed, false);
+  assert.equal((await run('admin', 'POST', thread)).allowed, false);
+  assert.equal((await run('creator', 'GET', thread)).allowed, false);
+  assert.equal((await run('user', 'GET', thread)).allowed, false);
+  const own = await run('admin', 'GET', '/api/memory/threads/own-thread');
+  assert.equal(own.allowed, true);
+  assert.equal(own.resource, 'altflow:test-owner');
+});
 async function authorized(body, endpoint = 'send-message') {
   const requestContext = new RequestContext();
   return auth.authorize('/api/agents/creator-agent/' + endpoint, 'POST', user, {

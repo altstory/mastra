@@ -300,6 +300,60 @@
     "description": "剧本满是情绪词、一场戏只有一个调子、人物手上没有活、潜台词写成解释或谜语，或群戏反应同步时，把情绪写成目标、行为、距离与可见节拍"
   },
   {
+    "file": "screenwriting-revision-checklist",
+    "path": "craft/screenwriting/revision-checklist",
+    "name": "改稿检查清单：整体、人物、单场、其他",
+    "description": "初稿写完要逐层自查、改了对白故事仍不对，或想按整体、人物、单场、其他四层过一遍并分清哪些只适用付费短剧、哪些在互动里要转译时使用"
+  },
+  {
+    "file": "screenwriting-antagonist-stance",
+    "path": "craft/screenwriting/antagonist-stance",
+    "name": "反派的立场与行动计划：中性事件、步步得逞与道理大小",
+    "description": "反派只会无理由使坏、观众分不清主角与反派的差别、主角压力不增加，或两边讲的道理分量相同时使用"
+  },
+  {
+    "file": "screenwriting-protagonist-footing",
+    "path": "craft/screenwriting/protagonist-footing",
+    "name": "主角的立足点：坚守、原始诉求与平凡面",
+    "description": "主角行动没有根基、观众不懂他为何不走、诉求太抽象，或主角完美到让人靠不近时使用"
+  },
+  {
+    "file": "screenwriting-ending-sacrifice",
+    "path": "craft/screenwriting/ending-sacrifice",
+    "name": "结局与牺牲时刻：不必圆满，主题仍向上",
+    "description": "结局总是大团圆显得假、悲剧结局让观众觉得白看、写实题材需要最低点与放下，或想判断有没有足够分量的失去时使用"
+  },
+  {
+    "file": "screenwriting-rise-fall-balance",
+    "path": "craft/screenwriting/rise-fall-balance",
+    "name": "起伏与比重检查：正负交替、冲突多样、头重脚轻",
+    "description": "读起来没有起伏、人物都用同一种方式压主角、前半丰富后半草草，或互动路线的后半没有戏时使用"
+  },
+  {
+    "file": "screenwriting-dialogue-trim",
+    "path": "craft/screenwriting/dialogue-trim",
+    "name": "对白瘦身：问答回合、电话短信与干巴巴的台词",
+    "description": "对白连着一问一答、电话和消息太多、台词越写越多场面没变化，或两个人干聊没有能量时使用"
+  },
+  {
+    "file": "screenwriting-scene-location",
+    "path": "craft/screenwriting/scene-location",
+    "name": "场所选择：同一场对话换个地方发生",
+    "description": "谈话场次总在咖啡馆、饭店、车里这类默认位置、想要新鲜感又不想跑题，或有限场地要多次复用时使用"
+  },
+  {
+    "file": "screenwriting-high-concept-rules",
+    "path": "craft/screenwriting/high-concept-rules",
+    "name": "强设定与超现实：规则简单、只留一种神秘",
+    "description": "能力规则越写越多、观众挑设定漏洞、同一部作品并列两种不合常理的来源，或互动分支需要共用一套规则时使用"
+  },
+  {
+    "file": "screenwriting-cast-and-naming",
+    "path": "craft/screenwriting/cast-and-naming",
+    "name": "配角合并与命名：出场人数、角色名与片名",
+    "description": "人物太多记不住、几个配角功能重复、人名相近容易混，或短剧片名看不出卖点时使用"
+  },
+  {
     "file": "research-audience-needs",
     "path": "research/audience-needs",
     "name": "受众研究：从男频女频标签到观看需求",

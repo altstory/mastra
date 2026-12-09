@@ -336,3 +336,57 @@ drama-skills 的完整来源版本为提交 028d8698c5ce。该仓库的 MIT 许�
 知识页：`library:creator#craft/screenwriting/performance-design`
 
 核对日期：2026-12-04。思路参考 SkillHub 社区的 screenwriting-pro（`@user_a2c2a6d8/screenwriting-pro`，v1.0.0，frontmatter 声明 MIT，未附独立 LICENSE 文件）的“表演设计”部分。该技能的部分参考文档自称吸收了第三方书籍和工作流的内容，作者署名不明，来源链不完整。因此本页只借鉴“目标与行为代替情绪词、每场 2–4 个可见节拍、手上的活与停手、距离与地位、潜台词泄漏标记”这些通用的表演写法思路，全部用自己的话重写，示例原创，不复制其文字、表格或清单，也不转载其依赖第三方书籍的参考文档。
+
+## 改稿检查清单：整体、人物、单场、其他
+
+知识页：`library:creator#craft/screenwriting/revision-checklist`
+
+核对日期：2026-12-08。根据公司内部改稿方法材料（内部资料，未公开）整理，用自己的话重写；示例为 Altflow 新写，不引用任何现有作品。本页是总清单，逐项指向已有知识页或本批新页，并标注适用范围和互动转译。
+
+## 反派的立场与行动计划：中性事件、步步得逞与道理大小
+
+知识页：`library:creator#craft/screenwriting/antagonist-stance`
+
+核对日期：2026-12-08。根据公司内部改稿方法材料（内部资料，未公开）整理，用自己的话重写；示例为 Altflow 新写，不引用任何现有作品。
+
+## 主角的立足点：坚守、原始诉求与平凡面
+
+知识页：`library:creator#craft/screenwriting/protagonist-footing`
+
+核对日期：2026-12-08。根据公司内部改稿方法材料（内部资料，未公开）整理，用自己的话重写；示例为 Altflow 新写，不引用任何现有作品。
+
+## 结局与牺牲时刻：不必圆满，主题仍向上
+
+知识页：`library:creator#craft/screenwriting/ending-sacrifice`
+
+核对日期：2026-12-08。根据公司内部改稿方法材料（内部资料，未公开）整理，用自己的话重写；示例为 Altflow 新写，不引用任何现有作品。
+
+## 起伏与比重检查：正负交替、冲突多样、头重脚轻
+
+知识页：`library:creator#craft/screenwriting/rise-fall-balance`
+
+核对日期：2026-12-08。根据公司内部改稿方法材料（内部资料，未公开）整理，用自己的话重写；示例为 Altflow 新写，不引用任何现有作品。
+
+## 对白瘦身：问答回合、电话短信与干巴巴的台词
+
+知识页：`library:creator#craft/screenwriting/dialogue-trim`
+
+核对日期：2026-12-08。根据公司内部改稿方法材料（内部资料，未公开）整理，用自己的话重写；示例为 Altflow 新写，不引用任何现有作品。
+
+## 场所选择：同一场对话换个地方发生
+
+知识页：`library:creator#craft/screenwriting/scene-location`
+
+核对日期：2026-12-08。根据公司内部改稿方法材料（内部资料，未公开）整理，用自己的话重写；示例为 Altflow 新写，不引用任何现有作品。
+
+## 强设定与超现实：规则简单、只留一种神秘
+
+知识页：`library:creator#craft/screenwriting/high-concept-rules`
+
+核对日期：2026-12-08。根据公司内部改稿方法材料（内部资料，未公开）整理，用自己的话重写；示例为 Altflow 新写，不引用任何现有作品。
+
+## 配角合并与命名：出场人数、角色名与片名
+
+知识页：`library:creator#craft/screenwriting/cast-and-naming`
+
+核对日期：2026-12-08。根据公司内部改稿方法材料（内部资料，未公开）整理，用自己的话重写；示例为 Altflow 新写，不引用任何现有作品。
