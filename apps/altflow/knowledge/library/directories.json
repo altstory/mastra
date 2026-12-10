@@ -15,6 +15,11 @@
     "description": "从玩家动词到操作反馈、解谜、照料、协作、可访问性和原型制作。"
   },
   {
+    "path": "method/interactive-script",
+    "name": "互动剧本写作方法",
+    "description": "互动剧本写作方法的目录，本身不含具体做法；按问题读取下面的方法页。"
+  },
+  {
     "path": "craft",
     "name": "编剧方法与人物",
     "description": "故事构思、人物、场景、对白、结构、改编与剧本审读。"

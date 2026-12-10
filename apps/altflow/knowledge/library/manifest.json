@@ -1426,5 +1426,125 @@
     "path": "theory/qa/character-misc-a",
     "name": "补充要点：反常选择的钩子、价值观对立、读者情绪与题材偏好",
     "description": "反常选择先留钩子后回忆、价值观是对立不是对错、同选异果种心锚等"
+  },
+  {
+    "file": "interactive-script-theme-link-purpose",
+    "path": "method/interactive-script/theme-link-purpose",
+    "name": "主题与观众目标挂钩：从主题推出故事",
+    "description": "主题定了却想不出故事，或主题太空、与观众在选项里追的事脱节时，用本页把主题挂到观众目标上并用追问链推出剧情。"
+  },
+  {
+    "file": "interactive-script-theme-through-choices",
+    "path": "method/interactive-script/theme-through-choices",
+    "name": "用选项与后果表达主题：不让角色说出主题",
+    "description": "主题靠角色台词喊出来时用：把主题做成两难选项场景，让不同选择后的发展各自带出主题；选项的通用设计规则不在本页。"
+  },
+  {
+    "file": "interactive-script-role-allocation",
+    "path": "method/interactive-script/role-allocation",
+    "name": "角色定位分配：设定之外的立场、重复与缺位",
+    "description": "人物表设定写满但故事仍散、角色立场重复或缺位时，用五组定位盘点人物表，并检查主角写法与观众同时争取的对象数量。"
+  },
+  {
+    "file": "interactive-script-role-opposition-and-turn",
+    "path": "method/interactive-script/role-opposition-and-turn",
+    "name": "对立与转折角色：敌人、难关、竞争者、契机与贤者",
+    "description": "反派不招人恨、坏人只是看起来坏、剧情一路顺风，或救场、背叛显得投机时，用本页设计反派（敌人）、难关、竞争者和契机、救星、叛徒、贤者。"
+  },
+  {
+    "file": "interactive-script-role-ally-family",
+    "path": "method/interactive-script/role-ally-family",
+    "name": "同阵营角色：伙伴、情侣与家人的用法与保鲜",
+    "description": "伙伴入伙后没戏、恋爱对象缺吸引力、家人出场后变淡时，用本页设计同阵营角色的出场、作用和持续戏份。"
+  },
+  {
+    "file": "interactive-script-character-story-link",
+    "path": "method/interactive-script/character-story-link",
+    "name": "角色设定与故事的衔接：个人理由、定位型性格与可用设定项",
+    "description": "人物表很细却没用进剧情、主角动机空泛、角色说话雷同时，用本页挑设定项并让设定落到选项和个人动机上。"
+  },
+  {
+    "file": "interactive-script-world-rules",
+    "path": "method/interactive-script/world-rules",
+    "name": "世界设定的取舍与规则：一致比详细更重要",
+    "description": "世界观或规则型设定（悬疑、推理、超能力、规则怪谈）堆得太多、前后矛盾或与角色对不上时，用本页取舍设定项、立能约束剧情的规则，并让选项结算遵守规则。"
+  },
+  {
+    "file": "interactive-script-three-part-structure",
+    "path": "method/interactive-script/three-part-structure",
+    "name": "三段结构与四段切分：开头、发展、高潮与结局",
+    "description": "搭互动短剧整部的骨架时用：定高潮和结局，检查每条路线是否有开头、发展、结尾；单集开场写法和选项位置不在本页。"
+  },
+  {
+    "file": "interactive-script-information-order",
+    "path": "method/interactive-script/information-order",
+    "name": "信息的排序：先立目的，再设障碍，最后给结论",
+    "description": "安排一场戏或一段剧情先给什么后给什么、选项该放在哪一步之后时用；事实对但没感觉、一开场就摊牌时尤其适用。"
+  },
+  {
+    "file": "interactive-script-opening-setup",
+    "path": "method/interactive-script/opening-setup",
+    "name": "开端的三件事、主人公初始状态与前置准备",
+    "description": "互动短剧开头抓不住人、开场就摊牌或前几屏没有钩子时用：核对观众目的和第一次选项提示，选主人公初始状态，把设定放进事件而不是说明文。"
+  },
+  {
+    "file": "interactive-script-chapter-types",
+    "path": "method/interactive-script/chapter-types",
+    "name": "中段章节的四类作用与主线支线",
+    "description": "规划互动短剧中段各章作用、让主题有专门章节撑起、控制支线与额外章节数量时用；中段单调或支线抢戏时参考。"
+  },
+  {
+    "file": "interactive-script-choice-kinds",
+    "path": "method/interactive-script/choice-kinds",
+    "name": "选项的三种类型：改剧情、改状态、只调气氛",
+    "description": "给每个选项定性质、决定它改剧情、改状态值还是只调气氛时用；分支数量失控或选项后无变化时参考。"
+  },
+  {
+    "file": "interactive-script-choice-design-rules",
+    "path": "method/interactive-script/choice-design-rules",
+    "name": "设计选项的两条铁则：没有破绽，不给压力",
+    "description": "检查选项是否漏掉画面里已有的可能、基准是否清楚、结果是否讲得通时用；观众抱怨不能选某样东西时参考。"
+  },
+  {
+    "file": "interactive-script-choice-timing",
+    "path": "method/interactive-script/choice-timing",
+    "name": "选项放在哪里：结构转折点与情感波动处",
+    "description": "决定一段剧情里选项放哪几处、哪些选项最重要、怎样用选项替代心理描写时用；选项太多或太随意时参考。"
+  },
+  {
+    "file": "interactive-script-flag-management",
+    "path": "method/interactive-script/flag-management",
+    "name": "分支标记与标记管理表",
+    "description": "让前面的选择影响后面某句台词或某个选项、整理分支依赖、避免路线走不通时用；含标记管理表的写法。"
+  },
+  {
+    "file": "interactive-script-tension-techniques",
+    "path": "method/interactive-script/tension-techniques",
+    "name": "让段落更有张力的六种手法",
+    "description": "中段平淡、事件突兀、反转太突兀缺铺垫、伏笔没埋或想留悬念时用；介绍场景序列、预告、假动作、伏笔、下饵、回想六种手法，以及各分支线索一致。"
+  },
+  {
+    "file": "interactive-script-text-three-parts",
+    "path": "method/interactive-script/text-three-parts",
+    "name": "台词、旁白、指示的分工与场景指示写法",
+    "description": "分不清台词、旁白和写给配图、音效、转场的制作指示，或场景开头没交代时间、地点、在场人物时用；台词本身怎么写得好不在本页。"
+  },
+  {
+    "file": "interactive-script-screen-fit",
+    "path": "method/interactive-script/screen-fit",
+    "name": "按一屏容量写：断句、翻页与句尾重点",
+    "description": "图文互动短剧一屏放不下长台词、选项过长或翻页切断句子时，按播放界面的容量断句、翻页并把重点放句尾。"
+  },
+  {
+    "file": "interactive-script-line-context",
+    "path": "method/interactive-script/line-context",
+    "name": "让同一句台词有意思：表情、语境、情景与关系",
+    "description": "对话平淡、读不出言外之意时，用前史、表情动作、情景、称呼和口吻让同一句话在互动短剧里有分量。"
+  },
+  {
+    "file": "interactive-script-explain-in-dialogue",
+    "path": "method/interactive-script/explain-in-dialogue",
+    "name": "把说明性台词拆进一来一往的对话",
+    "description": "台词一句塞进多条信息、像念说明书时，把信息拆成一来一往的问答并配上动作，适合互动短剧每屏容量有限的场景。"
   }
 ]

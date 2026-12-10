@@ -390,3 +390,32 @@ drama-skills 的完整来源版本为提交 028d8698c5ce。该仓库的 MIT 许�
 知识页：`library:creator#craft/screenwriting/cast-and-naming`
 
 核对日期：2026-12-08。根据公司内部改稿方法材料（内部资料，未公开）整理，用自己的话重写；示例为 Altflow 新写，不引用任何现有作品。
+
+## 互动剧本写作方法（20 篇）
+
+根据下列书籍提炼，核对日期 2026-12-09。原书讲的是游戏剧本；这些页面已改写为互动剧本（互动短剧）的写法：对象换成观众与互动短剧，"参数"改称状态值，"标志"改称标记并对齐「状态变量设计规范」，只属于游戏的内容（文字窗口字数、素材编号、按键节奏、角色定位里的"系统角色"等）已删去，并加入了制作成本、播放端支持、分支一致性等原书没有的内容。方法用自己的话重写，未摘录原文；示例为新写，未使用书中的示例剧本和设定实例。
+
+- 佐佐木智广《游戏剧本怎么写》（中译本）。页码为所用 PDF 的页序，不是纸书页码。
+
+| 知识页                                                                                                                  | 书中位置                                                                                          |
+| ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `library:creator#method/interactive-script/theme-link-purpose` 主题与观众目标挂钩：从主题推出故事                       | PDF第33–46页（第1章 1-1至1-4）                                                                    |
+| `library:creator#method/interactive-script/theme-through-choices` 用选项与后果表达主题：不让角色说出主题                | PDF第47–50页（第1章 1-5）                                                                         |
+| `library:creator#method/interactive-script/role-allocation` 角色定位分配：设定之外的立场、重复与缺位                    | PDF第92–106页、第144–152页（第3章 3-1、3-2、3-6）                                                 |
+| `library:creator#method/interactive-script/role-opposition-and-turn` 对立与转折角色：敌人、难关、竞争者、契机与贤者     | PDF第107–116页、第137–143页（第3章 3-3、3-5）                                                     |
+| `library:creator#method/interactive-script/role-ally-family` 同阵营角色：伙伴、情侣与家人的用法与保鲜                   | PDF第117–136页（第3章 3-4）                                                                       |
+| `library:creator#method/interactive-script/character-story-link` 角色设定与故事的衔接：个人理由、定位型性格与可用设定项 | PDF第52–81页、第88–89页、第153–155页（第2章 2-1至2-2；第3章 3-7）                                 |
+| `library:creator#method/interactive-script/world-rules` 世界设定的取舍与规则：一致比详细更重要                          | PDF第161–172页（第4章）                                                                           |
+| `library:creator#method/interactive-script/three-part-structure` 三段结构与四段切分：开头、发展、高潮与结局             | PDF第176–192页、第197–198页、第203–208页、第228–230页（5-1、5-2、6-2失败设定、6-3、6-4、7-3专栏） |
+| `library:creator#method/interactive-script/information-order` 信息的排序：先立目的，再设障碍，最后给结论                | PDF第210–225页（7-1、7-2）                                                                        |
+| `library:creator#method/interactive-script/opening-setup` 开端的三件事、主人公初始状态与前置准备                        | PDF第194–196页、第226–227页、第267–274页（6-1、7-3、9-1、9-2）                                    |
+| `library:creator#method/interactive-script/chapter-types` 中段章节的四类作用与主线支线                                  | PDF第197–202页、第277–278页（6-2、9-4支线）                                                       |
+| `library:creator#method/interactive-script/choice-kinds` 选项的三种类型：改剧情、改状态、只调气氛                       | PDF第232–241页（8-1、8-2）                                                                        |
+| `library:creator#method/interactive-script/choice-design-rules` 设计选项的两条铁则：没有破绽，不给压力                  | PDF第242–249页（8-3、8-4）                                                                        |
+| `library:creator#method/interactive-script/choice-timing` 选项放在哪里：结构转折点与情感波动处                          | PDF第250–259页（8-5）                                                                             |
+| `library:creator#method/interactive-script/flag-management` 分支标记与标记管理表                                        | PDF第260–263页（8-6，含流程图）                                                                   |
+| `library:creator#method/interactive-script/tension-techniques` 让段落更有张力的六种手法                                 | PDF第275–276页、第278–283页（9-3、9-4中的伏笔、下饵、预告、假动作、回想）                         |
+| `library:creator#method/interactive-script/text-three-parts` 台词、旁白、指示的分工与场景指示写法                       | PDF第289–306页（第10章 10-1至10-4）                                                               |
+| `library:creator#method/interactive-script/screen-fit` 按一屏容量写：断句、翻页与句尾重点                               | PDF第308–313页（11-1），第336–337页（11-4中“句尾放重点”部分）                                     |
+| `library:creator#method/interactive-script/line-context` 让同一句台词有意思：表情、语境、情景与关系                     | PDF第314–327页（11-2、11-3）                                                                      |
+| `library:creator#method/interactive-script/explain-in-dialogue` 把说明性台词拆进一来一往的对话                          | PDF第328–338页（11-4）                                                                            |
