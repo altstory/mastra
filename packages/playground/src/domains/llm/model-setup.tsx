@@ -1,6 +1,7 @@
 import type { Provider } from '@mastra/client-js';
 import { InlineCode } from '@mastra/playground-ui/components/InlineCode';
-import type { ModelPickerNotice, ModelPickerProvider } from '@mastra/playground-ui/domains/llm';
+import { gatewayCreditsPickerNotice } from '@mastra/playground-ui/domains/llm';
+import type { GatewayCredits, ModelPickerNotice, ModelPickerProvider } from '@mastra/playground-ui/domains/llm';
 import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 import { useSyncExternalStore } from 'react';
 import { ModelSetupLink } from './components/model-setup-link';
@@ -48,6 +49,16 @@ export function useOnMastraPlatform() {
   return { onPlatform: isMastraPlatform && Boolean(links.project), links };
 }
 
+/**
+ * The Mastra Gateway's credits as this Studio's server read them from the gateway, with the gateway's link to add more
+ * for the key's organization. Undefined until the server reports them, e.g. without a Gateway key.
+ */
+export function gatewayCredits(registry: Provider[]): GatewayCredits | undefined {
+  const credits = registry.find(entry => entry.id === GATEWAY_PROVIDER_ID)?.credits;
+  if (!credits) return undefined;
+  return { outOfCredits: credits.outOfCredits, addCreditsUrl: credits.topUpUrl };
+}
+
 export type ModelSetupGuide =
   | { kind: 'gateway' }
   | { kind: 'provider'; providerId: string; name: string; envVar: string; keyUrl?: string };
@@ -79,7 +90,9 @@ export function providerNotice(
   registry: Provider[],
   onPlatform: boolean,
 ): ModelPickerNotice | undefined {
-  if (provider.connected !== false) return undefined;
+  if (provider.connected !== false) {
+    return provider.id === GATEWAY_PROVIDER_ID ? gatewayCreditsPickerNotice(gatewayCredits(registry)) : undefined;
+  }
   if (provider.id === GATEWAY_PROVIDER_ID) {
     return {
       message: onPlatform ? (

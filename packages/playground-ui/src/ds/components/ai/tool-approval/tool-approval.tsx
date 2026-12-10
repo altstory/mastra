@@ -2,6 +2,8 @@ import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Activity, ActivityContent, ActivityHeader, ActivityIcon, ActivityTrigger } from '../activity';
 import { presentTool, ToolCallArguments } from '../tool-call';
+import { defaultToolApprovalLabels } from './tool-approval-labels';
+import type { ToolApprovalLabels } from './tool-approval-labels';
 import { Badge } from '@/ds/components/Badge';
 import type { BadgeVariant } from '@/ds/components/Badge';
 import { Button } from '@/ds/components/Button';
@@ -14,35 +16,21 @@ import { t as studioT, useLocale } from '@/lib/i18n';
 type ToolApprovalDecision = 'approved' | 'declined';
 
 const approvalStates = {
-  pending: {
-    get label() {
-      return studioT('Approval required');
-    },
-    variant: 'warning',
-    icon: IconShieldCheck,
-  },
-  approved: {
-    get label() {
-      return studioT('Approved');
-    },
-    variant: 'success',
-    icon: IconCheckmark2Medium,
-  },
-  declined: {
-    get label() {
-      return studioT('Declined');
-    },
-    variant: 'neutral',
-    icon: IconCrossMedium,
-  },
-} satisfies Record<'pending' | ToolApprovalDecision, { label: string; variant: BadgeVariant; icon: LucideIcon }>;
+  pending: { variant: 'warning', icon: IconShieldCheck },
+  approved: { variant: 'success', icon: IconCheckmark2Medium },
+  declined: { variant: 'neutral', icon: IconCrossMedium },
+} satisfies Record<'pending' | ToolApprovalDecision, { variant: BadgeVariant; icon: LucideIcon }>;
 
 export interface ToolApprovalStatusProps {
   status?: ToolApprovalDecision;
+  labels?: Partial<ToolApprovalLabels>;
 }
 
-export function ToolApprovalStatus({ status }: ToolApprovalStatusProps) {
-  const { label, variant, icon: StatusIcon } = approvalStates[status ?? 'pending'];
+export function ToolApprovalStatus({ status, labels }: ToolApprovalStatusProps) {
+  useLocale();
+  const state = status ?? 'pending';
+  const { variant, icon: StatusIcon } = approvalStates[state];
+  const label = labels?.[state] ?? defaultToolApprovalLabels[state];
   return (
     <span role="status" className="inline-flex shrink-0">
       <Badge variant={variant} emphasis="subtle" size="sm" icon={<StatusIcon aria-hidden />}>
@@ -55,19 +43,26 @@ export function ToolApprovalStatus({ status }: ToolApprovalStatusProps) {
 export interface ToolApprovalActionsProps {
   onApprove: () => void;
   onDecline: () => void;
+  /** Adds "Always allow"; the consumer keeps the tool allowed, then approves this call. */
+  onAlwaysAllow?: () => void;
   disabled?: boolean;
   toolName?: string;
   autoFocus?: boolean;
+  labels?: Partial<ToolApprovalLabels>;
 }
 
 export function ToolApprovalActions({
   onApprove,
   onDecline,
+  onAlwaysAllow,
   disabled = false,
   toolName,
   autoFocus = false,
+  labels,
 }: ToolApprovalActionsProps) {
   useLocale();
+  const approve = labels?.approve ?? defaultToolApprovalLabels.approve;
+  const decline = labels?.decline ?? defaultToolApprovalLabels.decline;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button
@@ -75,23 +70,34 @@ export function ToolApprovalActions({
         variant="primary"
         size="sm"
         icon={<IconCheckmark2Medium aria-hidden />}
-        aria-label={toolName ? studioT('Approve {value0}', { value0: toolName }) : undefined}
+        aria-label={toolName ? `${approve} ${toolName}` : undefined}
         autoFocus={autoFocus}
         disabled={disabled}
         onClick={onApprove}
       >
-        {studioT('Approve')}
+        {approve}
       </Button>
       <Button
         type="button"
         size="sm"
         icon={<IconCrossMedium aria-hidden />}
-        aria-label={toolName ? studioT('Decline {value0}', { value0: toolName }) : undefined}
+        aria-label={toolName ? `${decline} ${toolName}` : undefined}
         disabled={disabled}
         onClick={onDecline}
       >
-        {studioT('Decline')}
+        {decline}
       </Button>
+      {onAlwaysAllow ? (
+        <Button
+          type="button"
+          size="sm"
+          aria-label={toolName ? studioT('Always allow {value0}', { value0: toolName }) : undefined}
+          disabled={disabled}
+          onClick={onAlwaysAllow}
+        >
+          {studioT('Always allow')}
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -103,7 +109,7 @@ export interface ToolApprovalProps extends ToolApprovalActionsProps, ToolApprova
   children?: ReactNode;
 }
 
-export function ToolApproval({ toolName, args, status, children, ...actions }: ToolApprovalProps) {
+export function ToolApproval({ toolName, args, status, labels, children, ...actions }: ToolApprovalProps) {
   useLocale();
   const { icon: ToolIcon } = presentTool(toolName, args);
 
@@ -122,12 +128,12 @@ export function ToolApproval({ toolName, args, status, children, ...actions }: T
           <Txt as="span" variant="caption" tone="muted" font="mono" className="min-w-0 break-all">
             {toolName}
           </Txt>
-          <ToolApprovalStatus status={status} />
+          <ToolApprovalStatus status={status} labels={labels} />
         </ActivityHeader>
       </ActivityTrigger>
       <ActivityContent>
         {children ?? <ToolCallArguments toolName={toolName} args={args} showFullContent />}
-        {!status && <ToolApprovalActions toolName={toolName} {...actions} />}
+        {!status && <ToolApprovalActions toolName={toolName} labels={labels} {...actions} />}
       </ActivityContent>
     </Activity>
   );

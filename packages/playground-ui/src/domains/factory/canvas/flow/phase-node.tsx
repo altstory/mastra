@@ -8,7 +8,6 @@ import type { FlowEmphasis } from './rule-chip';
 import { DropdownMenu } from '@/ds/components/DropdownMenu';
 import { IconArrowSplitUp } from '@/ds/icons/central/IconArrowSplitUp';
 import { IconFlag2 } from '@/ds/icons/central/IconFlag2';
-import { IconHammer } from '@/ds/icons/central/IconHammer';
 import { IconHand5Finger } from '@/ds/icons/central/IconHand5Finger';
 import { IconLock } from '@/ds/icons/central/IconLock';
 import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
@@ -38,8 +37,6 @@ export interface FlowPhaseWork {
   /** The exit tool, and who approves it. */
   exit: { id: string; approval: string } | undefined;
   goal: { maxRuns?: number } | undefined;
-  /** The phase's tools by name, comma-separated; empty when it has none. */
-  tools: string;
 }
 
 interface PhaseNodeProps {
@@ -194,7 +191,7 @@ function PhaseWork({ kind, work }: { kind: BoardPhaseKind; work: FlowPhaseWork |
   useLocale();
   if (kind === 'resting') return <WorkRow icon={IconHand5Finger} label={studioT('Waits for someone')} />;
   if (kind !== 'working' || !work) return null;
-  const { goal, tools } = work;
+  const { goal } = work;
   return (
     <>
       <WorkRow
@@ -218,7 +215,6 @@ function PhaseWork({ kind, work }: { kind: BoardPhaseKind; work: FlowPhaseWork |
           detail={goal.maxRuns === undefined ? undefined : `Pauses after ${goal.maxRuns} runs`}
         />
       )}
-      {tools && <WorkRow icon={IconHammer} label={tools} />}
     </>
   );
 }

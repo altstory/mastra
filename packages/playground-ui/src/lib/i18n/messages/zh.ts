@@ -1,6 +1,33 @@
 import type { en } from './en';
 
 export const zh = {
+  Refused: '已拒绝',
+  'Restart sandbox': '重启沙箱',
+  'Restarting sandbox': '正在重启沙箱',
+  'Restarted sandbox': '已重启沙箱',
+  'restarted a sandbox': '重启了一个沙箱',
+  'restarted sandboxes': '重启了沙箱',
+  A: '工具',
+  'call names the outcome it reports, or the agent reports one once the call is approved. Pick one under Approved → to report it with the approval.':
+    '调用会指定上报的结果，或由智能体在调用获批后上报。也可以在「批准 →」中选择结果，在批准时一并上报。',
+  'An approved': '获批的',
+  reports: '上报',
+  'Instructions, goal, session': '指令、目标、会话',
+  'Opens change requests': '创建变更请求',
+  'Always allow': '始终允许',
+  'Always allow {value0}': '始终允许 {value0}',
+  'Approved →': '批准 →',
+  'Refused →': '拒绝 →',
+  'Stays, agent revises': '保持当前阶段，由智能体修改',
+  'Call or agent names it': '由调用或智能体指定',
+  '{value0}: outcome a {value1} {value2} reports': '{value0}：{value2} {value1}时上报的结果',
+  'Once a phase grants a tool, sessions can only call it for cards in a phase that grants it. Grant it nowhere to leave it to every phase.':
+    '一旦某个阶段授予工具权限，会话就只能为获得该权限的阶段中的卡片调用此工具。如果所有阶段都不授予权限，则每个阶段均可使用。',
+  'No Gateway credits left': '网关额度已用完',
+  'Ask an admin of your Mastra organization to add credits.': '请联系 Mastra 组织管理员充值额度。',
+  'Out of Mastra Gateway credits': 'Mastra 网关额度已用完',
+  'Your organization has no gateway credits left. Add credits, or choose another model.':
+    '组织的网关额度已用完。请充值额度或选择其他模型。',
   Investigate: '调查',
   'Re-review': '重新审核',
   'Add: Only people with write access': '添加：仅限有写入权限的人员',

@@ -5,11 +5,16 @@ import type {
   WarningRendererProps,
 } from '@mastra/react/ui';
 import { TripwireNotice } from '../tripwire-notice';
+import { GatewayCreditsRunError } from '@/domains/llm/gateway-credits';
+import { GATEWAY_CREDITS_ERROR } from '@/domains/llm/gateway-credits-context';
 import { Notice } from '@/ds/components/Notice';
 import { t as studioT, useLocale } from '@/lib/i18n';
 
-export const ErrorStatusRenderer = ({ text }: ErrorRendererProps) => {
+export const ErrorStatusRenderer = ({ text, message }: ErrorRendererProps) => {
   useLocale();
+  if (message.content.metadata?.errorKind === GATEWAY_CREDITS_ERROR) {
+    return <GatewayCreditsRunError />;
+  }
   return (
     <Notice variant="destructive" title={studioT('Error')}>
       <Notice.Message>{text}</Notice.Message>

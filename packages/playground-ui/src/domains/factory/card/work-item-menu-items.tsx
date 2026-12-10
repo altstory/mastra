@@ -5,7 +5,7 @@ import { CARD_SOURCES } from '../board/card-sources';
 
 import { canMoveTo, canStartRun } from './board-card-state';
 import type { BoardCardOwner } from './board-card-state';
-import { boardLoop } from './board-flow';
+import { boardLoop, boardParts } from './board-flow';
 import { ActionIcon } from './board-icons';
 import { itemBoard, itemStageOptions } from './board-stages';
 import { awaitsTriageDecision, triageDecisions } from './card-primary-action';
@@ -131,7 +131,7 @@ export function WorkItemMenuItems({
           >
             <BoardStageIcon stage={stage.id} kind={stage.kind} decorative />
             <span>
-              {stage.id === board?.flow?.completed
+              {stage.id === boardParts(board).completed
                 ? studioT('Mark {value0}', { value0: stage.label.toLowerCase() })
                 : studioT('Move to {value0}', { value0: stage.label })}
             </span>

@@ -244,12 +244,12 @@ type InputShared_Auxiliary_821 = {
   children?: InputShared_Auxiliary_821[] | undefined;
 };
 
-type Shared_Auxiliary_880 = {
+type Shared_Auxiliary_883 = {
   id?: string | undefined;
   name: string;
   type: 'file' | 'folder';
   content?: string | undefined;
-  children?: Shared_Auxiliary_880[] | undefined;
+  children?: Shared_Auxiliary_883[] | undefined;
 };
 
 type InputShared_Type_0 = {
@@ -2474,6 +2474,12 @@ type Shared_Type_9 = {
       }
     | undefined;
   modelReasoning?: Shared_Type_8 | undefined;
+  credits?:
+    | {
+        outOfCredits: boolean;
+        topUpUrl?: string | undefined;
+      }
+    | undefined;
 };
 
 type Shared_Type_10 =
@@ -4598,7 +4604,7 @@ type Shared_Type_98 = {
   /** List of asset file paths */
   assets?: string[] | undefined;
   /** Full file tree structure for the skill */
-  files?: Shared_Auxiliary_880[] | undefined;
+  files?: Shared_Auxiliary_883[] | undefined;
   /** Additional metadata for the skill */
   metadata?:
     | {
@@ -25839,6 +25845,13 @@ export type GetAgentControllerControllerIdSessionsSessionIdPermissions_Response 
         [key: string]: 'allow' | 'ask' | 'deny';
       }
     | undefined;
+  /** Categories the user chose "Always allow" for on the current thread, and tools the host allows for the whole session. */
+  grants?:
+    | {
+        categories: ('read' | 'edit' | 'execute' | 'mcp' | 'other')[];
+        tools: string[];
+      }
+    | undefined;
 };
 
 export type GetAgentControllerControllerIdSessionsSessionIdPermissions_Request = Simplify<
@@ -25943,6 +25956,46 @@ export interface PutAgentControllerControllerIdSessionsSessionIdPermissionsTool_
   body: PutAgentControllerControllerIdSessionsSessionIdPermissionsTool_Body;
   request: PutAgentControllerControllerIdSessionsSessionIdPermissionsTool_Request;
   response: PutAgentControllerControllerIdSessionsSessionIdPermissionsTool_Response;
+  responseType: 'json';
+}
+
+// ============================================================================
+// Route: DELETE /agent-controller/:controllerId/sessions/:sessionId/permissions/grants/categories/:category
+// ============================================================================
+export type DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_PathParams = {
+  controllerId: string;
+  sessionId: string;
+  category: 'read' | 'edit' | 'execute' | 'mcp' | 'other';
+};
+
+export type DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_QueryParams =
+  PostAgentControllerControllerIdSessions_QueryParams;
+
+export type DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_Response = {
+  ok: true;
+  revoked: boolean;
+};
+
+export type DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_Request = Simplify<
+  (DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_PathParams extends never
+    ? {}
+    : { params: DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_PathParams }) &
+    (DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_QueryParams extends never
+      ? {}
+      : {} extends DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_QueryParams
+        ? { query?: DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_QueryParams }
+        : {
+            query: DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_QueryParams;
+          }) &
+    (never extends never ? {} : {} extends never ? { body?: never } : { body: never })
+>;
+
+export interface DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_RouteContract {
+  pathParams: DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_PathParams;
+  queryParams: DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_QueryParams;
+  body: never;
+  request: DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_Request;
+  response: DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_Response;
   responseType: 'json';
 }
 
@@ -26453,6 +26506,7 @@ export interface RouteTypes {
   'GET /agent-controller/:controllerId/sessions/:sessionId/permissions': GetAgentControllerControllerIdSessionsSessionIdPermissions_RouteContract;
   'PUT /agent-controller/:controllerId/sessions/:sessionId/permissions/category': PutAgentControllerControllerIdSessionsSessionIdPermissionsCategory_RouteContract;
   'PUT /agent-controller/:controllerId/sessions/:sessionId/permissions/tool': PutAgentControllerControllerIdSessionsSessionIdPermissionsTool_RouteContract;
+  'DELETE /agent-controller/:controllerId/sessions/:sessionId/permissions/grants/categories/:category': DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_RouteContract;
   'PUT /agent-controller/:controllerId/sessions/:sessionId/state': PutAgentControllerControllerIdSessionsSessionIdState_RouteContract;
 }
 
@@ -26572,6 +26626,9 @@ export interface Client {
   };
   '/agent-controller/:controllerId/sessions/:sessionId/permissions/category': {
     PUT: PutAgentControllerControllerIdSessionsSessionIdPermissionsCategory_RouteContract;
+  };
+  '/agent-controller/:controllerId/sessions/:sessionId/permissions/grants/categories/:category': {
+    DELETE: DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_RouteContract;
   };
   '/agent-controller/:controllerId/sessions/:sessionId/permissions/tool': {
     PUT: PutAgentControllerControllerIdSessionsSessionIdPermissionsTool_RouteContract;

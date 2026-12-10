@@ -19,3 +19,12 @@ export type {
 
 export { ModelSettingsPicker } from './model-settings-picker';
 export type { ModelSettingsPickerProps } from './model-settings-picker';
+export {
+  AddGatewayCreditsAction,
+  GatewayCreditsNotice,
+  GatewayCreditsProvider,
+  GatewayCreditsRunError,
+} from './gateway-credits';
+export { ASK_ADMIN_FOR_CREDITS, GATEWAY_CREDITS_RUN_ERROR, useGatewayCredits } from './gateway-credits-context';
+export type { GatewayCredits } from './gateway-credits-context';
+export { gatewayCreditsPickerNotice, withGatewayCreditsNotice } from './gateway-credits-picker-notice';

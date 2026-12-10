@@ -23,6 +23,7 @@ import {
   phaseName,
   phaseOptions,
   intakeRouteFacts,
+  boardParts,
 } from '..';
 import type { RuleTargetBoard, RuleEvent } from '..';
 import { useBoardSettingsHost } from './board-settings-host';
@@ -262,7 +263,7 @@ export function RuleEditor({
               boardRules,
               order: order?.boards,
               phaseName: key => phaseName(board, key ?? null),
-              flow: board.flow,
+              flow: boardParts(board),
             }),
             lines: lines.filter(other => other.event === line.event),
           })),

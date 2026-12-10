@@ -28,6 +28,7 @@ import { ExperimentalUIProvider } from '@/domains/experimental-ui/experimental-u
 import { UI_EXPERIMENTS } from '@/domains/experimental-ui/experiments';
 import { useExperimentalUIEnabled } from '@/domains/experimental-ui/use-experimental-ui-enabled';
 import { ModelSetupGuide } from '@/domains/llm/components/model-setup-guide';
+import { StudioGatewayCredits } from '@/domains/llm/components/studio-gateway-credits';
 import { SidebarShortcuts } from '@/domains/navigation/components/sidebar-shortcuts';
 import { useConversationScope } from '@/domains/navigation/use-conversation-scope';
 import { NavigationCommand, useNavigationCommand } from '@/lib/command';
@@ -141,7 +142,9 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
   const shouldShowSidebar = !shouldHideSidebar;
   const protectedPage = (
     <AuthRequired>
-      <ErrorBoundary resetKeys={[pathname]}>{children}</ErrorBoundary>
+      <StudioGatewayCredits>
+        <ErrorBoundary resetKeys={[pathname]}>{children}</ErrorBoundary>
+      </StudioGatewayCredits>
     </AuthRequired>
   );
 

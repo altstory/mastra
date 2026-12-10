@@ -1,4 +1,32 @@
 export const en = {
+  Refused: 'Refused',
+  'Restart sandbox': 'Restart sandbox',
+  'Restarting sandbox': 'Restarting sandbox',
+  'Restarted sandbox': 'Restarted sandbox',
+  'restarted a sandbox': 'restarted a sandbox',
+  'restarted sandboxes': 'restarted sandboxes',
+  A: 'A',
+  'call names the outcome it reports, or the agent reports one once the call is approved. Pick one under Approved → to report it with the approval.':
+    'call names the outcome it reports, or the agent reports one once the call is approved. Pick one under Approved → to report it with the approval.',
+  'An approved': 'An approved',
+  reports: 'reports',
+  'Instructions, goal, session': 'Instructions, goal, session',
+  'Opens change requests': 'Opens change requests',
+  'Always allow': 'Always allow',
+  'Always allow {value0}': 'Always allow {value0}',
+  'Approved →': 'Approved →',
+  'Refused →': 'Refused →',
+  'Stays, agent revises': 'Stays, agent revises',
+  'Call or agent names it': 'Call or agent names it',
+  '{value0}: outcome a {value1} {value2} reports': '{value0}: outcome a {value1} {value2} reports',
+  'Once a phase grants a tool, sessions can only call it for cards in a phase that grants it. Grant it nowhere to leave it to every phase.':
+    'Once a phase grants a tool, sessions can only call it for cards in a phase that grants it. Grant it nowhere to leave it to every phase.',
+  'No Gateway credits left': 'No Gateway credits left',
+  'Ask an admin of your Mastra organization to add credits.':
+    'Ask an admin of your Mastra organization to add credits.',
+  'Out of Mastra Gateway credits': 'Out of Mastra Gateway credits',
+  'Your organization has no gateway credits left. Add credits, or choose another model.':
+    'Your organization has no gateway credits left. Add credits, or choose another model.',
   Investigate: 'Investigate',
   'Re-review': 'Re-review',
   'Add: Only people with write access': 'Add: Only people with write access',
