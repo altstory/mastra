@@ -1,3 +1,4 @@
+import { creatorBillingFixture } from './creator-billing-fixture.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Agent } from '@mastra/core/agent';
@@ -377,6 +378,7 @@ test('ModelHub catalog drives listing and real SDK request routing, including ca
 });
 
 test('metered requests carry user, project and conversation attribution to ModelHub', async t => {
+  const { billing } = await creatorBillingFixture(t);
   const hub = await modelHubFixture();
   t.after(hub.close);
   const db = createClient({ url: ':memory:' });
@@ -390,7 +392,15 @@ test('metered requests carry user, project and conversation attribution to Model
   const model = await gateway.resolveLanguageModel({ modelId: 'qwen3.8-max' });
   const prompt = [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }];
   await creatorMeterContext.run(
-    { db, operationId: 'op-1', userId: 'user-1', projectId: 'p_1', conversationId: 'c_1', tokenBudget: 262144 },
+    {
+      billing,
+      db,
+      operationId: 'op-1',
+      userId: 'user-1',
+      projectId: 'p_1',
+      conversationId: 'c_1',
+      tokenBudget: 262144,
+    },
     () => model.doGenerate({ prompt, providerOptions: { altflow: { creatorMeterRequired: true } } }),
   );
   await model.doGenerate({ prompt });

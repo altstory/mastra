@@ -92,6 +92,7 @@ import SchedulesPage from './pages/workflows/schedules';
 import { Workflow } from './pages/workflows/workflow';
 import WorkflowSchedules from './pages/workflows/workflow-schedules';
 import WorkflowTraces from './pages/workflows/workflow-traces';
+import Skills from './pages/skills';
 import Workspace from './pages/workspace';
 import { AuthLayout } from '@/components/auth-layout';
 import { Layout } from '@/components/layout';
@@ -446,6 +447,7 @@ export const routes: RouteObject[] = [
         element: <McpServerPage />,
       },
 
+      { path: '/skills', element: <Skills /> },
       { path: '/workspaces', element: <Workspace /> },
       { path: '/workspaces/:workspaceId', element: <Workspace /> },
       {

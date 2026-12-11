@@ -49,13 +49,17 @@ test('Studio development retains the full CLI and UI builds', () => {
 
 test('Hono adapter tests retain their test suite and MCP UI dependencies', () => {
   const plan = JSON.parse(
-    execFileSync('pnpm', ['dlx', 'turbo@2.11.10', '@mastra/hono#test', '--dry=json'], {
-      cwd: root,
-      env: { ...process.env, ALTFLOW_AGENT_RUNTIME_BUILD: '0' },
-      encoding: 'utf8',
-      maxBuffer: 8 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }),
+    execFileSync(
+      process.env.ALTFLOW_TURBO_BIN ?? 'pnpm',
+      [...(process.env.ALTFLOW_TURBO_BIN ? [] : ['dlx', 'turbo@2.11.10']), '@mastra/hono#test', '--dry=json'],
+      {
+        cwd: root,
+        env: { ...process.env, ALTFLOW_AGENT_RUNTIME_BUILD: '0' },
+        encoding: 'utf8',
+        maxBuffer: 8 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    ),
   );
   const ids = plan.tasks.map(task => task.taskId);
   for (const required of [

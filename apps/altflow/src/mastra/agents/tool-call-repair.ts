@@ -28,16 +28,23 @@ function firstObjectEnd(text: string) {
   return -1;
 }
 
-/** A model sometimes closes the object early and writes the remaining properties after it: `{...},"title":"x"}`. */
+/** Closing brackets left over after the object ended, up to the comma that resumes the properties. */
+const strayClosers = /^[\]}\s]*,/;
+
+/**
+ * A model sometimes closes the object early and writes the remaining properties after it: `{...},"title":"x"}`.
+ * The early close may carry extra closers it never opened, as if the object sat in an array: `{...}],"title":"x"}`.
+ */
 function mergeStrayClose(text: string) {
   if (!text.startsWith('{')) return undefined;
   const end = firstObjectEnd(text);
   const tail = end > 0 ? text.slice(end).trimStart() : '';
-  if (!tail.startsWith(',')) return undefined;
+  const closers = strayClosers.exec(tail);
+  if (!closers) return undefined;
   try {
     const head: unknown = JSON.parse(text.slice(0, end));
     if (!isObject(head)) return undefined;
-    const rest = `{${tail.slice(1).trimStart()}`;
+    const rest = `{${tail.slice(closers[0].length).trimStart()}`;
     const body: unknown = parsesAsObject(rest) ? JSON.parse(rest) : JSON.parse(jsonrepair(rest));
     return isObject(body) ? JSON.stringify({ ...(body as object), ...(head as object) }) : undefined;
   } catch {

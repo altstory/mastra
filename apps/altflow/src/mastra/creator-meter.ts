@@ -1,9 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
-import { setTimeout as delay } from 'node:timers/promises';
 import type { SqlClient } from './sql-client';
+
+import type { CreatorBilling } from './creator-billing';
 import { productModelId } from './model-policy';
 import { fetchWithProgressTimeout, type ModelProgressTimeouts } from './model-progress-timeout';
+
+type CallRow = Awaited<ReturnType<SqlClient['execute']>>['rows'][number];
 
 type Usage = { inputTokens: number; outputTokens: number; cacheReadTokens: number };
 
@@ -14,6 +17,7 @@ export interface CreatorMeter {
   projectId: string;
   conversationId: string;
   tokenBudget: number;
+  billing: CreatorBilling;
   background?: Set<Promise<unknown>>;
   onRootWake?: (runId: string) => Promise<void>;
   rootFinishReason?: string;
@@ -53,8 +57,6 @@ export async function createCreatorMeter(db: SqlClient) {
   await db.execute('CREATE INDEX IF NOT EXISTS creator_gateway_calls_operation ON creator_gateway_calls(operation_id)');
 }
 
-class CreatorBudgetError extends Error {}
-
 export async function creatorAllowance(db: SqlClient, operationId: string) {
   const { rows } = await db.execute({
     sql: 'SELECT allowed, requested, denied FROM creator_gateway_allowances WHERE operation_id=?',
@@ -65,98 +67,79 @@ export async function creatorAllowance(db: SqlClient, operationId: string) {
 
 export async function grantCreatorAllowance(db: SqlClient, operationId: string, allowed: number, denied = false) {
   await db.execute({
-    sql: `UPDATE creator_gateway_allowances SET allowed=?, requested=CASE WHEN requested<=? THEN 0 ELSE requested END,
-      denied=CASE WHEN requested>? THEN ? ELSE 0 END WHERE operation_id=? AND allowed<=?`,
-    args: [allowed, allowed, allowed, denied ? 1 : 0, operationId, allowed],
+    sql: `INSERT INTO creator_gateway_allowances (operation_id,allowed,requested,denied) VALUES (?,?,0,0)
+      ON CONFLICT(operation_id) DO UPDATE SET allowed=?,
+      requested=CASE WHEN creator_gateway_allowances.requested<=? THEN 0 ELSE creator_gateway_allowances.requested END,
+      denied=CASE WHEN creator_gateway_allowances.requested>? THEN ? ELSE 0 END
+      WHERE creator_gateway_allowances.allowed<=?`,
+    args: [operationId, allowed, allowed, allowed, allowed, denied ? 1 : 0, allowed],
   });
 }
 
-async function renewCreatorAllowance(ceiling: number, signal?: AbortSignal) {
-  const { db, operationId } = creatorMeterContext.getStore()!;
-  await db.execute({
-    sql: `UPDATE creator_gateway_allowances SET requested=MAX(requested,
-      (SELECT COALESCE(sum(CASE WHEN usage IS NULL THEN ceiling ELSE CAST(json_extract(usage, '$.inputTokens') AS BIGINT) + CAST(json_extract(usage, '$.outputTokens') AS BIGINT) END),0) FROM creator_gateway_calls WHERE operation_id=?) + ?)
-      WHERE operation_id=?`,
-    args: [operationId, ceiling, operationId],
-  });
-  const deadline = Date.now() + 60_000;
-  for (;;) {
-    signal?.throwIfAborted();
-    const allowance = await creatorAllowance(db, operationId);
-    if (allowance?.denied) {
-      const error = new Error('余额不足，任务已暂停。充值后可从已有进度继续。');
-      error.name = 'CreatorInsufficientCreditsError';
-      throw error;
-    }
-    if (allowance && Number(allowance.allowed) >= Number(allowance.requested)) return;
-    if (Date.now() >= deadline) throw new Error('费用预留服务暂不可用，任务已暂停，请稍后继续。');
-    await delay(250, undefined, { signal });
-  }
-}
-
-export async function claimCreatorCall(modelId: string, summary: boolean, ceiling: number) {
+export async function claimCreatorCall(
+  modelId: string,
+  summary: boolean,
+  ceiling: number,
+  signal?: AbortSignal | null,
+) {
   const context = creatorMeterContext.getStore();
   if (!context) return undefined;
   if (!productModelId.test(modelId)) throw new Error('Creator model is outside billing policy');
-  const { db, operationId, tokenBudget } = context;
-  await db.execute({
-    sql: 'INSERT OR IGNORE INTO creator_gateway_allowances (operation_id,allowed) VALUES (?,?)',
-    args: [operationId, tokenBudget],
-  });
+  const { db, operationId } = context;
+  await context.billing(context, [], true);
+  signal?.throwIfAborted();
   const id = randomUUID();
   const admitted = await db.execute({
     sql: `INSERT INTO creator_gateway_calls (id,operation_id,model_id,purpose,ceiling,started_ms)
       SELECT ?,?,?,?,?,?
-      WHERE EXISTS (SELECT 1 FROM creator_gateway_receipts WHERE id=? AND state IN ('dispatching','accepted'))
-      AND (SELECT COALESCE(sum(CASE WHEN usage IS NULL THEN ceiling
-        ELSE CAST(json_extract(usage, '$.inputTokens') AS BIGINT) + CAST(json_extract(usage, '$.outputTokens') AS BIGINT) END), 0)
-        FROM creator_gateway_calls WHERE operation_id=?) + ? <= (SELECT allowed FROM creator_gateway_allowances WHERE operation_id=?)`,
-    args: [
-      id,
-      operationId,
-      modelId,
-      summary ? 'compaction' : 'creator',
-      ceiling,
-      Date.now(),
-      operationId,
-      operationId,
-      ceiling,
-      operationId,
-    ],
+      WHERE EXISTS (SELECT 1 FROM creator_gateway_receipts WHERE id=? AND state IN ('dispatching','accepted'))`,
+    args: [id, operationId, modelId, summary ? 'compaction' : 'creator', ceiling, Date.now(), operationId],
   });
-  if (admitted.rowsAffected !== 1) {
-    const receipt = await db.execute({
-      sql: 'SELECT state FROM creator_gateway_receipts WHERE id=?',
-      args: [operationId],
-    });
-    if (!['accepted', 'dispatching'].includes(String(receipt.rows[0]?.state)))
-      throw new Error('Creator operation is no longer active');
-    throw new CreatorBudgetError('Creator operation requires an additional reservation');
-  }
+  if (admitted.rowsAffected !== 1) throw new Error('Creator operation is no longer active');
   return {
     async finish(usage: Usage | null) {
-      await db.execute({
-        sql: 'UPDATE creator_gateway_calls SET ended_ms=?,usage=? WHERE id=? AND ended_ms IS NULL',
-        args: [
-          Date.now(),
-          usage && usage.inputTokens + usage.outputTokens <= ceiling ? JSON.stringify(usage) : null,
-          id,
-        ],
+      const { rows } = await db.execute({
+        sql: `UPDATE creator_gateway_calls SET ended_ms=?,usage=? WHERE id=? AND ended_ms IS NULL
+          RETURNING id,model_id,purpose,started_ms,ended_ms,usage`,
+        args: [Date.now(), usage ? JSON.stringify(usage) : null, id],
       });
+      if (!usage || !rows.length) return;
+      try {
+        await context.billing(context, creatorUsageRows(rows), false);
+      } catch {
+        // Go's existing reconciliation reads the durable usage after delivery fails.
+        // Preserve the successful model response instead of triggering another model call.
+        console.warn('[altflow creator billing] usage awaits Go reconciliation', { operationId });
+      }
     },
   };
 }
 
-// A steered upstream stream is kept for at most 120 s, so a call still open after this is abandoned.
+// A steered upstream stream is kept for at most 120 s. Allow settlement after the
+// operation ends as well: a long-running call can finish saving usage after cancellation.
 const creatorCallSettleMs = 150_000;
 
-export async function creatorUsage(db: SqlClient, operationId: string, now = Date.now()) {
+export async function creatorUsage(
+  db: SqlClient,
+  operationId: string,
+  now = Date.now(),
+  partial = false,
+  settlingSince = 0,
+) {
   const { rows } = await db.execute({
     sql: 'SELECT id,model_id,purpose,started_ms,ended_ms,usage FROM creator_gateway_calls WHERE operation_id=? ORDER BY started_ms,id',
     args: [operationId],
   });
   // Calls that ended without usage (aborted, failed) or were cut off by a restart cannot be billed; leave them out.
-  if (rows.some(row => !row.ended_ms && Number(row.started_ms) > now - creatorCallSettleMs)) return null;
+  if (
+    !partial &&
+    rows.some(row => !row.ended_ms && Math.max(Number(row.started_ms), settlingSince) > now - creatorCallSettleMs)
+  )
+    return null;
+  return creatorUsageRows(rows);
+}
+
+function creatorUsageRows(rows: CallRow[]) {
   return rows
     .filter(row => row.ended_ms && row.usage)
     .map(row => {
@@ -197,24 +180,11 @@ export async function fetchMeteredCreatorModel(
   const pending = settlingSteers.get(context) ?? new Set<Promise<void>>();
   settlingSteers.set(context, pending);
 
-  let call;
-  for (;;) {
-    init.signal?.throwIfAborted();
-    try {
-      call = await claimCreatorCall(modelId, summary, ceiling);
-      break;
-    } catch (error) {
-      if (!(error instanceof CreatorBudgetError)) throw error;
-      if (pending.size) {
-        await Promise.race([Promise.allSettled(pending), delay(250, undefined, { signal: init.signal ?? undefined })]);
-        continue;
-      }
-      await renewCreatorAllowance(ceiling, init.signal ?? undefined);
-    }
-  }
+  init.signal?.throwIfAborted();
+  const call = await claimCreatorCall(modelId, summary, ceiling, init.signal);
   if (!call) throw new Error('Creator model request has no meter');
   if (init.signal?.aborted) {
-    await call.finish({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 });
+    await call.finish(null);
     init.signal.throwIfAborted();
   }
 

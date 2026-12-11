@@ -6,7 +6,7 @@ sources:
     name: altflow-harness
     endpoint: https://codeup.aliyun.com/692960d0df33344f19408c82/altstory/altflow-harness.git
     branch: altflow
-    branchesFilter: ^altflow$
+    branchesFilter: ^(altflow|ci/.+)$
     cloneDepth: '1'
     certificate:
       type: serviceConnection

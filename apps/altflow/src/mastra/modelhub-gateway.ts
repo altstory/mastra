@@ -7,6 +7,7 @@ import { markReferencePrompt, referenceOutputGuard, type GuardEvent } from './ag
 import { creatorMeterContext, fetchMeteredCreatorModel } from './creator-meter';
 import { repairToolCallInput } from './agents/tool-call-repair';
 import { chatOutputLimit, contextPolicy } from './context-policy.ts';
+import { fillToolCallReasoning } from './modelhub-reasoning';
 import { modelHubBaseURL } from './modelhub-url';
 import { fetchWithProgressTimeout, type ModelProgressTimeouts } from './model-progress-timeout';
 import { boundConversationForTitle } from './services/conversation-title';
@@ -378,6 +379,7 @@ export class ModelHubGateway extends MastraModelGateway {
         body.model = option.target;
         if (option.supports_thinking_level) body.modelhub_reasoning_effort = option.level;
         if (option.supports_thinking_budget) body.modelhub_thinking_budget = option.agent_budget_tokens;
+        body.messages = fillToolCallReasoning(body.messages);
         body.metadata = {
           ...body.metadata,
           source_host: 'mastra-studio',

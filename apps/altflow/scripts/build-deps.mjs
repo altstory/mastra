@@ -30,7 +30,10 @@ const tasks = runtimeBuild
   ? [...servicePackages.map(name => `${name}#build`), 'mastra#build:agent']
   : ['build', '--filter', './apps/altflow^...', '--filter', '!@internal/altflow'];
 
-const child = spawn('pnpm', ['dlx', 'turbo@2.11.10', ...tasks, '--concurrency=1', ...(dryRun ? ['--dry=json'] : [])], {
+// 镜像构建预装了 turbo 并设置 ALTFLOW_TURBO_BIN，避免每次构建都用 pnpm dlx 重新下载。
+const turboArgs = [...tasks, '--concurrency=1', ...(dryRun ? ['--dry=json'] : [])];
+const turboBin = process.env.ALTFLOW_TURBO_BIN;
+const child = spawn(turboBin ?? 'pnpm', turboBin ? turboArgs : ['dlx', 'turbo@2.11.10', ...turboArgs], {
   cwd: monorepoRoot,
   stdio: 'inherit',
   env: { ...process.env, NODE_OPTIONS: process.env.NODE_OPTIONS ?? '--max-old-space-size=2048' },

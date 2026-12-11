@@ -1,3 +1,4 @@
+import { createCreatorBilling, type CreatorBilling } from '../creator-billing';
 import { createHash, randomUUID } from 'node:crypto';
 import type { SqlClient } from '../sql-client';
 import { createSignal, type Agent } from '@mastra/core/agent';
@@ -98,6 +99,7 @@ const messageSchema = z
 
 const HEARTBEAT_MS = 3000;
 const LEASE_MS = 15000;
+const ORPHAN_RECHECK_MS = [300, 700, 1500];
 
 export async function creatorGatewayRoutes({
   accounts,
@@ -107,6 +109,10 @@ export async function creatorGatewayRoutes({
   files,
   documents = new OfficeReader(files),
   subagents,
+  billing = createCreatorBilling({
+    backendUrl: process.env.ALTFLOW_BACKEND_URL,
+    secret: process.env.ALTFLOW_CREATOR_SHARED_SECRET,
+  }),
 }: {
   accounts: ReturnType<typeof createAltFlowAuth>;
   agent: Agent;
@@ -115,6 +121,7 @@ export async function creatorGatewayRoutes({
   files: ConversationFiles;
   documents?: OfficeReader;
   subagents?: SubagentRuntime;
+  billing?: CreatorBilling;
 }) {
   await db.execute(`CREATE TABLE IF NOT EXISTS creator_gateway_receipts (
     id TEXT PRIMARY KEY, thread TEXT NOT NULL, resource TEXT NOT NULL,
@@ -266,8 +273,28 @@ export async function creatorGatewayRoutes({
         const { runs } = await agent.listSuspendedRuns({ threadId: thread, resourceId: resource });
         if (!runs.length) return;
       }
-      const { runs } = await agent.listSuspendedRuns({ threadId: thread, resourceId: resource });
-      if (runs.some(run => run.toolCalls.some(call => questionTools.has(call.toolName ?? '')))) return;
+      const pendingQuestion = async () => {
+        const { runs } = await agent.listSuspendedRuns({ threadId: thread, resourceId: resource });
+        return {
+          runs,
+          open: runs.some(run => run.toolCalls.some(call => questionTools.has(call.toolName ?? ''))),
+        };
+      };
+      let seen = await pendingQuestion();
+      for (const delay of ORPHAN_RECHECK_MS) {
+        if (seen.open) return;
+        await new Promise(resolve => setTimeout(resolve, delay));
+        seen = await pendingQuestion();
+      }
+      if (seen.open) return;
+      console.warn(
+        '[altflow creator-gateway] closing orphan questions',
+        JSON.stringify({
+          thread,
+          resource,
+          suspended: seen.runs.map(run => ({ runId: run.runId, tools: run.toolCalls.map(call => call.toolName) })),
+        }),
+      );
       const memory = await agent.getMemory({ requestContext: scopedContext(claims, resource) });
       if (!memory) return;
       await closeQuestions(memory, thread, resource, call => questionTools.has(call.toolName));
@@ -290,6 +317,7 @@ export async function creatorGatewayRoutes({
         db,
         operationId,
         tokenBudget,
+        billing,
         userId: claims.userId,
         projectId: claims.projectId,
         conversationId: claims.conversationId,
@@ -775,8 +803,8 @@ export async function creatorGatewayRoutes({
         requiredTokenAllowance: Number((await creatorAllowance(db, claims.operationId))?.requested ?? 0),
         receipt: row.receipt ? JSON.parse(String(row.receipt)) : null,
         usages: ['completed', 'cancelled', 'interrupted'].includes(state)
-          ? await creatorUsage(db, claims.operationId)
-          : null,
+          ? await creatorUsage(db, claims.operationId, Date.now(), false, Number(row.updated_ms))
+          : await creatorUsage(db, claims.operationId, Date.now(), true),
       });
     }),
     route('approval', 'POST', async ({ request, claims, thread, resource }) => {
@@ -895,6 +923,7 @@ export async function creatorGatewayRoutes({
             runId,
             toolCallId,
             memory: { thread: thread, resource },
+            scopes: [`resource:${resource}`],
             requestContext,
             model: String(row.model) as `altflow/${string}`,
             providerOptions: { altflow: { reasoningLevel: String(row.reasoning), creatorMeterRequired: true } },

@@ -312,10 +312,28 @@
     "description": "反派只会无理由使坏、观众分不清主角与反派的差别、主角压力不增加，或两边讲的道理分量相同时使用"
   },
   {
+    "file": "screenwriting-coincidence-and-surprise",
+    "path": "craft/screenwriting/coincidence-and-surprise",
+    "name": "巧合与惊喜的可信度检查：六个特征、三种补救与惊喜四条件",
+    "description": "主角靠刚好发生的事脱困、转折让观众觉得“这也行”、反转要事后解释，或用户临时要加大反转时使用；含巧合判断、补救办法与惊喜自检。"
+  },
+  {
+    "file": "screenwriting-planting-and-setup",
+    "path": "craft/screenwriting/planting-and-setup",
+    "name": "植入：为后面才用的东西提前种下",
+    "description": "高潮里冒出前面没立过的道具或本事、高潮前要停下讲设定，或某条路线用到的设定别的路线没立过时使用；含倒推、低张力窗口与多路线植入。"
+  },
+  {
     "file": "screenwriting-protagonist-footing",
     "path": "craft/screenwriting/protagonist-footing",
     "name": "主角的立足点：坚守、原始诉求与平凡面",
     "description": "主角行动没有根基、观众不懂他为何不走、诉求太抽象，或主角完美到让人靠不近时使用"
+  },
+  {
+    "file": "screenwriting-character-arc-types",
+    "path": "craft/screenwriting/character-arc-types",
+    "name": "角色弧的两种类型与配角小弧",
+    "description": "配角只是功能工具人、同伴入伙后没戏、导师用完即弃，或路线分叉后配角结局只在一条线上有交代时使用；区分成长弧与处境弧并给每个有名角色补起中终。"
   },
   {
     "file": "screenwriting-ending-sacrifice",
@@ -1464,6 +1482,12 @@
     "description": "人物表很细却没用进剧情、主角动机空泛、角色说话雷同时，用本页挑设定项并让设定落到选项和个人动机上。"
   },
   {
+    "file": "interactive-script-role-rotation",
+    "path": "method/interactive-script/role-rotation",
+    "name": "换主角、换定位：从一组角色里推出故事",
+    "description": "人物设定写好了却不知道故事从哪开始、角色之间没有化学反应，或想试几种走向时用：轮换主角人选和定位分配，记下定位变化，选冲突最自然的一版，并把定位变化放到互动节点上。"
+  },
+  {
     "file": "interactive-script-world-rules",
     "path": "method/interactive-script/world-rules",
     "name": "世界设定的取舍与规则：一致比详细更重要",
@@ -1476,10 +1500,22 @@
     "description": "搭互动短剧整部的骨架时用：定高潮和结局，检查每条路线是否有开头、发展、结尾；单集开场写法和选项位置不在本页。"
   },
   {
+    "file": "interactive-script-plot-skeleton-reskin",
+    "path": "method/interactive-script/plot-skeleton-reskin",
+    "name": "情节骨架起稿与换题材：把元素逐项反过来",
+    "description": "从零写容易散、不熟某个题材的常见走法，或故事太套路想换个味道时用：先用题材现成骨架起稿，抓住起点差距和顺利后的「但是」，再把骨架逐项翻转成另一个题材，并把骨架转折点对齐到选项位置。"
+  },
+  {
     "file": "interactive-script-information-order",
     "path": "method/interactive-script/information-order",
     "name": "信息的排序：先立目的，再设障碍，最后给结论",
     "description": "安排一场戏或一段剧情先给什么后给什么、选项该放在哪一步之后时用；事实对但没感觉、一开场就摊牌时尤其适用。"
+  },
+  {
+    "file": "interactive-script-exposition-triage",
+    "path": "method/interactive-script/exposition-triage",
+    "name": "前置信息三级筛选：需要知道、可以等待、次要",
+    "description": "第一集设定塞太多、开场到第一个选项之间放不下，或手里有一份很长的设定文档时，逐条判定哪些信息现在就要给、哪些后置、哪些直接删。"
   },
   {
     "file": "interactive-script-opening-setup",
@@ -1504,6 +1540,12 @@
     "path": "method/interactive-script/choice-design-rules",
     "name": "设计选项的两条铁则：没有破绽，不给压力",
     "description": "检查选项是否漏掉画面里已有的可能、基准是否清楚、结果是否讲得通时用；观众抱怨不能选某样东西时参考。"
+  },
+  {
+    "file": "interactive-script-choice-persona-alignment",
+    "path": "method/interactive-script/choice-persona-alignment",
+    "name": "选项的三方对齐：观众想要、角色想要与选项要求",
+    "description": "观众抱怨“这不是我想选的”或“他不会这么做”、选项只有观众不想选的、或中途改了选项规则时，对照观众意愿、角色人设与选项要求。"
   },
   {
     "file": "interactive-script-choice-timing",

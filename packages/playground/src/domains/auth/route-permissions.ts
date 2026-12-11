@@ -71,6 +71,7 @@ export const ROUTE_PERMISSIONS: RoutePermission[] = [
   { route: '/processors', permission: 'processors:read', name: 'Processors' },
   { route: '/prompts', permission: 'stored-prompt-blocks:read', name: 'Prompts' },
   { route: '/workspaces', permission: 'workspaces:read', name: 'Workspaces' },
+  { route: '/skills', permission: 'workspaces:read', name: 'Skills' },
 
   // Admin-only pages
 

@@ -4,6 +4,7 @@ import type { MastraDBMessage } from '@mastra/core/agent/message-list';
 import type { TaskItem } from '@mastra/core/signals';
 import { ThreadInputProvider } from '@mastra/playground-ui/domains/agents/chat/drafts/ThreadInputContext';
 import { ChatMetricsProvider, ChatSessionStats, ChatPreferencesProvider } from '@mastra/playground-ui/domains/chat';
+import { ChatFilePathsContext } from '@mastra/playground-ui/domains/chat/context/chat-context';
 import { createChatPreferencesStore } from '@mastra/playground-ui/domains/chat/preferences/chat-preferences';
 import { locale } from '@mastra/playground-ui/lib/i18n';
 import { MastraReactProvider } from '@mastra/react';
@@ -1738,6 +1739,7 @@ describe('Workspace file references', () => {
         }),
       ),
       http.get(BASE_URL + '/storage/changes', () => HttpResponse.json([])),
+      http.get(BASE_URL + '/altflow/conversations/metrics', () => HttpResponse.json({ metrics: [], incomplete: false })),
       http.post(BASE_URL + '/api/agents/agent-1/send-message', async ({ request }) => {
         captured.push({ url: request.url, body: await captureBody(request) });
         return HttpResponse.json(acceptedSignalMessage);
@@ -1756,18 +1758,20 @@ describe('Workspace file references', () => {
                 permissions: ['agents:execute'],
               }}
             >
-              <ThreadInputProvider>
-                <ChatProvider
-                  agentId="agent-1"
-                  threadId="thread-1"
-                  modelVersion={v2Agent.modelVersion}
-                  initialMessages={[]}
-                  supportsMemory
-                  settings={{ modelSettings: { chatWithLegacyStream: false } }}
-                >
-                  <Thread agentId="agent-1" threadId="thread-1" hasModelList workspaceFiles />
-                </ChatProvider>
-              </ThreadInputProvider>
+              <ChatFilePathsContext.Provider value={['/drafts/人物设定.md']}>
+                <ThreadInputProvider>
+                  <ChatProvider
+                    agentId="agent-1"
+                    threadId="thread-1"
+                    modelVersion={v2Agent.modelVersion}
+                    initialMessages={[]}
+                    supportsMemory
+                    settings={{ modelSettings: { chatWithLegacyStream: false } }}
+                  >
+                    <Thread agentId="agent-1" threadId="thread-1" hasModelList workspaceFiles />
+                  </ChatProvider>
+                </ThreadInputProvider>
+              </ChatFilePathsContext.Provider>
             </AccountContext.Provider>
           </StudioConfigContext.Provider>
         </Wrapper>,

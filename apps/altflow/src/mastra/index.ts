@@ -44,6 +44,7 @@ import { createModelHubEmbedder, EMBEDDING_DIMENSION, embedTextBatch } from './e
 import { defaultConversationModel, defaultReasoningLevel, defaultReasoningLevels } from './model-policy';
 import { ModelHubGateway } from './modelhub-gateway';
 import { createPreviewStore } from './preview-storage';
+import { scriptQualityScorer } from './scorers/script-quality-scorer';
 import { accountPreferenceRoutes } from './routes/account-preferences';
 import { conversationProjectRoutes } from './routes/conversation-projects';
 import { conversationMetricsRoute } from './routes/conversation-metrics';
@@ -448,6 +449,7 @@ ${creatorLanguagePolicy}
     gateways: { altflow: modelHub },
     agents: { creatorAgent },
     workflows: { textReview },
+    scorers: { scriptQualityCode: scriptQualityScorer },
     tools: creatorTools,
     processors: contextMemory.compaction ? { contextCompaction: contextMemory.compaction } : {},
     workspace,

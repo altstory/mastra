@@ -1,3 +1,4 @@
+import { creatorBillingFixture } from './creator-billing-fixture.mjs';
 import { creatorOutputLanguage } from '../src/mastra/agents/creator-output-language.ts';
 import assert from 'node:assert/strict';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
@@ -17,16 +18,7 @@ import { createAltFlowAuth } from '../src/mastra/altflow-auth.ts';
 import { internalReferencePolicy } from '../src/mastra/agents/internal-reference-policy.ts';
 import { protectConversationResponses } from '../src/mastra/agents/reference-visibility.ts';
 import { ModelHubGateway } from '../src/mastra/modelhub-gateway.ts';
-import {
-  claimCreatorCall,
-  createCreatorMeter,
-  creatorMeterContext,
-  creatorUsage,
-  creatorAllowance,
-  grantCreatorAllowance,
-  estimateCreatorTokens,
-  fetchMeteredCreatorModel,
-} from '../src/mastra/creator-meter.ts';
+import { creatorAllowance } from '../src/mastra/creator-meter.ts';
 import { creatorGatewayRoutes } from '../src/mastra/routes/creator-gateway.ts';
 import {
   createDeliverInteractiveScriptTool,
@@ -56,6 +48,7 @@ async function until(check) {
 }
 
 test('signed creator admission, native thread delivery and billed model usage share one thread', async t => {
+  const { billing } = await creatorBillingFixture(t);
   const f = await fixture(t);
   const hub = await modelHubFixture();
   t.after(hub.close);
@@ -153,6 +146,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
   const db = createClient({ url: `file:${f.dir}/creator.db` });
   t.after(() => db.close());
   const routes = await creatorGatewayRoutes({
+    billing,
     accounts,
     agent,
     db,
@@ -359,7 +353,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
     state: 'rejected',
     requiredTokenAllowance: 0,
     receipt: null,
-    usages: null,
+    usages: [],
   });
   await assertStatus(await request('/creator-gateway/send', { method: 'POST', body, operation: rejected }), 409);
   assert.equal(chatRequests().length, 1);
@@ -1401,6 +1395,64 @@ test('signed creator admission, native thread delivery and billed model usage sh
   );
   hub.state.nextToolCall = undefined;
 
+  await t.test('steering a run that just resumed from a question reaches the run', async () => {
+    const conversation = 'fc_' + randomUUID();
+    const thread = 'free:' + conversation;
+    const operation = randomUUID();
+    let asked = false;
+    hub.state.nextToolCall = () => {
+      if (asked) return undefined;
+      asked = true;
+      return {
+        id: 'repro-question',
+        name: 'ask_user',
+        args: { question: 'Choose a direction', options: [{ label: 'First' }, { label: 'Second' }] },
+      };
+    };
+    await assertStatus(await request('/creator-gateway/thread', { method: 'POST', conversation }), 200);
+    const started = await request('/creator-gateway/send', {
+      method: 'POST',
+      operation,
+      conversation,
+      body: { ...body, threadId: thread, message: { contents: 'Help me choose' } },
+    });
+    await assertStatus(started, 200);
+    const { runId } = await started.json();
+    await until(
+      async () =>
+        (await (await request('/creator-gateway/operation', { operation, conversation })).json()).state === 'suspended',
+    );
+    const before = hub.state.requests.length;
+    hub.state.blocked = true;
+    try {
+      await assertStatus(
+        await request('/creator-gateway/approval', {
+          method: 'POST',
+          operation,
+          conversation,
+          body: { threadId: thread, resourceId, approved: true, toolCallId: 'repro-question', resumeData: 'First', locale: 'zh' },
+        }),
+        200,
+      );
+      await until(() => hub.state.requests.length > before);
+      const steered = await request('/creator-gateway/send', {
+        method: 'POST',
+        operation,
+        conversation,
+        body: { ...body, threadId: thread, expectedRunId: runId, steerId: randomUUID(), message: { contents: 'Steer now' } },
+      });
+      await assertStatus(steered, 200);
+      assert.equal((await steered.json()).runId, runId);
+    } finally {
+      hub.state.blocked = false;
+      hub.state.nextToolCall = undefined;
+    }
+    await until(
+      async () =>
+        (await (await request('/creator-gateway/operation', { operation, conversation })).json()).state === 'completed',
+    );
+    assert.match(JSON.stringify(hub.state.requests.at(-1).body.messages), /Steer now/);
+  });
   await t.test('greeting stays untitled until a concrete topic arrives', async () => {
     hub.state.nextToolCall = undefined;
     hub.state.onRequest = undefined;
@@ -1439,235 +1491,4 @@ test('signed creator admission, native thread delivery and billed model usage sh
     assert.equal(titleRequests().length, beforeTitles + 1);
     assert.match(JSON.stringify(titleRequests().at(-1).body.messages), /冰河楼栋/);
   });
-});
-
-test('creator budget reuses verified surplus and reserves the full amount for in-flight calls', async t => {
-  const db = createClient({ url: ':memory:' });
-  t.after(() => db.close());
-  await db.batch([
-    'CREATE TABLE creator_gateway_receipts (id TEXT PRIMARY KEY, state TEXT NOT NULL)',
-    "INSERT INTO creator_gateway_receipts VALUES ('turn', 'accepted')",
-  ]);
-  await createCreatorMeter(db);
-  await creatorMeterContext.run({ db, operationId: 'turn', tokenBudget: 262144 }, async () => {
-    const first = await claimCreatorCall('qwen3.8-max', false, 150000);
-    await assert.rejects(claimCreatorCall('qwen3.8-max', true, 150000), /requires an additional reservation/);
-    await first.finish({ inputTokens: 9000, outputTokens: 1000, cacheReadTokens: 0 });
-    const second = await claimCreatorCall('qwen3.8-max', true, 150000);
-    await second.finish(null);
-    await assert.rejects(claimCreatorCall('qwen3.8-max', false, 110000), /requires an additional reservation/);
-    // The failed second call is left out of the bill; only the verified first call is reported.
-    assert.deepEqual(
-      (await creatorUsage(db, 'turn')).map(usage => usage.promptTokens),
-      [9000],
-    );
-  });
-});
-
-test('a stopped run settles with the usage it already incurred', async t => {
-  const db = createClient({ url: ':memory:' });
-  t.after(() => db.close());
-  await db.batch([
-    'CREATE TABLE creator_gateway_receipts (id TEXT PRIMARY KEY, state TEXT NOT NULL)',
-    "INSERT INTO creator_gateway_receipts VALUES ('stopped','accepted'),('failed','accepted')",
-  ]);
-  await createCreatorMeter(db);
-  const usage = { inputTokens: 100, outputTokens: 20, cacheReadTokens: 0 };
-  await creatorMeterContext.run({ db, operationId: 'stopped', tokenBudget: 262144 }, async () => {
-    await (await claimCreatorCall('qwen3.8-max', false, 8000)).finish(usage);
-    await (await claimCreatorCall('qwen3.8-max', false, 8000)).finish(null);
-  });
-  const settled = await creatorUsage(db, 'stopped');
-  assert.deepEqual(
-    settled.map(call => call.promptTokens),
-    [100],
-  );
-
-  await creatorMeterContext.run({ db, operationId: 'failed', tokenBudget: 262144 }, async () => {
-    await (await claimCreatorCall('qwen3.8-max', false, 8000)).finish(null);
-  });
-  assert.deepEqual(await creatorUsage(db, 'failed'), []);
-});
-
-test('a model call still open settles later, but an abandoned one is dropped', async t => {
-  const db = createClient({ url: ':memory:' });
-  t.after(() => db.close());
-  await db.batch([
-    'CREATE TABLE creator_gateway_receipts (id TEXT PRIMARY KEY, state TEXT NOT NULL)',
-    "INSERT INTO creator_gateway_receipts VALUES ('open','interrupted')",
-  ]);
-  await createCreatorMeter(db);
-  const startedMs = Date.now();
-  await db.execute({
-    sql: "INSERT INTO creator_gateway_calls (id,operation_id,model_id,purpose,ceiling,started_ms) VALUES ('c1','open','qwen3.8-max','creator',8000,?)",
-    args: [startedMs],
-  });
-  assert.equal(await creatorUsage(db, 'open', startedMs + 149_000), null);
-  assert.deepEqual(await creatorUsage(db, 'open', startedMs + 151_000), []);
-});
-
-test('long free chat renews its reservation and continues past forty model calls', async t => {
-  const db = createClient({ url: ':memory:' });
-  t.after(() => db.close());
-  await db.batch([
-    'CREATE TABLE creator_gateway_receipts (id TEXT PRIMARY KEY, state TEXT NOT NULL)',
-    "INSERT INTO creator_gateway_receipts VALUES ('long', 'accepted')",
-  ]);
-  await createCreatorMeter(db);
-  let requests = 0;
-  const server = createServer(async (req, res) => {
-    for await (const _ of req) {
-    }
-    requests++;
-    res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ usage: { prompt_tokens: 5000, completion_tokens: 1000 } }));
-  });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise(resolve => server.close(resolve)));
-  const completion = creatorMeterContext.run({ db, operationId: 'long', tokenBudget: 262144 }, async () => {
-    for (let index = 0; index < 45; index++) {
-      const response = await fetchMeteredCreatorModel(
-        `http://127.0.0.1:${server.address().port}/completion`,
-        { method: 'POST', body: '{}' },
-        'qwen3.8-max',
-        index === 2,
-        8000,
-      );
-      await response.json();
-    }
-  });
-  completion.catch(() => {});
-  const required = await until(async () => {
-    const allowance = await creatorAllowance(db, 'long');
-    return Number(allowance?.requested) > 262144 && allowance;
-  });
-  assert.equal(requests, 43);
-  await grantCreatorAllowance(db, 'long', 524288);
-  await grantCreatorAllowance(db, 'long', 262144, true);
-  await completion;
-  assert.equal(requests, 45);
-  const usages = await creatorUsage(db, 'long');
-  assert.equal(usages.length, 45);
-  assert.equal(
-    usages.reduce((sum, usage) => sum + usage.promptTokens + usage.completionTokens, 0),
-    270000,
-  );
-  assert.equal(Number((await creatorAllowance(db, 'long')).requested), 0);
-  assert.ok(Number(required.requested) > 262144);
-  await db.execute("UPDATE creator_gateway_receipts SET state='completed' WHERE id='long'");
-  await creatorMeterContext.run({ db, operationId: 'long', tokenBudget: 262144 }, () =>
-    assert.rejects(claimCreatorCall('qwen3.8-max', false, 1), /no longer active/),
-  );
-});
-
-test('a request cancelled before dispatch leaves no unknown billable call', async t => {
-  const db = createClient({ url: ':memory:' });
-  t.after(() => db.close());
-  await db.batch([
-    'CREATE TABLE creator_gateway_receipts (id TEXT PRIMARY KEY, state TEXT NOT NULL)',
-    "INSERT INTO creator_gateway_receipts VALUES ('cancelled','accepted')",
-  ]);
-  await createCreatorMeter(db);
-  await creatorMeterContext.run({ db, operationId: 'cancelled', tokenBudget: 262144 }, () =>
-    assert.rejects(
-      fetchMeteredCreatorModel(
-        'http://127.0.0.1:1/must-not-dispatch',
-        { signal: AbortSignal.abort() },
-        'qwen3.8-max',
-        false,
-        8000,
-      ),
-      /abort/i,
-    ),
-  );
-  assert.deepEqual(await creatorUsage(db, 'cancelled'), []);
-});
-
-test('reservation refusal and cancellation do not dispatch an unreserved model request', async t => {
-  const db = createClient({ url: ':memory:' });
-  t.after(() => db.close());
-  await db.batch([
-    'CREATE TABLE creator_gateway_receipts (id TEXT PRIMARY KEY, state TEXT NOT NULL)',
-    "INSERT INTO creator_gateway_receipts VALUES ('denied','accepted'),('aborted','accepted')",
-  ]);
-  await createCreatorMeter(db);
-  for (const operationId of ['denied', 'aborted']) {
-    const controller = new AbortController();
-    const pending = creatorMeterContext.run({ db, operationId, tokenBudget: 262144 }, () =>
-      fetchMeteredCreatorModel(
-        'http://127.0.0.1:1/must-not-dispatch',
-        { signal: controller.signal },
-        'qwen3.8-max',
-        false,
-        300000,
-      ),
-    );
-    const result = assert.rejects(pending, operationId === 'denied' ? /余额不足/ : /abort/i);
-    await until(async () => Number((await creatorAllowance(db, operationId))?.requested) > 0);
-    if (operationId === 'denied') await grantCreatorAllowance(db, operationId, 262144, true);
-    else controller.abort();
-    await result;
-    assert.deepEqual(await creatorUsage(db, operationId), []);
-  }
-});
-
-test('a call stopped by the user mid-stream is billed by estimate, an upstream failure is not', async t => {
-  const db = createClient({ url: ':memory:' });
-  t.after(() => db.close());
-  await db.batch([
-    'CREATE TABLE creator_gateway_receipts (id TEXT PRIMARY KEY, state TEXT NOT NULL)',
-    "INSERT INTO creator_gateway_receipts VALUES ('stop','accepted'),('upstream','accepted')",
-  ]);
-  await createCreatorMeter(db);
-  const body = JSON.stringify({ messages: [{ role: 'user', content: '写'.repeat(1000) }] });
-  const events = [
-    { choices: [{ delta: { content: '你好'.repeat(50) } }] },
-    { choices: [{ delta: { reasoning_content: 'abcd'.repeat(10) } }] },
-  ];
-  const hanging = () =>
-    Promise.resolve(
-      new Response(
-        new ReadableStream({
-          start(controller) {
-            for (const event of events)
-              controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
-          },
-        }),
-        { headers: { 'content-type': 'text/event-stream' } },
-      ),
-    );
-  const controller = new AbortController();
-  await creatorMeterContext.run({ db, operationId: 'stop', tokenBudget: 262144 }, async () => {
-    const response = await fetchMeteredCreatorModel(
-      'http://upstream.test',
-      { method: 'POST', body, signal: controller.signal },
-      'qwen3.8-max',
-      false,
-      8000,
-      undefined,
-      hanging,
-    );
-    const reader = response.body.getReader();
-    await reader.read();
-    await reader.read();
-    controller.abort();
-    await reader.cancel();
-  });
-  const [stopped] = await creatorUsage(db, 'stop');
-  assert.equal(stopped.promptTokens, estimateCreatorTokens(body));
-  assert.equal(stopped.cacheReadTokens, stopped.promptTokens);
-  assert.equal(stopped.completionTokens, 80);
-
-  await creatorMeterContext.run({ db, operationId: 'upstream', tokenBudget: 262144 }, () =>
-    fetchMeteredCreatorModel(
-      'http://upstream.test',
-      { method: 'POST', body },
-      'qwen3.8-max',
-      false,
-      8000,
-      undefined,
-      () => Promise.resolve(new Response('unavailable', { status: 500 })),
-    ),
-  );
-  assert.deepEqual(await creatorUsage(db, 'upstream'), []);
 });

@@ -10,6 +10,7 @@ import { MetricsIcon } from '@mastra/playground-ui/icons/MetricsIcon';
 import { ProcessorIcon } from '@mastra/playground-ui/icons/ProcessorIcon';
 import { PromptIcon } from '@mastra/playground-ui/icons/PromptIcon';
 import { ScorersIcon } from '@mastra/playground-ui/icons/ScorersIcon';
+import { SkillIcon } from '@mastra/playground-ui/icons/SkillIcon';
 import { SettingsIcon } from '@mastra/playground-ui/icons/SettingsIcon';
 import { ToolsIcon } from '@mastra/playground-ui/icons/ToolsIcon';
 import { TraceIcon } from '@mastra/playground-ui/icons/TraceIcon';
@@ -127,6 +128,14 @@ export const mainNav: NavSection[] = [
         Icon: WorkspacesIcon,
         isOnMastraPlatform: true,
         foldable: true,
+      },
+      {
+        get name() {
+          return studioT('Skills');
+        },
+        url: '/skills',
+        Icon: SkillIcon,
+        isOnMastraPlatform: false,
       },
       {
         get name() {

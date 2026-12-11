@@ -7,15 +7,18 @@ FROM ${NODE_IMAGE} AS pnpm-base
 ENV COREPACK_HOME=/opt/corepack
 WORKDIR /opt/mastra
 
-RUN corepack enable \
-    && corepack prepare pnpm@11.21.0 --activate
+RUN npm install --global --no-audit --no-fund --registry=https://registry.npmjs.org/ pnpm@11.21.0
 
-FROM pnpm-base AS pruner
+FROM pnpm-base AS turbo-base
+
+ENV ALTFLOW_TURBO_BIN=/usr/local/bin/turbo
+RUN npm install --global --no-audit --no-fund --registry=https://registry.npmjs.org/ turbo@2.11.10
+
+FROM turbo-base AS pruner
 
 COPY . .
 
-RUN --mount=type=cache,id=altflow-flow-pnpm-store,target=/root/.local/share/pnpm/store/v11 \
-    pnpm dlx turbo@2.11.10 prune @internal/altflow --docker
+RUN turbo prune @internal/altflow --docker
 
 RUN <<'SH'
 set -eu
@@ -36,14 +39,11 @@ ENV CI=true
 COPY --from=pruner /opt/mastra/out/json/pnpm-lock.yaml /opt/mastra/out/json/pnpm-workspace.yaml ./
 COPY --from=pruner /opt/mastra/out/json/patches/ ./patches/
 
-RUN pnpm fetch --store-dir=/pnpm/store --registry=https://registry.npmjs.org/ --network-concurrency=16 \
+RUN pnpm fetch --store-dir=/pnpm/store --registry=https://registry.npmjs.org/ --network-concurrency=8 --fetch-timeout=300000 --fetch-retries=5 \
       --config.enable-global-virtual-store=false \
     && rm -rf node_modules
 
-FROM pnpm-base AS workspace-build
-
-ARG RELEASE_SHA=unknown
-LABEL org.opencontainers.image.revision=${RELEASE_SHA}
+FROM turbo-base AS workspace-build
 
 ENV COREPACK_HOME=/opt/corepack \
     ALTFLOW_RUNTIME_ROOT=/tmp/altflow-agent-runtime \
@@ -102,10 +102,67 @@ COPY --from=pruner /opt/mastra/out/altflow-app/ ./apps/altflow/
 FROM build AS app-build
 
 RUN --mount=type=secret,id=modelhub_api_key,required=true \
+    --mount=type=bind,from=dependency-fetch,source=/pnpm/store,target=/pnpm/store,rw \
+    --mount=type=bind,from=dependency-fetch,source=/root/.cache/pnpm,target=/root/.cache/pnpm,rw \
     ALTFLOW_MODELHUB_API_KEY="$(cat /run/secrets/modelhub_api_key)" \
+    npm_config_store_dir=/pnpm/store npm_config_prefer_offline=true \
     MASTRA_BUILD_SKIP_INSTALL=false \
     NODE_OPTIONS=--max-old-space-size=6144 \
     pnpm --filter @internal/altflow build
+
+FROM app-build AS slim
+
+RUN --mount=type=bind,from=dependency-fetch,source=/pnpm/store,target=/pnpm/store,rw \
+    --mount=type=bind,from=dependency-fetch,source=/root/.cache/pnpm,target=/root/.cache/pnpm,rw \
+    printf '\ninjectWorkspacePackages: true\n' >> pnpm-workspace.yaml \
+    && pnpm --filter @internal/altflow deploy --prod --registry=https://registry.npmjs.org/ --store-dir=/pnpm/store \
+      --config.enable-global-virtual-store=false /opt/slim/apps/altflow \
+    && cp -a apps/altflow/.mastra /opt/slim/apps/altflow/.mastra \
+    && mkdir -p /opt/slim/scripts \
+    && cp scripts/altflow-agent-entrypoint.sh /opt/slim/scripts/
+
+RUN find /opt/slim -type d -path '*/prebuilds/darwin-*' -prune -exec rm -rf {} +
+
+# deploy 的 node_modules 与 .mastra/output/node_modules 是两份独立安装，内容大量重复，用硬链接合并。
+RUN <<'SH'
+set -eu
+node <<'JS'
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const roots = ['/opt/slim/apps/altflow/node_modules', '/opt/slim/apps/altflow/.mastra/output/node_modules'];
+const bySize = new Map();
+const walk = dir => {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const file = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(file);
+    else if (entry.isFile()) {
+      const stat = fs.statSync(file);
+      if (stat.size < 1024) continue;
+      const key = stat.size + ':' + (stat.mode & 0o777);
+      (bySize.get(key) ?? bySize.set(key, []).get(key)).push({ file, ino: stat.ino });
+    }
+  }
+};
+roots.forEach(walk);
+let saved = 0;
+for (const [key, files] of bySize) {
+  if (files.length < 2) continue;
+  const seen = new Map();
+  for (const { file, ino } of files) {
+    const hash = crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex');
+    const first = seen.get(hash);
+    if (!first) seen.set(hash, { file, ino });
+    else if (first.ino !== ino) {
+      fs.unlinkSync(file);
+      fs.linkSync(first.file, file);
+      saved += Number(key.split(':')[0]);
+    }
+  }
+}
+console.log('hardlink dedupe saved ' + Math.round(saved / 1048576) + ' MiB');
+JS
+SH
 
 FROM ${NODE_IMAGE} AS runtime
 
@@ -117,8 +174,11 @@ ENV NODE_ENV=production \
     ALTFLOW_RUNTIME_ROOT=/var/lib/altflow \
     STUDIO_PORT=4111
 
+ARG RELEASE_SHA=unknown
+LABEL org.opencontainers.image.revision=${RELEASE_SHA}
+
 WORKDIR /opt/mastra/apps/altflow
-COPY --from=app-build --chown=1000:1000 /opt/mastra /opt/mastra
+COPY --from=slim --chown=1000:1000 /opt/slim /opt/mastra
 
 RUN mkdir -p /var/lib/altflow \
     && chown -R 1000:1000 /var/lib/altflow
