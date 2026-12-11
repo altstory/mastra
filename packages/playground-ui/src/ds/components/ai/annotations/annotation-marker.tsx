@@ -14,6 +14,8 @@ export interface AnnotationMarkerProps {
   onHoverStart: () => void;
   onHoverEnd: () => void;
   onToggle: (anchor: HTMLElement) => void;
+  /** What a marker's label calls the passage, capitalized: "Annotation" by default. */
+  noun?: string;
 }
 
 /** Starts hidden: `AnnotationMarkers` shows it once the passage is laid out. */
@@ -26,6 +28,7 @@ export function AnnotationMarker({
   onHoverStart,
   onHoverEnd,
   onToggle,
+  noun = studioT('Annotation'),
 }: AnnotationMarkerProps) {
   useLocale();
   return (
@@ -38,8 +41,8 @@ export function AnnotationMarker({
       hidden
       aria-label={
         commented
-          ? studioT('Annotation {value0}, with a comment', { value0: number })
-          : studioT('Annotation {value0}', { value0: number })
+          ? studioT('{value0} {value1}, with a comment', { value0: noun, value1: number })
+          : studioT('{value0} {value1}', { value0: noun, value1: number })
       }
       aria-expanded={expanded}
       aria-haspopup="dialog"

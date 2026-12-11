@@ -3,6 +3,10 @@ import type { ReactNode } from 'react';
 import type { SettingsScope } from '../preferences/settings-scope';
 import { SettingsSubsection } from '../preferences/settings-subsection';
 
+import { catalogGroups, grantSummary } from '../tools/tool-catalog';
+import type { CatalogGrantBoard, ToolCatalogState } from '../tools/tool-catalog';
+import { ToolCatalogPicker } from '../tools/tool-catalog-picker';
+
 import { useFactorySettingsSlice } from './factory-settings-host';
 import { Badge } from '@/ds/components/Badge';
 
@@ -26,7 +30,7 @@ import {
   SettingsRow,
   SettingsSkeleton,
 } from '@/ds/new/settings';
-import { t as studioT } from '@/lib/i18n';
+import { t as studioT, useLocale } from '@/lib/i18n';
 
 export interface SettingsToolConnection {
   id: string;
@@ -109,12 +113,45 @@ export interface FactorySettingsTools {
   scope?: SettingsScope;
   /** Lets the user turn each connection on or off; without it every listed connection is in use. */
   selection?: SettingsToolSelection;
+  /** Every tool sessions get, with the boards whose phases grant them. */
+  catalog?: SettingsToolCatalog;
+}
+
+/** The session tool catalog, and the boards whose phases may grant its tools. */
+export interface SettingsToolCatalog {
+  state: ToolCatalogState;
+  /** The project's boards; undefined until they load. */
+  boards: readonly CatalogGrantBoard[] | undefined;
 }
 
 const SECTION_LABEL = 'Mastra Connect';
 
 export function ToolsSection() {
+  useLocale();
   const tools = useFactorySettingsSlice('tools');
+  const { connections } = tools;
+  return (
+    <>
+      {tools.catalog && (
+        <SettingsSubsection
+          scope={tools.scope ?? 'deployment'}
+          title={studioT('Session tools')}
+          description={studioT(
+            'Every tool Factory gives sessions, and the board phases that grant it. A tool no phase grants is open to every phase.',
+          )}
+        >
+          <CatalogList
+            catalog={tools.catalog}
+            connections={connections.status === 'success' ? connections.connections : undefined}
+          />
+        </SettingsSubsection>
+      )}
+      <ConnectSubsection tools={tools} />
+    </>
+  );
+}
+
+function ConnectSubsection({ tools }: { tools: FactorySettingsTools }) {
   const { connections } = tools;
   return (
     <SettingsSubsection scope={tools.scope ?? 'deployment'} title={tools.title} description={tools.description}>
@@ -226,6 +263,51 @@ function ConnectionList({
           errorMsg={toolList.errorMessage ?? "Couldn't list the tools."}
           onRetry={toolList.onRetry}
         />
+      )}
+    </SettingsContainer>
+  );
+}
+
+function CatalogList({
+  catalog,
+  connections,
+}: {
+  catalog: SettingsToolCatalog;
+  /** Unset while the connections load or can't be listed, so Connect tools then share one group. */
+  connections: SettingsToolConnection[] | undefined;
+}) {
+  const { state, boards } = catalog;
+  if (state.status === 'pending') {
+    return (
+      <SettingsContainer>
+        <SettingsSkeleton variant="item" label={studioT('Loading session tools')} />
+      </SettingsContainer>
+    );
+  }
+  if (state.status === 'error') {
+    return (
+      <SettingsContainer>
+        <RetryRow
+          label={studioT('Session tools')}
+          errorMsg={studioT("Couldn't load the session tools.")}
+          onRetry={state.onRetry}
+        />
+      </SettingsContainer>
+    );
+  }
+  const groups = catalogGroups(state.tools, {
+    // Connect gives sessions only the tools of live connections.
+    connections: connections
+      ?.filter(connection => connection.status === 'active')
+      .map(connection => ({ integrationId: connection.integrationId, name: connection.providerName })),
+  });
+  return (
+    <SettingsContainer>
+      {state.problem && <SettingsRow label={studioT('Tools')} errorMsg={state.problem} />}
+      {groups.length === 0 ? (
+        <SettingsEmptyRow>{studioT('No session tools')}</SettingsEmptyRow>
+      ) : (
+        <ToolCatalogPicker groups={groups} note={tool => (boards ? grantSummary(tool.id, boards) : undefined)} />
       )}
     </SettingsContainer>
   );

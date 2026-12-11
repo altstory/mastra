@@ -25,17 +25,6 @@
         "max": 262144
       }
     ],
-    "glm-5.3-flash": [
-      {
-        "type": "effort",
-        "values": ["low", "high", "max"]
-      }
-    ],
-    "MiniMax-M3": [
-      {
-        "type": "toggle"
-      }
-    ],
     "deepseek-v4.1-flash": [
       {
         "type": "toggle"
@@ -54,6 +43,12 @@
         "values": ["low", "high", "max"]
       }
     ],
+    "glm-5.3-flash": [
+      {
+        "type": "effort",
+        "values": ["low", "high", "max"]
+      }
+    ],
     "hy4-preview": [
       {
         "type": "effort",
@@ -67,6 +62,11 @@
       {
         "type": "budget_tokens",
         "max": 262144
+      }
+    ],
+    "MiniMax-M3": [
+      {
+        "type": "toggle"
       }
     ],
     "glm-5.3": [

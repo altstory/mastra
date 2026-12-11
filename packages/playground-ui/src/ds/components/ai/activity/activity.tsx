@@ -33,6 +33,13 @@ const LIFTS_TO_MUTED = `${LIFTS} group-hover/row:text-muted-foreground group-has
 
 const ActivityContext = createContext<ActivityContextValue | undefined>(undefined);
 
+const DefaultAppearanceContext = createContext<ActivityAppearance>('row');
+
+/** Sets the appearance of every `Activity` below it that doesn't set its own, such as `inline` for a whole transcript. */
+export function ActivityAppearanceProvider({ value, children }: { value: ActivityAppearance; children: ReactNode }) {
+  return <DefaultAppearanceContext value={value}>{children}</DefaultAppearanceContext>;
+}
+
 // Stryker disable next-line ArrowFunction: the default callback is intentionally behaviorless.
 const noopOpenChange = () => {};
 
@@ -70,7 +77,7 @@ export function Activity({
   onOpenChange = noopOpenChange,
   foldable = true,
   status = 'idle',
-  appearance = 'row',
+  appearance: appearanceProp,
   prominent = false,
   appear = false,
   className,
@@ -78,6 +85,8 @@ export function Activity({
   ...props
 }: ActivityProps) {
   useLocale();
+  const defaultAppearance = useContext(DefaultAppearanceContext);
+  const appearance = appearanceProp ?? defaultAppearance;
   const nested = useContext(ActivityContext) !== undefined;
   const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
   const open = controlledOpen ?? (foldable && uncontrolledOpen);
@@ -106,6 +115,7 @@ export function Activity({
         aria-invalid={status === 'error' || undefined}
         aria-describedby={status === 'idle' ? undefined : statusId}
         data-status={status}
+        data-appearance={appearance}
         {...props}
       >
         {children}

@@ -117,6 +117,7 @@ export function ToolApproval({ toolName, args, status, labels, children, ...acti
     <Activity
       open
       foldable={false}
+      appearance="row"
       className="my-2"
       aria-label={studioT('Tool approval for {value0}', { value0: toolName })}
     >

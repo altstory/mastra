@@ -688,8 +688,28 @@ export const accumulateChunk = ({ chunk, conversation, metadata }: AccumulateChu
         : undefined;
     const tailStart = result.length - queuedTailLength;
     const queuedTail = result.slice(tailStart).filter(message => message.id !== transitioningId);
+    // The delivered row keeps the queued bubble's client key, so it stays the same element.
+    const clientId = result.slice(tailStart).find(message => message.id === transitioningId)?.content.metadata?.[
+      CLIENT_MESSAGE_ID_KEY
+    ];
+    const settled = accumulateChunk({ chunk, conversation: result.slice(0, tailStart), metadata });
     // Queued bubbles that are not at the tail (the user sent something after them) stay where they are.
-    return [...accumulateChunk({ chunk, conversation: result.slice(0, tailStart), metadata }), ...queuedTail];
+    return [
+      ...(typeof clientId === 'string'
+        ? settled.map(message =>
+            message.id === transitioningId
+              ? {
+                  ...message,
+                  content: {
+                    ...message.content,
+                    metadata: { ...message.content.metadata, [CLIENT_MESSAGE_ID_KEY]: clientId },
+                  },
+                }
+              : message,
+          )
+        : settled),
+      ...queuedTail,
+    ];
   }
 
   if (isUserMessagePendingChunk(chunk)) {
@@ -813,14 +833,20 @@ export const accumulateChunk = ({ chunk, conversation, metadata }: AccumulateChu
           result.map(message =>
             message.id === signalId && message.content.metadata?.status === 'pending'
               ? reconcilePendingUserEcho(message, (chunk as any).data.contents, metadata, {
-                  keepClientMessageId: false,
+                  // A row a caller keyed keeps its key, so it stays the same element.
+                  keepClientMessageId: true,
                 })
               : message,
           ),
         );
       }
 
-      const userMessages = signalContentsToUserMessages((chunk as any).data.contents, metadata);
+      // A message the caller already shows (sent while idle, so with no pending copy) keeps the key it showed under.
+      const echoMetadata =
+        typeof echoedClientMessageId === 'string'
+          ? { ...metadata, [CLIENT_MESSAGE_ID_KEY]: echoedClientMessageId }
+          : metadata;
+      const userMessages = signalContentsToUserMessages((chunk as any).data.contents, echoMetadata);
       if (!userMessages.length) return result;
 
       const messageIdPrefix = typeof signalId === 'string' ? signalId : `signal-${chunk.runId}-${Date.now()}`;

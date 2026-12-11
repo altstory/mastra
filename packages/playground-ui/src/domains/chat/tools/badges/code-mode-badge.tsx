@@ -76,11 +76,7 @@ export const CodeModeBadge = ({
   const suspension = getCodeModeSuspension(suspendPayload);
   const nestedQuestion = suspension?.call.tool === 'ask_user' ? askUserPayload(suspension.suspendPayload) : undefined;
 
-  const {
-    calls,
-    logs,
-    omitted = 0,
-  } = useMemo(
+  const { calls, logs } = useMemo(
     () =>
       codeModeCallRows({
         result,
@@ -91,7 +87,7 @@ export const CodeModeBadge = ({
       }),
     [result, progress, suspendPayload, lastSuspension, resumed, toolApprovalMetadata, toolName, code],
   );
-  const callCount = calls.length + omitted;
+  const callCount = calls.length;
   const error = result?.error;
   const resultValue = result?.result;
   const hasResultValue = resultValue !== undefined;
@@ -149,7 +145,7 @@ export const CodeModeBadge = ({
           {callCount > 0 && (
             <div>
               <SectionLabel>{studioT('Tool calls')}</SectionLabel>
-              <CodeModeCalls calls={calls} live={shownStatus === 'running'} omitted={omitted} />
+              <CodeModeCalls calls={calls} live={shownStatus === 'running'} />
             </div>
           )}
 

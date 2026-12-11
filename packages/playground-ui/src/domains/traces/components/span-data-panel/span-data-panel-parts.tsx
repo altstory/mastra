@@ -351,13 +351,13 @@ function DetailsTab({
   span: SpanRecord;
   traceSpans?: TraceSpanRecord[];
 }) {
-  const { finishReason, firstToken, speed, ...facts } = getModelFacts(span);
+  const { finishReason, firstChunk, speed, ...facts } = getModelFacts(span);
   // Agent runs and model steps record the model they ran natively, not only model-call spans.
   const model = span.model || facts.model;
   const provider = span.provider || facts.provider;
   // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- Built SDK declarations type attributes.usage as unknown.
   const usage = span.attributes?.usage as UsageStats | undefined;
-  const hasModel = Boolean(model || provider || finishReason || firstToken || speed);
+  const hasModel = Boolean(model || provider || finishReason || firstChunk || speed);
   const durationMs = getSpanDurationMs(span.startedAt, span.endedAt);
   const ids: Array<[string, string | null | undefined]> = [
     ['Span', span.spanId],
@@ -393,7 +393,7 @@ function DetailsTab({
             )}
             {provider && <Row label={studioT('Provider')}>{provider}</Row>}
             {finishReason && <Row label={studioT('Finish reason')}>{finishReason}</Row>}
-            {firstToken && <Row label={studioT('First token')}>{firstToken}</Row>}
+            {firstChunk && <Row label={studioT('First chunk')}>{firstChunk}</Row>}
             {speed && <Row label={studioT('Speed')}>{speed}</Row>}
           </DataKeysAndValues>
         </Section>

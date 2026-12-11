@@ -13,6 +13,7 @@ import {
   nestedKnowledgeGraph,
   nestedKnowledgeTreeLevel,
   knowledgeGraph,
+  knowledgeGraphWithDenials,
   knowledgeGraphWithGrants,
   knowledgeGraphWithTimeline,
   knowledgeTreeLevelWithTimeline,
@@ -291,6 +292,20 @@ describe('Knowledge page', () => {
         .getAllByTestId('knowledge-page-node')
         .find(node => node.dataset.pageType === 'placeholder');
       expect(placeholder?.textContent).toContain('acme admin');
+    });
+  });
+
+  describe('when the server sends none rules', () => {
+    it('draws a no-access line from a placeholder for the denied principals', async () => {
+      withInstance(knowledgeGraphWithDenials);
+      const { container } = renderPage('/knowledge?view=graph');
+      await screen.findAllByTestId('knowledge-page-node');
+      await waitFor(() => expect(container.querySelector('[data-testid="knowledge-denial-edge"]')).not.toBeNull());
+      const denial = container.querySelector<SVGPathElement>('[data-testid="knowledge-denial-edge"]');
+      expect(denial?.closest('.react-flow__edge')?.getAttribute('data-id')).toBe(
+        'denial:unplaced:client:acme:$clientId->scope-acme',
+      );
+      expect(screen.getByTestId('knowledge-legend-denial')).toBeTruthy();
     });
   });
 
@@ -837,7 +852,7 @@ describe('when Knowledge routes are unavailable in Chinese', () => {
     act(() => locale.setLocale('zh'));
     server.use(http.get(api, () => HttpResponse.json({ error: 'Not found' }, { status: 404 })));
     renderPage();
-    expect(await screen.findByRole('heading', { name: t('Knowledge browsing is not enabled') })).toBeTruthy();
-    expect(screen.queryByText('Knowledge browsing is not enabled')).toBeNull();
+    expect(await screen.findByRole('heading', { name: t('Set up Knowledge') })).toBeTruthy();
+    expect(screen.queryByText('Set up Knowledge')).toBeNull();
   });
 });

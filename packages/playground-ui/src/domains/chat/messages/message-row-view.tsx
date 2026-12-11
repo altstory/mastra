@@ -12,6 +12,7 @@ import { useChatPreferences } from '../preferences/chat-preferences-context';
 import { isFoldableWorkPart, presentedParts, workBlocks } from '../preferences/work-details';
 import { WorkDetailsBlock } from '../preferences/work-details-block';
 import { useWorkDetails } from '../preferences/work-details-state';
+import { useAgentChatFeatures } from '@/domains/agents/chat/features';
 import { ChatRunningContext, useChatRunning } from '@/domains/chat/context/chat-context';
 import { AssistantMessageActions } from '@/domains/chat/messages/assistant-message-actions';
 import { DatasetSaveAction } from '@/domains/chat/messages/dataset-save-action';
@@ -22,10 +23,11 @@ import { DataPartRenderer } from '@/domains/chat/messages/renderers/data-part-re
 import { messageTextKind } from '@/domains/chat/messages/renderers/message-text-kind';
 import { ReasoningPartRenderer } from '@/domains/chat/messages/renderers/reasoning-part-renderer';
 import { messageStatusRenderers } from '@/domains/chat/messages/renderers/status-renderers';
-import { readToolPart, isToolPart } from '@/domains/chat/messages/renderers/tool-part';
+import { isToolPart, readToolPart } from '@/domains/chat/messages/renderers/tool-part';
 import type { ToolPart, ToolPartFields } from '@/domains/chat/messages/renderers/tool-part';
 import { UserFilePartRenderer } from '@/domains/chat/messages/renderers/user-file-part-renderer';
 import { UserTextPartRenderer } from '@/domains/chat/messages/renderers/user-text-part-renderer';
+import { SignalBadge } from '@/domains/chat/messages/signal-badge';
 import {
   getSignalType,
   isRecord,
@@ -36,12 +38,15 @@ import {
 } from '@/domains/chat/messages/signal-data';
 import { parseSkillActivation } from '@/domains/chat/messages/skill-activation';
 import { SkillMessage } from '@/domains/chat/messages/skill-message';
+import { ToolRunLine } from '@/domains/chat/messages/tool-run-line';
 import type { DataMessagePart, ToolCardProps } from '@/domains/chat/tools/tool-card';
 import { badgeStatus, isSettledState } from '@/domains/chat/tools/tool-card-kind';
 import type { ToolCardContext } from '@/domains/chat/tools/tool-card-kind';
-import { collectToolGroups } from '@/domains/chat/tools/tool-groups';
+import { collectToolGroups, drawsNothing, isContextSignalPart, toolGroupKey } from '@/domains/chat/tools/tool-groups';
+import type { ToolGroupMember } from '@/domains/chat/tools/tool-groups';
 import { useRevealedParts } from '@/ds/components/ai/message-reveal';
 import { isTaskTool, ToolCallGroup } from '@/ds/components/ai/tool-call';
+import type { ConsecutiveGroups } from '@/ds/components/ai/tool-call';
 import { Arriving } from '@/ds/components/Arrival';
 import { Message, MessageActions, MessageCopyButton, MessageTimestamp } from '@/ds/components/Message';
 import { Notice } from '@/ds/components/Notice';
@@ -102,6 +107,10 @@ const toDisplayMessage = (message: MastraDBMessage): MastraDBMessage | null => {
 };
 
 const NO_PARTS: MessagePart[] = [];
+
+const NO_TOOL_GROUPS: ConsecutiveGroups<ToolGroupMember> = { byFirstKey: new Map(), memberKeys: new Set() };
+
+const ACTIVITY_CALL_STATUS = { running: 'running', idle: 'done', error: 'error' } as const;
 
 const isStreaming = (parts: MessagePart[]): boolean => parts.some(part => readField(part, 'state') === 'streaming');
 
@@ -208,54 +217,78 @@ export const MessageRowView = memo(function MessageRowView({
 
   const toolContext = useMemo<ToolCardContext>(() => ({ metadata, mcpAppTools }), [metadata, mcpAppTools]);
   const groupedParts = workDetails ? NO_PARTS : shownParts;
-  const toolGroups = useMemo(() => collectToolGroups(groupedParts, toolContext), [groupedParts, toolContext]);
   const reasoningDefaultOpen = workDetails ? false : undefined;
   const showReasoningPreview = workDetails?.showReasoningPreview;
   const incompleteLabel = studioT('Incomplete');
   const errorLabel = studioT('Error');
+  const { contextSignals, toolActivity, activityAppearance = 'row' } = useAgentChatFeatures();
+  const contextWithTools = contextSignals === 'with-tools';
+  const collapses = toolActivity?.collapses ?? true;
+  const collapseFrom = toolActivity?.collapseFrom;
+  const summary = toolActivity?.summary ?? 'count';
+  const toolSource = toolActivity?.toolSource;
+  const toolGroups = useMemo(
+    () =>
+      collapses
+        ? collectToolGroups(groupedParts, toolContext, { withContextSignals: contextWithTools, min: collapseFrom })
+        : NO_TOOL_GROUPS,
+    [groupedParts, toolContext, contextWithTools, collapses, collapseFrom],
+  );
 
   const sharedRenderers = useMemo<MessageRenderers>(() => {
+    const renderGroup = (group: ToolGroupMember[]) => {
+      const calls = group.filter(isToolPart).map(readToolPart);
+      const steps = calls.map(call => ({
+        toolName: call.toolName,
+        args: call.input,
+        status: badgeStatus(call, dataParts, isRunning),
+        hasResult: isSettledState(call.state),
+      }));
+      // Live while the run is still on these calls: nothing the reader sees, such as the answer, has come after them.
+      const lastMember = group.at(-1);
+      const lastIndex = shownParts.findIndex(part => part === lastMember);
+      const after = lastIndex === -1 ? [] : shownParts.slice(lastIndex + 1);
+      const live = isRunning && after.every(part => drawsNothing(part, toolContext));
+      const rows = group.map(member => {
+        if (isContextSignalPart(member)) {
+          return <SignalBadge key={toolGroupKey(member)} signal={member.data} />;
+        }
+        const call = readToolPart(member);
+        const incomplete = !isRunning && !isSettledState(call.state) && call.state !== 'output-error';
+        return (
+          <div key={call.toolCallId} role="group" aria-label={call.toolName} className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">{renderToolCard({ ...call, metadata, dataParts, readOnly })}</div>
+            {incomplete && (
+              <Txt as="span" variant="meta" className="mt-1 shrink-0">
+                {incompleteLabel}
+              </Txt>
+            )}
+          </div>
+        );
+      });
+      return (
+        <>
+          {summary === 'words' ? (
+            <ToolRunLine
+              calls={steps.map(step => ({ ...step, status: ACTIVITY_CALL_STATUS[step.status] }))}
+              live={live}
+              source={toolSource}
+              appearance={activityAppearance}
+            >
+              {rows}
+            </ToolRunLine>
+          ) : (
+            <Arriving>
+              <ToolCallGroup steps={steps}>{rows}</ToolCallGroup>
+            </Arriving>
+          )}
+        </>
+      );
+    };
     const renderTool = (part: ToolPart) => {
       const fields = readToolPart(part);
       const group = toolGroups.byFirstKey.get(fields.toolCallId);
-      if (group) {
-        const members = group.map(readToolPart);
-        return (
-          <>
-            <Arriving>
-              <ToolCallGroup
-                steps={members.map(member => ({
-                  toolName: member.toolName,
-                  args: member.input,
-                  status: badgeStatus(member, dataParts, isRunning),
-                  hasResult: isSettledState(member.state),
-                }))}
-              >
-                {members.map(member => {
-                  const incomplete = !isRunning && !isSettledState(member.state) && member.state !== 'output-error';
-                  return (
-                    <div
-                      key={member.toolCallId}
-                      role="group"
-                      aria-label={member.toolName}
-                      className="flex items-start gap-2"
-                    >
-                      <div className="min-w-0 flex-1">
-                        {renderToolCard({ ...member, metadata, dataParts, readOnly })}
-                      </div>
-                      {incomplete && (
-                        <Txt as="span" variant="meta" className="mt-1 shrink-0">
-                          {incompleteLabel}
-                        </Txt>
-                      )}
-                    </div>
-                  );
-                })}
-              </ToolCallGroup>
-            </Arriving>
-          </>
-        );
-      }
+      if (group) return renderGroup(group);
       if (toolGroups.memberKeys.has(fields.toolCallId)) return null;
       return (
         <>
@@ -284,6 +317,11 @@ export const MessageRowView = memo(function MessageRowView({
             </Arriving>
           );
         }
+        if (isContextSignalPart(part)) {
+          const group = toolGroups.byFirstKey.get(toolGroupKey(part));
+          if (group) return renderGroup(group);
+          if (toolGroups.memberKeys.has(toolGroupKey(part))) return null;
+        }
         return (
           <Arriving>
             <DataPartRenderer part={part} />
@@ -309,7 +347,10 @@ export const MessageRowView = memo(function MessageRowView({
     renderToolCard,
     incompleteLabel,
     errorLabel,
-    renderToolEffects,
+    summary,
+    toolSource,
+    activityAppearance,
+    toolContext,
     shownParts,
     message.id,
     running.isRunning,
@@ -374,11 +415,13 @@ export const MessageRowView = memo(function MessageRowView({
         pending={isPending}
         attachments={attachments.length > 0 && <MessageAttachments parts={attachments} />}
         footer={
-          <MessageActions visibility="always" className="flex-row! gap-1.5">
-            {!isPending && <MessageTimestamp value={message.createdAt} format="clock" />}
-            {canCopy && <MessageCopyButton text={text} />}
-            <DatasetSaveAction messageText={text} />
-            {footer}
+          <MessageActions visibility="always">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {!isPending && <MessageTimestamp value={message.createdAt} format="clock" />}
+              {canCopy && <MessageCopyButton text={text} />}
+              <DatasetSaveAction messageText={text} />
+              {footer}
+            </div>
           </MessageActions>
         }
       >

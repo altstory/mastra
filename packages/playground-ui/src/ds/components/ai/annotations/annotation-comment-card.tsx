@@ -8,8 +8,6 @@ import { Txt } from '@/ds/components/Txt';
 import { TrashIcon } from '@/ds/icons/TrashIcon';
 import { t as studioT, useLocale } from '@/lib/i18n';
 
-import { Trans } from '@/lib/i18n/trans';
-
 export interface AnnotationCommentCardProps {
   annotation: ChatAnnotation;
   number: number;
@@ -17,6 +15,7 @@ export interface AnnotationCommentCardProps {
   onCommentChange: (comment: string) => void;
   onRemove: () => void;
   onDone: () => void;
+  noun?: string;
 }
 
 export function AnnotationCommentCard({
@@ -26,6 +25,7 @@ export function AnnotationCommentCard({
   onCommentChange,
   onRemove,
   onDone,
+  noun = studioT('Annotation'),
 }: AnnotationCommentCardProps) {
   useLocale();
   return (
@@ -33,14 +33,14 @@ export function AnnotationCommentCard({
       <div className="flex items-center gap-2">
         <AnnotationNumber>{number}</AnnotationNumber>
         <Txt as="span" variant="label" className="flex-1">
-          <Trans id="Annotation {part0}" values={{ part0: number }} />
+          {studioT('{value0} {value1}', { value0: noun, value1: number })}
         </Txt>
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
           className="-my-1 -me-1"
-          tooltip={studioT('Remove annotation {value0}', { value0: number })}
+          tooltip={studioT('Remove {value0} {value1}', { value0: noun.toLowerCase(), value1: number })}
           onClick={onRemove}
         >
           <TrashIcon />
@@ -51,7 +51,7 @@ export function AnnotationCommentCard({
       </blockquote>
       <Textarea
         ref={commentRef}
-        aria-label={studioT('Comment on annotation {value0}', { value0: number })}
+        aria-label={studioT('Comment on {value0} {value1}', { value0: noun.toLowerCase(), value1: number })}
         placeholder={studioT('Add a comment')}
         rows={3}
         className="min-h-18 resize-none"

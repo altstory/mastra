@@ -42,23 +42,19 @@ const MAX_KIND_GLYPHS = 4;
 
 export function ToolCallGroup({ steps, leading, children }: ToolCallGroupProps) {
   useLocale();
+  const title = steps.length === 1 ? studioT('1 step') : studioT('{value0} steps', { value0: steps.length });
   const running = steps.find(step => step.status === 'running');
   const live = running && presentTool(running.toolName, running.args);
 
   return (
-    <Activity
-      status={running ? 'running' : 'idle'}
-      aria-label={studioT('Tool group: {value0} steps', { value0: steps.length })}
-    >
+    <Activity status={running ? 'running' : 'idle'} aria-label={studioT('Tool group: {value0}', { value0: title })}>
       <ActivityTrigger>
         <ActivityHeader>
           <ActivityLeading>{leading}</ActivityLeading>
           <ActivityIcon>
             <IconArrowsHide aria-hidden className="size-icon-sm text-subtle-foreground" />
           </ActivityIcon>
-          <ActivityLabel>
-            {steps.length} {' ' + studioT('steps')}
-          </ActivityLabel>
+          <ActivityLabel>{title}</ActivityLabel>
           {live && live.description ? (
             <ActivityLabel className="max-w-none min-w-0 shrink">{live.description}</ActivityLabel>
           ) : (

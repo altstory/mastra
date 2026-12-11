@@ -3,21 +3,18 @@ import type { ReactNode } from 'react';
 import type { CodeModeCallRow as CodeModeCallRowData } from '../code-mode';
 import { CodeModeCallRow } from './code-mode-call-row';
 import { Button } from '@/ds/components/Button';
-import { Txt } from '@/ds/components/Txt';
 import { t as studioT } from '@/lib/i18n';
 
 /** Rows shown from the start and from the end of a long list; the ones between fold behind a control. */
 const HEAD_ROWS = 10;
 const TAIL_ROWS = 40;
 
-const moreCalls = (count: number) => `${count} more ${count === 1 ? 'call' : 'calls'}`;
+const moreCalls = (count: number) => studioT('{value0} more calls', { value0: count });
 
 export interface CodeModeCallsRootProps {
   calls: ReadonlyArray<CodeModeCallRowData>;
   /** Whether the program is still running, so running rows shimmer and count up. */
   live?: boolean;
-  /** Calls the program made that its result left out. */
-  omitted?: number;
   /** Draws one row; defaults to `CodeModeCalls.Row`. */
   renderRow?: (call: CodeModeCallRowData, live: boolean) => ReactNode;
 }
@@ -49,14 +46,9 @@ function segments(calls: ReadonlyArray<CodeModeCallRowData>, showAll: boolean): 
  * The nested tool calls a Code Mode program made, one expandable row each. A long list shows its
  * first and last rows and every call still running or waiting, and folds the rest behind a control.
  */
-export function CodeModeCallsRoot({
-  calls,
-  live = false,
-  omitted = 0,
-  renderRow = defaultRow,
-}: CodeModeCallsRootProps) {
+export function CodeModeCallsRoot({ calls, live = false, renderRow = defaultRow }: CodeModeCallsRootProps) {
   const [showAll, setShowAll] = useState(false);
-  if (calls.length === 0 && omitted <= 0) return null;
+  if (calls.length === 0) return null;
 
   return (
     <div data-testid="code-mode-calls" className="flex flex-col">
@@ -66,18 +58,10 @@ export function CodeModeCallsRoot({
         ) : (
           <div key={`folded-${segment.at}`} className="px-1.5 py-1">
             <Button type="button" variant="ghost" size="sm" onClick={() => setShowAll(true)}>
-              {studioT('Show')}
-              {moreCalls(segment.hidden)}
+              {studioT('Show') + ' ' + moreCalls(segment.hidden)}
             </Button>
           </div>
         ),
-      )}
-      {omitted > 0 && (
-        <div className="px-1.5 py-1">
-          <Txt as="p" variant="meta" tone="muted" data-testid="code-mode-calls-omitted">
-            {moreCalls(omitted)} {studioT('not recorded')}
-          </Txt>
-        </div>
       )}
     </div>
   );

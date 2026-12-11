@@ -12,12 +12,14 @@ import { Button, buttonVariants } from '@/ds/components/Button';
 import { Notice } from '@/ds/components/Notice';
 import { Txt } from '@/ds/components/Txt';
 import { t as studioT, useLocale } from '@/lib/i18n';
+import { cn } from '@/utils/cn';
 
 /**
  * Hands the gateway's credits to the chat below, whose run errors offer to add credits. Hosts that can't read them
  * leave `credits` out.
  */
 export function GatewayCreditsProvider({ credits, children }: { credits?: GatewayCredits; children: ReactNode }) {
+  useLocale();
   return <GatewayCreditsContext.Provider value={credits}>{children}</GatewayCreditsContext.Provider>;
 }
 
@@ -71,18 +73,30 @@ export function GatewayCreditsRunError() {
   );
 }
 
-/** Reads as a link inside the notice; a native button when the host buys credits in place, like the setup guide's. */
+/**
+ * Reads as a link inside the notice; a native button when the host buys credits in place, like the setup guide's. As
+ * tall as the notice's line (`h-4`), so it doesn't push the text below the warning icon.
+ */
 export function AddGatewayCreditsLink({ credits }: { credits: GatewayCredits }) {
   useLocale();
   if (!credits.onAddCredits) {
     return (
-      <Button variant="link" size="sm" render={<a href={credits.addCreditsUrl} target="_blank" rel="noreferrer" />}>
+      <Button
+        variant="link"
+        size="sm"
+        className="h-4"
+        render={<a href={credits.addCreditsUrl} target="_blank" rel="noreferrer" />}
+      >
         {studioT('Add credits')}
       </Button>
     );
   }
   return (
-    <button type="button" onClick={credits.onAddCredits} className={buttonVariants({ variant: 'link', size: 'sm' })}>
+    <button
+      type="button"
+      onClick={credits.onAddCredits}
+      className={cn(buttonVariants({ variant: 'link', size: 'sm' }), 'h-4')}
+    >
       {studioT('Add credits')}
     </button>
   );

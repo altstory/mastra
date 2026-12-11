@@ -37,7 +37,7 @@ function WorkspaceSkillsTable({ workspace }: { workspace: WorkspaceItem }) {
 
   return (
     <section className="flex flex-col gap-3">
-      <Txt as="h2" variant="header-md">
+      <Txt as="h2" variant="heading">
         {workspace.name}
       </Txt>
       {error ? (
@@ -86,7 +86,7 @@ function WorkspaceSkillsTable({ workspace }: { workspace: WorkspaceItem }) {
                     </Link>
                   </Table.Cell>
                   <Table.Cell>
-                    <Txt as="span" variant="body-sm" tone="muted" className="truncate">
+                    <Txt as="span" variant="body-sm" tone="muted" truncate>
                       {skill.description}
                     </Txt>
                   </Table.Cell>

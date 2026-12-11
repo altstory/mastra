@@ -1,6 +1,50 @@
 import type { en } from './en';
 
 export const zh = {
+  'Source control': '代码管理',
+  'Custom tools': '自定义工具',
+  'Mastra Connect': 'Mastra Connect',
+  '1 tool': '1 个工具',
+  'Tool group: {value0}': '工具组：{value0}',
+  '{value0} steps': '{value0} 步',
+  '1 step': '1 步',
+  Quotes: '引用',
+  'Remove quote {value0}': '移除引用 {value0}',
+  'Remove {value0} {value1}': '移除{value0} {value1}',
+  'Comment on {value0} {value1}': '为{value0} {value1}添加批注',
+  '{value0} {value1}, with a comment': '{value0} {value1}，含批注',
+  '{value0} {value1}': '{value0} {value1}',
+  "Couldn't load the session tools.": '无法加载会话工具。',
+  'This board has one working phase, so its sessions call every tool. Add another working phase to give phases different tools.':
+    '此看板只有一个工作阶段，会话可调用全部工具。添加另一个工作阶段后，即可为各阶段分配不同工具。',
+  "A tool is on when this phase's sessions can call it. Turning one off grants it to the other working phases instead. A tool every working phase can call is granted nowhere. Once a tool is granted, a phase added later and a card in a phase that runs no agent don't get it.":
+    '开启表示此阶段的会话可调用该工具。关闭会将权限授予其他工作阶段。所有工作阶段都可调用的工具无需单独授权。工具一旦被单独授权，后续新增阶段和不运行智能体的阶段中的卡片都不会自动获得权限。',
+  "Couldn't load the tools.": '无法加载工具。',
+  'Session tools': '会话工具',
+  'Every tool Factory gives sessions, and the board phases that grant it. A tool no phase grants is open to every phase.':
+    'Factory 向会话提供的全部工具及其授权阶段。未被任何阶段单独授权的工具可供所有阶段使用。',
+  'Loading session tools': '正在加载会话工具',
+  'No session tools': '没有会话工具',
+  '{value0}: all {value1} tools': '{value0}：全部{value1}工具',
+  'Not available': '不可用',
+  'No session gets this tool now. Turn it off to stop granting it.': '当前没有会话获得此工具。关闭即可取消授权。',
+  "Couldn't check this tool while some tools failed to load. The grant stays.":
+    '部分工具加载失败，无法检查此工具。现有授权将保留。',
+  'Not checked': '尚未检查',
+  'No access': '无访问权限',
+  'No access (a none rule)': '无访问权限（none 规则）',
+  'Scroll to bottom': '滚动到底部',
+  'First chunk': '首个数据块',
+  "This phase's exit tool, so it can always call it.": '这是此阶段的退出工具，始终可以调用。',
+  'Changing it here would move which phase is the self-review or the pull request review. Switch it on in the phase that should self-review, or end that phase with factory_self_review or this tool.':
+    '在此更改会改变自审或拉取请求评审所属阶段。请在需要自审的阶段开启，或将该阶段的退出工具设为 factory_self_review 或此工具。',
+  "Only this phase grants it. It stays on until the tools load, so it doesn't open to every phase.":
+    '仅此阶段授予该工具权限。工具加载完成前保持开启，避免意外向全部阶段开放。',
+  'Only this phase may call it, so it stays on.': '只有此阶段可以调用，因此保持开启。',
+  'Every phase': '全部阶段',
+  'Only in {value0}': '仅限 {value0}',
+  '{value0} tools': '{value0} 个工具',
+  '{value0} more calls': '另外 {value0} 次调用',
   Refused: '已拒绝',
   'Restart sandbox': '重启沙箱',
   'Restarting sandbox': '正在重启沙箱',
