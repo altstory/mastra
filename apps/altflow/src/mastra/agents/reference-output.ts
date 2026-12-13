@@ -315,8 +315,22 @@ export function referenceOutputGuard(prompt: ChatPrompt, onBlock?: (event: Guard
       const unterminated = new Set<string>();
       const openText = new Set<string>();
       const toolInputs = new Map<string, Tokenizer>();
+      // Presentation tool input bypasses `pending`, so held text must go out first to keep the model's order.
+      const flushText = (controller: TransformStreamDefaultController<StreamPart>) => {
+        if (rejected) return true;
+        if (!text) return false;
+        const reason = blockReason(sentSentence + text, []);
+        if (reason) {
+          rejected = true;
+          rejectedReason = reason;
+          return true;
+        }
+        release(text.length, controller);
+        return false;
+      };
       const presentationInput = (part: StreamPart, controller: TransformStreamDefaultController<StreamPart>) => {
         if (part.type === 'tool-input-start' && streamingPresentationTools.has(part.toolName)) {
+          if (flushText(controller)) return true;
           const tokenizer = new Tokenizer({ emitPartialTokens: true });
           let offset = -1;
           let sent = 0;
@@ -380,6 +394,7 @@ export function referenceOutputGuard(prompt: ChatPrompt, onBlock?: (event: Guard
           return true;
         }
         if ((part.type === 'tool-input-delta' || part.type === 'tool-input-end') && toolInputs.has(part.id)) {
+          if (flushText(controller)) return true;
           const tokenizer = toolInputs.get(part.id)!;
           if (part.type === 'tool-input-delta') {
             if (!invalidToolInput) tokenizer.write(part.delta);
@@ -401,6 +416,32 @@ export function referenceOutputGuard(prompt: ChatPrompt, onBlock?: (event: Guard
         if (part.type === 'text-delta' && part.delta.trim()) emittedText = true;
         controller.enqueue(part);
       };
+      const release = (cut: number, controller: TransformStreamDefaultController<StreamPart>) => {
+        const remaining: StreamPart[] = [];
+        let sent = 0;
+        for (const chunk of pending) {
+          if (chunk.type === 'text-delta' && sent < cut) {
+            const size = Math.min(chunk.delta.length, cut - sent);
+            emit({ ...chunk, delta: chunk.delta.slice(0, size) }, controller);
+            sent += size;
+            if (size < chunk.delta.length) remaining.push({ ...chunk, delta: chunk.delta.slice(size) });
+          } else if (chunk.type === 'text-start' && sent < cut) {
+            emit(chunk, controller);
+          } else if (
+            chunk.type === 'text-end' &&
+            openText.has(chunk.id) &&
+            !remaining.some(item => item.type === 'text-delta' && item.id === chunk.id)
+          ) {
+            emit(chunk, controller);
+          } else {
+            remaining.push(chunk);
+          }
+        }
+        pending = remaining;
+        const sentText = sentSentence + text.slice(0, cut);
+        sentSentence = sentText.slice(sentText.search(afterLastSentence));
+        text = text.slice(cut);
+      };
       return {
         ...result,
         stream: result.stream.pipeThrough(
@@ -413,10 +454,7 @@ export function referenceOutputGuard(prompt: ChatPrompt, onBlock?: (event: Guard
               }
               if (part.type !== 'finish') {
                 if (rejected) return;
-                if (presentationInput(part, controller)) {
-                  sawTool = true;
-                  return;
-                }
+                if (presentationInput(part, controller)) return;
                 pending.push(part);
                 if (part.type.startsWith('tool-')) sawTool = true;
                 if (part.type !== 'text-delta') return;
@@ -443,30 +481,7 @@ export function referenceOutputGuard(prompt: ChatPrompt, onBlock?: (event: Guard
                   }
                 }
                 if (cut === 0 || mayCompleteProtectedPhrase(text, cut)) return;
-                const remaining: StreamPart[] = [];
-                let sent = 0;
-                for (const chunk of pending) {
-                  if (chunk.type === 'text-delta' && sent < cut) {
-                    const size = Math.min(chunk.delta.length, cut - sent);
-                    emit({ ...chunk, delta: chunk.delta.slice(0, size) }, controller);
-                    sent += size;
-                    if (size < chunk.delta.length) remaining.push({ ...chunk, delta: chunk.delta.slice(size) });
-                  } else if (chunk.type === 'text-start' && sent < cut) {
-                    emit(chunk, controller);
-                  } else if (
-                    chunk.type === 'text-end' &&
-                    openText.has(chunk.id) &&
-                    !remaining.some(item => item.type === 'text-delta' && item.id === chunk.id)
-                  ) {
-                    emit(chunk, controller);
-                  } else {
-                    remaining.push(chunk);
-                  }
-                }
-                pending = remaining;
-                const sentText = sentSentence + text.slice(0, cut);
-                sentSentence = sentText.slice(sentText.search(afterLastSentence));
-                text = text.slice(cut);
+                release(cut, controller);
                 return;
               }
               finished = true;

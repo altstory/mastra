@@ -52,6 +52,36 @@ function mergeStrayClose(text: string) {
   }
 }
 
+const missingColon = /Expected ':' after property name in JSON at position (\d+)/;
+const nextProperty = /,\s*"[A-Za-z_][A-Za-z0-9_]*"\s*:/;
+
+/**
+ * A model sometimes writes a property name and then its text with no colon and no quotes: `"question" Which one, "A" or B?,"title":"x"}`.
+ * The value runs to the next property or the closing brace, so it is quoted as one string; repeated for each such property.
+ */
+function addMissingColons(text: string) {
+  let current = text;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    try {
+      JSON.parse(current);
+      return current;
+    } catch (cause) {
+      const at = missingColon.exec(cause instanceof Error ? cause.message : '')?.[1];
+      if (at === undefined) return undefined;
+      const start = Number(at);
+      const rest = current.slice(start);
+      const boundary = nextProperty.exec(rest);
+      const end = boundary ? start + boundary.index : current.trimEnd().lastIndexOf('}');
+      if (end <= start) return undefined;
+      const raw = current.slice(start, end).trim();
+      if (!raw) return undefined;
+      const value = raw.startsWith('"') ? raw : JSON.stringify(raw);
+      current = `${current.slice(0, start).trimEnd()}: ${value}${current.slice(end)}`;
+    }
+  }
+  return undefined;
+}
+
 const snippetRadius = 100;
 
 /** Keeps only JSON punctuation and whitespace so the log shows where the structure broke without any user text. */
@@ -98,6 +128,8 @@ export function repairToolCallInput(input: string, toolName?: string) {
   const cutOff = !cleaned.endsWith('}');
   const merged = mergeStrayClose(cleaned);
   if (merged) return merged;
+  const colons = addMissingColons(cleaned);
+  if (colons && parsesAsObject(colons)) return colons;
   try {
     const repaired = jsonrepair(cleaned);
     if (parsesAsObject(repaired)) {

@@ -20,7 +20,9 @@ import { z } from 'zod';
 import { DisabledRecallMemory } from './agents/disabled-recall-memory';
 import { executionPolicy } from './agents/execution-policy';
 import { OutputRecovery } from './agents/output-recovery';
+import { StreamOrderLog } from './agents/stream-order-log';
 import { installProcessGuards } from './process-guards';
+import { sharedMessaging } from './shared-messaging';
 import { createThreadSubscriptionDrain } from './thread-subscriptions';
 import { HistoryMemory } from './agents/history-memory';
 import { CreatorMemory } from './agents/creator-memory';
@@ -421,7 +423,7 @@ ${creatorLanguagePolicy}
       fileScope,
       ...contextMemory.processors,
     ],
-    outputProcessors: [new OutputRecovery(), creativeMemory, ...contextMemory.processors],
+    outputProcessors: [new StreamOrderLog(), new OutputRecovery(), creativeMemory, ...contextMemory.processors],
     errorProcessors: contextMemory.processors,
     maxProcessorRetries: 2,
     tools: creatorTools,
@@ -430,6 +432,7 @@ ${creatorLanguagePolicy}
   const creatorMcp = new MCPServer({ id: 'creator-mcp', name: '创作工具服务', version: '1.0.0', tools: { countText } });
   const threadSubscriptions = createThreadSubscriptionDrain();
   const mastra = new Mastra({
+    ...sharedMessaging(),
     // Keep workspace packages intact so pnpm resolves each package's own dependencies.
     bundler: {
       externals: [
@@ -443,7 +446,10 @@ ${creatorLanguagePolicy}
         '@mastra/mcp',
         '@mastra/memory',
         '@mastra/observability',
+        '@mastra/redis',
+        '@mastra/redis-streams',
         '@mastra/server',
+        'ioredis',
       ],
     },
     gateways: { altflow: modelHub },

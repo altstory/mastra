@@ -1,4 +1,4 @@
-import { FileStorageError } from '../user-storage';
+import { FileStorageError } from '../file-storage-error';
 
 export const isPlainTextDocument = (path: string) =>
   /\.(txt|md|markdown|mdx|story|csv|tsv|json|yaml|yml|xml|html?|log)$/i.test(path);

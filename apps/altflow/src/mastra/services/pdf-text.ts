@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { FileStorageError } from '../user-storage';
+import { FileStorageError } from '../file-storage-error';
 
 export const PDF_TEXT_MAX_BYTES = 10 * 1024 * 1024;
 const cachedCharsLimit = 4 * 1024 * 1024;
@@ -32,7 +32,7 @@ export function createPdfTextReader(backendUrl: string) {
       throw new FileStorageError('PDF 解析服务暂时不可用，请稍后再试。', 503);
     }
     if (result?.code === 40005 && !/deadline|timeout|timed out|cancel/i.test(result.message ?? ''))
-      throw new FileStorageError('无法解析 PDF，请检查文件是否损坏或受密码保护。');
+      throw new FileStorageError('无法解析 PDF，请检查文件是否损坏或受密码保护。', 400, 'DOCUMENT_UNREADABLE');
     if (result?.code !== 0 || typeof result.data?.text !== 'string')
       throw new FileStorageError('PDF 解析服务暂时不可用，请稍后再试。', 503);
     const text = result.data.text.replace(/\r\n?/g, '\n');

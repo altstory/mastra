@@ -129,3 +129,45 @@ test('repaired input that was not cut off stays silent', () => {
   });
   assert.deepEqual(lines, []);
 });
+
+test('a property written without a colon or quotes keeps its text up to the next property', () => {
+  const input =
+    '{"options":[{"label":"甲","description":"先抛问题"},{"label":"乙"}],"previewId":"work-ab12cd34","question" 你心里想碰哪个方向，还是先出几个"味道"给你挑？,"selectionMode":"single_select","title":"方向"}';
+  assert.deepEqual(JSON.parse(repairToolCallInput(input, 'ask_user')), {
+    options: [{ label: '甲', description: '先抛问题' }, { label: '乙' }],
+    previewId: 'work-ab12cd34',
+    question: '你心里想碰哪个方向，还是先出几个"味道"给你挑？',
+    selectionMode: 'single_select',
+    title: '方向',
+  });
+});
+
+test('a missing colon before the last property and before a quoted value are both restored', () => {
+  assert.deepEqual(JSON.parse(repairToolCallInput('{"title":"方向","question" 选哪个？}', 'ask_user')), {
+    title: '方向',
+    question: '选哪个？',
+  });
+  assert.deepEqual(JSON.parse(repairToolCallInput('{"title":"方向","question" "选哪个？"}', 'ask_user')), {
+    title: '方向',
+    question: '选哪个？',
+  });
+});
+
+test('a missing colon with nothing after it is still left for the model to retry', () => {
+  const input = '{"title":"方向","question"}';
+  assert.equal(repairToolCallInput(input, 'ask_user'), input);
+});
+
+// Shape seen on dev 2026-12-11: ask_user closed with `}]` as if the question sat in an array, then added `title`.
+test('properties after an early close with stray array closers are merged back', () => {
+  const input =
+    '{"options": [{"label": "甲"}, {"label": "乙"}], "previewId": "work-ab12cd34", "question": "选哪个？"}], "title": "方向"}';
+  assert.deepEqual(JSON.parse(repairToolCallInput(input, 'ask_user')), {
+    options: [{ label: '甲' }, { label: '乙' }],
+    previewId: 'work-ab12cd34',
+    question: '选哪个？',
+    title: '方向',
+  });
+  const repeated = JSON.parse(repairToolCallInput('{"question":"前"}]},"question":"后","title":"方向"}', 'ask_user'));
+  assert.deepEqual(repeated, { question: '前', title: '方向' });
+});

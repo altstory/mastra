@@ -3,10 +3,11 @@ import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { extname, join } from 'node:path';
 import { createConverter } from '@deepseek-ai/libreoffice-kit';
-import { FileStorageError } from '../user-storage';
+import { FileStorageError } from '../file-storage-error';
 import type { UserStorage } from '../user-storage';
 import { decodePlainText, isPlainTextDocument } from './plain-text';
 import { extractDocumentText } from './office-text';
+import { htmlDocumentText, looksLikeHtml } from './html-text';
 import { PDF_TEXT_MAX_BYTES } from './pdf-text';
 import type { createPdfTextReader } from './pdf-text';
 
@@ -37,6 +38,18 @@ function officeConverter() {
   });
 }
 
+/** The file's own content cannot be parsed (corrupt, or not what its extension says); other failures pass through. */
+function unreadable(error: unknown) {
+  const code = error instanceof Error ? Reflect.get(error, 'code') : undefined;
+  const invalid =
+    error instanceof Error &&
+    ((error.name === 'ConversionError' && (code === 'invalid-document' || code === 'unsupported-format')) ||
+      error.name === 'InvalidPDFException');
+  return invalid
+    ? new FileStorageError('文档内容无法解析，可能已损坏或与后缀不符。', 400, 'DOCUMENT_UNREADABLE', { cause: error })
+    : error;
+}
+
 /** Uses DSH's office-kit engine and private-snapshot lifecycle, with its deployment limits.
  * Reference: deepseek-harness/packages/document/office-kit/src/index.ts, runOperation.
  * Storage authorization happens before any native conversion; originals are never changed.
@@ -63,11 +76,18 @@ export class OfficeReader {
       if (this.pdfText && extension === '.pdf' && bytes.length <= PDF_TEXT_MAX_BYTES) {
         try {
           const text = await this.pdfText(owner, bytes, signal);
-          if (!text.trim()) throw new FileStorageError('PDF 没有可读取的文字层。扫描件需要 OCR。');
+          if (!text.trim())
+            throw new FileStorageError('PDF 没有可读取的文字层。扫描件需要 OCR。', 400, 'DOCUMENT_NO_TEXT');
           return text;
         } catch (error) {
           if (!(error instanceof FileStorageError) || error.status !== 503) throw error;
         }
+      }
+      // Generated .doc files are often HTML saved under a Word name; the converter rejects those.
+      if (/^\.(docx?|odt)$/.test(extension) && looksLikeHtml(bytes)) {
+        const text = htmlDocumentText(decodePlainText(bytes));
+        if (!text.trim()) throw new FileStorageError('文档没有可提取的文字。', 400, 'DOCUMENT_NO_TEXT');
+        return text;
       }
       if (extension === '.docx' || extension === '.odt') {
         try {
@@ -84,6 +104,8 @@ export class OfficeReader {
         const converter = await officeConverter();
         try {
           await converter.convert({ inputPath, outputPath }, signal);
+        } catch (error) {
+          throw unreadable(error);
         } finally {
           await converter.dispose();
         }
@@ -101,7 +123,9 @@ export class OfficeReader {
       signal?.addEventListener('abort', abort, { once: true });
       try {
         signal?.throwIfAborted();
-        const pdf = await loading.promise;
+        const pdf = await loading.promise.catch(error => {
+          throw unreadable(error);
+        });
         const pages: string[] = [];
         for (let page = 1; page <= pdf.numPages; page++) {
           signal?.throwIfAborted();
@@ -110,7 +134,11 @@ export class OfficeReader {
         }
         const text = pages.join('\n\n');
         if (!text.trim())
-          throw new FileStorageError('文档没有可提取的文字。扫描件需要 OCR，不能把空正文当成读取成功。');
+          throw new FileStorageError(
+            '文档没有可提取的文字。扫描件需要 OCR，不能把空正文当成读取成功。',
+            400,
+            'DOCUMENT_NO_TEXT',
+          );
         return text;
       } finally {
         signal?.removeEventListener('abort', abort);
@@ -224,7 +252,7 @@ export class OfficeReader {
       this.active++;
       return;
     }
-    if (this.queue.length >= 8) throw new FileStorageError('Office 解析队列已满，请稍后重试', 503);
+    if (this.queue.length >= 8) throw new FileStorageError('Office 解析队列已满，请稍后重试', 503, 'DOCUMENT_BUSY');
     await new Promise<void>((resolve, reject) => {
       const ready = () => {
         signal?.removeEventListener('abort', abort);

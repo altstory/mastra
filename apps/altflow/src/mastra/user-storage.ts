@@ -5,6 +5,7 @@ import { createSqlClient } from './sql-client';
 import type { SqlClient, SqlTransaction } from './sql-client';
 import type { Row } from '@libsql/client';
 import type OSS from 'ali-oss';
+import { FileStorageError } from './file-storage-error';
 import {
   fileChangeSummary,
   recordTurnFile,
@@ -15,17 +16,8 @@ import {
 } from './services/turn-file-changes';
 
 export const USER_STORAGE_QUOTA = 512 * 1024 * 1024;
-export class FileStorageError extends Error {
-  status: 400 | 404 | 409 | 413 | 503;
-  constructor(
-    message: string,
-    status: 400 | 404 | 409 | 413 | 503 = 400,
-    readonly code?: 'STORAGE_QUOTA_EXCEEDED',
-  ) {
-    super(message);
-    this.status = status;
-  }
-}
+export { FileStorageError } from './file-storage-error';
+
 export type UserFile = {
   path: string;
   storagePath?: string;

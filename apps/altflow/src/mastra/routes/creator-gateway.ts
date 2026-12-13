@@ -33,12 +33,14 @@ import { defaultConversationModel } from '../model-policy';
 import { OfficeReader } from '../services/office';
 import type { ConversationFiles } from '../services/conversation-files';
 import { FileStorageError, type UserFile } from '../user-storage';
+import { creatorRouteFailure } from './creator-route-failure';
 import { SubagentError, type SubagentRuntime } from '../subagents/runtime';
 import { creatorLocaleKey, creatorLocaleSchema } from '../agents/creator-output-language';
 import { projectConversation } from '../agents/reference-visibility';
 import { isGreetingOnly } from '../services/conversation-title';
 import { fileStructure, fileStructureLimit } from '../services/file-structure';
 import { decodePlainText } from '../services/plain-text';
+import { closeOpenQuestionParts } from './question-close';
 
 const attachmentId = z.string().regex(/^[a-f0-9]{64}$/);
 const uploadIdSchema = z.uuid();
@@ -232,6 +234,7 @@ export async function creatorGatewayRoutes({
     resource: string,
     matches: (call: { toolCallId: string; toolName: string }) => boolean,
   ) => {
+    let closed = 0;
     for (let page = 0; page < 3; page++) {
       const { messages, hasMore } = await memory.recall({
         threadId: thread,
@@ -242,18 +245,16 @@ export async function creatorGatewayRoutes({
         orderBy: { field: 'createdAt', direction: 'DESC' },
       });
       for (const message of messages) {
-        const isOpen = (part: (typeof message.content.parts)[number]) =>
-          part.type === 'tool-invocation' && part.toolInvocation.state === 'call' && matches(part.toolInvocation);
-        if (!message.content.parts.some(isOpen)) continue;
-        const parts = message.content.parts.map(part =>
-          part.type === 'tool-invocation' && isOpen(part)
-            ? { ...part, toolInvocation: { ...part.toolInvocation, state: 'result' as const, result: expiredAnswer } }
-            : part,
-        );
-        await memory.updateMessages({ messages: [{ id: message.id, content: { ...message.content, parts } }] });
+        const next = closeOpenQuestionParts(message.content.parts, matches, expiredAnswer);
+        if (!next.closed) continue;
+        closed += next.closed;
+        await memory.updateMessages({
+          messages: [{ id: message.id, content: { ...message.content, parts: next.parts } }],
+        });
       }
-      if (!hasMore) return;
+      if (!hasMore) break;
     }
+    return closed;
   };
   const expireQuestion = (
     memory: NonNullable<Awaited<ReturnType<Agent['getMemory']>>>,
@@ -287,21 +288,25 @@ export async function creatorGatewayRoutes({
         seen = await pendingQuestion();
       }
       if (seen.open) return;
-      console.warn(
-        '[altflow creator-gateway] closing orphan questions',
-        JSON.stringify({
-          thread,
-          resource,
-          suspended: seen.runs.map(run => ({ runId: run.runId, tools: run.toolCalls.map(call => call.toolName) })),
-        }),
-      );
       const memory = await agent.getMemory({ requestContext: scopedContext(claims, resource) });
       if (!memory) return;
-      await closeQuestions(memory, thread, resource, call => questionTools.has(call.toolName));
-      await db.execute({
+      const closed = await closeQuestions(memory, thread, resource, call => questionTools.has(call.toolName));
+      const cancelled = await db.execute({
         sql: "UPDATE creator_gateway_receipts SET state='cancelled',updated_ms=? WHERE thread=? AND resource=? AND state='suspended'",
         args: [Date.now(), thread, resource],
       });
+      // This check runs every time a thread is opened; only an actual close is worth a line.
+      if (!closed && !cancelled.rowsAffected) return;
+      console.warn(
+        '[altflow creator-gateway] closed orphan questions',
+        JSON.stringify({
+          thread,
+          resource,
+          questions: closed,
+          receipts: cancelled.rowsAffected,
+          suspended: seen.runs.map(run => ({ runId: run.runId, tools: run.toolCalls.map(call => call.toolName) })),
+        }),
+      );
     } catch {}
   };
 
@@ -428,9 +433,8 @@ export async function creatorGatewayRoutes({
           response.headers.set('Cache-Control', 'no-store');
           return response;
         } catch (error) {
-          if (error instanceof FileStorageError)
-            return c.json({ error: 'File unavailable', ...(error.code ? { code: error.code } : {}) }, error.status);
-          return c.json({ error: 'Creator service unavailable' }, 503);
+          const failure = creatorRouteFailure(path, error, request.signal.aborted);
+          return c.json(failure.body, failure.status);
         }
       },
     });

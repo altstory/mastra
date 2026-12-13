@@ -33,7 +33,10 @@ for (const extension of ['docx', 'xlsx', 'pptx']) {
 test('corrupt Office input returns a parsing error instead of raw ZIP bytes', async t => {
   const { store } = await setup(t);
   await store.write('alice', '/bad.docx', Buffer.from('not a document'));
-  await assert.rejects(new OfficeReader(store).read('alice', '/bad.docx'));
+  await assert.rejects(new OfficeReader(store).read('alice', '/bad.docx'), {
+    status: 400,
+    code: 'DOCUMENT_UNREADABLE',
+  });
 });
 
 test('the real Agent read_file tool routes Office text reads through DSH and keeps binary reads intact', async t => {
