@@ -157,6 +157,7 @@ import type {
   WorkflowRunStatus,
   WorkflowState,
   WorkflowStateField,
+  WorkflowRunOutputChunk,
   WorkflowStreamEvent,
   ToolStep,
   StepParams,
@@ -5533,9 +5534,9 @@ export class Run<
    * Observe the workflow stream
    * @returns A readable stream of the workflow events
    */
-  observeStream(): ReadableStream<WorkflowStreamEvent> {
+  observeStream(): ReadableStream<WorkflowRunOutputChunk> {
     if (!this.streamOutput) {
-      return new ReadableStream<WorkflowStreamEvent>({
+      return new ReadableStream<WorkflowRunOutputChunk>({
         pull(controller) {
           controller.close();
         },

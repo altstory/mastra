@@ -16,6 +16,7 @@ import { MarkdownTable } from './markdown-table';
 import { remarkTableMarkdown } from './table-markdown';
 import { useSettledWords } from './use-settled';
 import { CodeBlock } from '@/ds/components/CodeBlock';
+import { InlineCode } from '@/ds/components/InlineCode';
 import { useLocale, t as studioT } from '@/lib/i18n';
 
 import { cn } from '@/lib/utils';
@@ -46,7 +47,8 @@ const markdownTones = {
 export interface MarkdownRendererProps {
   children: string;
   className?: string;
-  /** Text size of the prose. `caption` for markdown set inside a detail or a fold. Defaults to `body`. */
+  /** Text size of the prose. `body` is the `body-sm` role, the size of regular UI text; `caption` for markdown set
+   * inside a detail or a fold. Defaults to `body`. */
   size?: keyof typeof markdownSizes;
   /** Ink of the prose. `muted` for text that steps back (a thought, a suggestion); `inherit` takes the ink of the
    * surface it sits on. Defaults to `ink`. Headings, bold text and links keep their own ink. */
@@ -356,11 +358,17 @@ const COPYABLE_REMARK_PLUGINS = [...MATH_REMARK_PLUGINS, remarkTableMarkdown];
 // a live anchor to nowhere. TeX stays literal until the stream finishes.
 const REMEND_OPTIONS = { katex: false, linkMode: 'text-only' } as const;
 
+// `pre` draws fenced code as a CodeBlock from its node, so `code` only ever renders inline.
+function MarkdownInlineCode({ children, className }: { children?: ReactNode; className?: string }) {
+  return <InlineCode className={className}>{children}</InlineCode>;
+}
+
 // Elements are listed one by one: react-markdown also passes its `node`, which
 // React would forward to the DOM as a stray attribute. Everything else is
 // styled from markdown-renderer.css.
 const COMPONENTS: Components = {
   pre: MarkdownCodeBlock,
+  code: MarkdownInlineCode,
   a: markdownLink('tab'),
 };
 

@@ -1,6 +1,10 @@
 import type { en } from './en';
 
 export const zh = {
+  'Select values': '选择多个值',
+  ' (unavailable)': '（不可用）',
+  'Collapse children ({value0})': '折叠子项（{value0}）',
+  'Expand children ({value0})': '展开子项（{value0}）',
   'Source control': '代码管理',
   'Custom tools': '自定义工具',
   'Mastra Connect': 'Mastra Connect',

@@ -94,6 +94,7 @@ export const RuleRow: React.FC<RuleRowProps> = ({ schema, rule, onChange, onRemo
                   onChange={handleValueChange}
                   operator={rule.operator}
                   fieldType={fieldType}
+                  options={field?.enum}
                 />
               )}
             </>

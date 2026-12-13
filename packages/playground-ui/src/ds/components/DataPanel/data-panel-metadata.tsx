@@ -1,3 +1,4 @@
+import type { TooltipContentProps } from '@/ds/components/Tooltip';
 import { Icon } from '@/ds/icons/Icon';
 import { controlSizeClasses } from '@/ds/primitives/control-size';
 import { controlStateColorTransition, transitions } from '@/ds/primitives/transitions';
@@ -22,13 +23,23 @@ export interface DataPanelMetaProps extends Omit<React.HTMLAttributes<HTMLElemen
   icon?: React.ReactNode;
   /** Accessible name for static metadata; hover hints are disabled. */
   tooltip?: React.ReactNode;
+  tooltipSide?: TooltipContentProps['side'];
   /** No side padding, for a meta that holds a pill of its own (a status `Badge`): the pill's edge is the meta's. */
   flush?: boolean;
   children: React.ReactNode;
   'data-testid'?: string;
 }
 
-export function DataPanelMeta({ as, icon, tooltip, flush = false, children, className, ...props }: DataPanelMetaProps) {
+export function DataPanelMeta({
+  as,
+  icon,
+  tooltip,
+  tooltipSide: _tooltipSide,
+  flush = false,
+  children,
+  className,
+  ...props
+}: DataPanelMetaProps) {
   const Root = as ?? 'span';
   const isInteractive = Boolean(as || props.href || props.to || props.onClick);
 

@@ -1,4 +1,8 @@
 export const en = {
+  'Select values': 'Select values',
+  ' (unavailable)': ' (unavailable)',
+  'Collapse children ({value0})': 'Collapse children ({value0})',
+  'Expand children ({value0})': 'Expand children ({value0})',
   'Source control': 'Source control',
   'Custom tools': 'Custom tools',
   'Mastra Connect': 'Mastra Connect',

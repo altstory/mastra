@@ -15,9 +15,9 @@ import { formatDuration } from '@/utils/duration';
 export function TimelineTimingRows({ layout }: { layout: TimelineMarkersLayout }) {
   useLocale();
   return (
-    // The panel sits in the timeline grid, so it spans both columns and hands them down to the rows.
+    // The panel sits in the timeline grid, so it spans every column and hands them down to the rows.
     <Collapsible>
-      <div className="col-span-2 grid grid-cols-subgrid items-stretch">
+      <div className="col-span-full grid grid-cols-subgrid items-stretch">
         <div className="flex min-w-0 items-center pl-1" style={{ paddingBlock: SPAN_TREE_PAD_Y }}>
           <CollapsibleTrigger tone="muted" className="min-w-0">
             {/* Laid out like a span row's indent and name, so the label lines up with the names below. */}
@@ -42,7 +42,7 @@ export function TimelineTimingRows({ layout }: { layout: TimelineMarkersLayout }
         </div>
       </div>
       <CollapsibleContent subgrid>
-        <div className="col-span-2 grid grid-cols-subgrid gap-y-px">
+        <div className="col-span-full grid grid-cols-subgrid gap-y-px">
           <TimingRow name="Time to first chunk" bar={layout.firstChunk} />
           {layout.firstToken && <TimingRow name="Time to first token" bar={layout.firstToken} />}
         </div>
@@ -55,7 +55,7 @@ function TimingRow({ name, bar }: { name: string; bar: TimelineTimingBar }) {
   const { durationMs, leftPercent, widthPercent } = bar;
 
   return (
-    <div role="group" aria-label={name} className="col-span-2 grid grid-cols-subgrid items-stretch">
+    <div role="group" aria-label={name} className="col-span-full grid grid-cols-subgrid items-stretch">
       <div className="flex min-w-0 items-center pl-1" style={{ paddingBlock: SPAN_TREE_PAD_Y }}>
         <span
           aria-hidden

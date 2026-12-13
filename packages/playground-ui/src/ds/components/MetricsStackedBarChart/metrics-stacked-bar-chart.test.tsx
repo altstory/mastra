@@ -117,15 +117,13 @@ describe('MetricsStackedBarChart zero buckets', () => {
     expect(heightAt(1e6).stub).toBeLessThan(heightAt(1e6).smallest);
   });
 
-  it('is decoration: hidden from assistive tech, and the tooltip still reads zero', async () => {
+  it('keeps zero markers decorative and hover free of a popup', async () => {
     const { container, wrapper } = renderChart({ data: [{ ok: 2, errors: 1 }, { ok: 0, errors: 0 }, {}, {}].map(row) });
     expect(container.querySelector('[data-slot="chart-zero-stub"]')?.getAttribute('aria-hidden')).toBe('true');
 
     await moveTo(wrapper, 1);
 
-    const tooltip = document.body.querySelector('[data-slot="chart-tooltip-portal"]');
-    expect(tooltip?.textContent).toMatch(/Traces\s*0/);
-    expect(tooltip?.textContent).toMatch(/Total\s*0/);
+    expect(document.body.querySelector('[data-slot="chart-tooltip-portal"]')).toBeNull();
   });
 });
 
@@ -197,6 +195,36 @@ describe('MetricsStackedBarChart zoom', () => {
       await drag(wrapper, 0, 2);
       fireEvent.mouseUp(wrapper, at(2));
       fireEvent.click(wrapper, at(2));
+
+      expect(onBucketClick).not.toHaveBeenCalled();
+    });
+  });
+
+  // Recharts handles a move on the next animation frame by default: a quick release used to land
+  // before it, dropping the range and opening the column under the pointer instead.
+  describe('when the user releases before the next frame', () => {
+    const quickDrag = async (wrapper: Element) => {
+      await moveTo(wrapper, 1);
+      fireEvent.mouseDown(wrapper, at(1));
+      fireEvent.mouseMove(wrapper, at(3));
+      fireEvent.mouseUp(wrapper, at(3));
+      fireEvent.click(wrapper, at(3));
+    };
+
+    it('reports the whole drag', async () => {
+      const onZoom = vi.fn();
+      const { wrapper } = renderChart({ onZoom });
+
+      await quickDrag(wrapper);
+
+      expect(onZoom).toHaveBeenCalledExactlyOnceWith({ start: 1, end: 3 });
+    });
+
+    it('does not also click the column under the pointer', async () => {
+      const onBucketClick = vi.fn();
+      const { wrapper } = renderChart({ onZoom: vi.fn(), onBucketClick });
+
+      await quickDrag(wrapper);
 
       expect(onBucketClick).not.toHaveBeenCalled();
     });

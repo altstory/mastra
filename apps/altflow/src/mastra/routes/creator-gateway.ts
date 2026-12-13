@@ -1,7 +1,7 @@
-import { createCreatorBilling, type CreatorBilling } from '../creator-billing';
 import { createHash, randomUUID } from 'node:crypto';
-import type { SqlClient } from '../sql-client';
-import { createSignal, type Agent } from '@mastra/core/agent';
+import { ALTFLOW_ACCOUNT_RESOURCE_KEY } from '@mastra/altflow-tools';
+import { createSignal } from '@mastra/core/agent';
+import type { Agent } from '@mastra/core/agent';
 import {
   MASTRA_NORMALIZED_USER_KEY,
   MASTRA_RESOURCE_ID_KEY,
@@ -9,16 +9,16 @@ import {
   RequestContext,
 } from '@mastra/core/request-context';
 import { registerApiRoute } from '@mastra/core/server';
-import { ALTFLOW_ACCOUNT_RESOURCE_KEY } from '@mastra/altflow-tools';
+import { Memory } from '@mastra/memory';
 import { z } from 'zod';
+import { creatorLocaleKey, creatorLocaleSchema } from '../agents/creator-output-language';
+import { projectConversation } from '../agents/reference-visibility';
 import type { createAltFlowAuth } from '../altflow-auth';
-import {
-  creatorGatewayContextKey,
-  creatorResourceId,
-  creatorThreadId,
-  type CreatorGatewayClaims,
-} from '../creator-gateway-auth';
-import type { ModelHubGateway } from '../modelhub-gateway';
+import { createCreatorBilling } from '../creator-billing';
+import type { CreatorBilling } from '../creator-billing';
+import { creatorFileId as fileId } from '../creator-file-id';
+import { creatorGatewayContextKey, creatorResourceId, creatorThreadId } from '../creator-gateway-auth';
+import type { CreatorGatewayClaims } from '../creator-gateway-auth';
 import {
   createCreatorMeter,
   creatorMeterContext,
@@ -26,20 +26,21 @@ import {
   creatorAllowance,
   grantCreatorAllowance,
   trackCreatorBackground,
-  type CreatorMeter,
 } from '../creator-meter';
-import { creatorFileId as fileId } from '../creator-file-id';
+import type { CreatorMeter } from '../creator-meter';
 import { defaultConversationModel } from '../model-policy';
-import { OfficeReader } from '../services/office';
+import type { ModelHubGateway } from '../modelhub-gateway';
 import type { ConversationFiles } from '../services/conversation-files';
-import { FileStorageError, type UserFile } from '../user-storage';
-import { creatorRouteFailure } from './creator-route-failure';
-import { SubagentError, type SubagentRuntime } from '../subagents/runtime';
-import { creatorLocaleKey, creatorLocaleSchema } from '../agents/creator-output-language';
-import { projectConversation } from '../agents/reference-visibility';
 import { isGreetingOnly } from '../services/conversation-title';
 import { fileStructure, fileStructureLimit } from '../services/file-structure';
+import { OfficeReader } from '../services/office';
 import { decodePlainText } from '../services/plain-text';
+import type { SqlClient } from '../sql-client';
+import { SubagentError } from '../subagents/runtime';
+import type { SubagentRuntime } from '../subagents/runtime';
+import { FileStorageError } from '../user-storage';
+import type { UserFile } from '../user-storage';
+import { creatorRouteFailure } from './creator-route-failure';
 import { closeOpenQuestionParts } from './question-close';
 
 const attachmentId = z.string().regex(/^[a-f0-9]{64}$/);
@@ -247,6 +248,7 @@ export async function creatorGatewayRoutes({
       for (const message of messages) {
         const next = closeOpenQuestionParts(message.content.parts, matches, expiredAnswer);
         if (!next.closed) continue;
+        if (!(memory instanceof Memory)) throw new Error('Question recovery requires message update support');
         closed += next.closed;
         await memory.updateMessages({
           messages: [{ id: message.id, content: { ...message.content, parts: next.parts } }],

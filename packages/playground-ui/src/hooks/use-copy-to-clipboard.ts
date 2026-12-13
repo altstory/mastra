@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { t as studioT, useLocale } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
@@ -75,16 +75,29 @@ const copyTextToClipboard = async (value: string): Promise<boolean> => {
 export function useCopyToClipboard(props: UseCopyToClipboardProps): UseCopyToClipboardConfiguredResult;
 export function useCopyToClipboard(props: UseCopyToClipboardOptions): UseCopyToClipboardDynamicResult;
 export function useCopyToClipboard(props: UseCopyToClipboardProps | UseCopyToClipboardOptions) {
-  const studioLocale = useLocale();
+  useLocale();
   const { copyMessage = 'Copied to clipboard!', copiedDuration = 2000, showToast = true } = props;
   const hasConfiguredText = 'text' in props;
   const text = hasConfiguredText ? props.text : undefined;
   const [isCopied, setIsCopied] = useState(false);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+      }
+    };
+  }, []);
 
   const copyToClipboard = useCallback(
     (value: string) => {
       void copyTextToClipboard(value).then(copied => {
+        if (!mountedRef.current) return;
         if (!copied) {
           if (showToast) toast.error(studioT('Failed to copy to clipboard.'));
           return;
@@ -101,7 +114,7 @@ export function useCopyToClipboard(props: UseCopyToClipboardProps | UseCopyToCli
         }, copiedDuration);
       });
     },
-    [copiedDuration, copyMessage, showToast, studioLocale],
+    [copiedDuration, copyMessage, showToast],
   );
 
   const handleCopy = useCallback(() => {

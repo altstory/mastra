@@ -99,6 +99,23 @@ describe('TraceSummaryDescription', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
+  describe('when the reader focuses a timing, token or cost figure', () => {
+    const usage = { inputTokens: 1200, outputTokens: 345, estimatedCost: 0.001, costUnit: 'usd' };
+    const startedAtLabel = `Started at ${new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 }).format(rootSpan.startedAt)}`;
+
+    it.each([startedAtLabel, 'Duration 46.301 s', 'Input tokens', 'Output tokens', 'Estimated cost'])(
+      'keeps "%s" accessible without covering the header',
+      async label => {
+        render(<TraceSummaryDescription rootSpan={rootSpan} usage={usage} />);
+
+        fireEvent.focus(screen.getByLabelText(label));
+
+        expect(screen.getByLabelText(label).textContent).not.toBe('');
+        expect(screen.queryByRole('tooltip')).toBeNull();
+      },
+    );
+  });
+
   it('leaves out the entity block when the span never carried one', () => {
     render(<TraceSummaryDescription rootSpan={{ startedAt: rootSpan.startedAt, endedAt: rootSpan.endedAt }} />);
 

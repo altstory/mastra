@@ -86,7 +86,7 @@ export function knowledgeCard(
             <ul className="flex flex-col gap-1">
               {scopes.map(scope => (
                 <li key={String(scope.address)}>
-                  <Txt as="span" variant="body">
+                  <Txt as="span" variant="body-sm">
                     {String(scope.name)}
                   </Txt>{' '}
                   <Meta>{String(scope.address)}</Meta>
@@ -208,7 +208,7 @@ export function knowledgeCard(
         detail: pageRef,
         body: (
           <div className="flex flex-col gap-1">
-            <Txt as="span" variant="body">
+            <Txt as="span" variant="body-sm">
               <NoteText note={note} />
             </Txt>
             {pageId ? (
