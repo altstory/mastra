@@ -1641,7 +1641,9 @@ export const useChat = ({
         liveApprovalIds.current.add(toolCallId);
         pendingToolApprovalIdsRef.current.delete(toolCallId);
         setIsAwaitingToolApproval(pendingToolApprovalIdsRef.current.size > 0);
-        setIsRunning(false);
+        // The acknowledgement only means the decision was accepted. Once no approvals are pending the run resumes,
+        // and its stream settles running; a restarted server may not stream a new `start` for it.
+        if (pendingToolApprovalIdsRef.current.size > 0) setIsRunning(false);
       } catch (error) {
         setToolCallApprovals(prev => {
           const next = { ...prev };
@@ -1710,7 +1712,7 @@ export const useChat = ({
         liveApprovalIds.current.add(toolCallId);
         pendingToolApprovalIdsRef.current.delete(toolCallId);
         setIsAwaitingToolApproval(pendingToolApprovalIdsRef.current.size > 0);
-        setIsRunning(false);
+        if (pendingToolApprovalIdsRef.current.size > 0) setIsRunning(false);
       } catch (error) {
         setToolCallApprovals(prev => {
           const next = { ...prev };
@@ -1760,18 +1762,30 @@ export const useChat = ({
     setToolCallApprovals(prev => ({ ...prev, [toolCallId]: { status: 'approved' } }));
 
     const agent = baseClient.getAgent(agentId, undefined, { stream: streamPath });
-    const response = await agent.approveToolCallGenerate({
-      runId: currentRunId,
-      toolCallId,
-      ...continuation,
-    });
+    try {
+      const response = await agent.approveToolCallGenerate({
+        runId: currentRunId,
+        toolCallId,
+        ...continuation,
+      });
 
-    if (response && 'uiMessages' in response.response && response.response.uiMessages) {
-      const dbMessages = dbFromServerUiMessages(response.response.uiMessages, { mode: 'generate' });
-      setMessages(prev => [...prev, ...dbMessages]);
+      if (response && 'uiMessages' in response.response && response.response.uiMessages) {
+        const dbMessages = dbFromServerUiMessages(response.response.uiMessages, { mode: 'generate' });
+        setMessages(prev => [...prev, ...dbMessages]);
+      }
+
+      setIsRunning(false);
+    } catch (error) {
+      // Drop the optimistic approval and stop running so the user can retry
+      // instead of being stuck behind a failed request (#33072).
+      setToolCallApprovals(prev => {
+        const next = { ...prev };
+        delete next[toolCallId];
+        return next;
+      });
+      setIsRunning(false);
+      throw error;
     }
-
-    setIsRunning(false);
   };
 
   const declineToolCallGenerate = async (toolCallId: string) => {
@@ -1787,18 +1801,30 @@ export const useChat = ({
     setToolCallApprovals(prev => ({ ...prev, [toolCallId]: { status: 'declined' } }));
 
     const agent = baseClient.getAgent(agentId, undefined, { stream: streamPath });
-    const response = await agent.declineToolCallGenerate({
-      runId: currentRunId,
-      toolCallId,
-      ...continuation,
-    });
+    try {
+      const response = await agent.declineToolCallGenerate({
+        runId: currentRunId,
+        toolCallId,
+        ...continuation,
+      });
 
-    if (response && 'uiMessages' in response.response && response.response.uiMessages) {
-      const dbMessages = dbFromServerUiMessages(response.response.uiMessages, { mode: 'generate' });
-      setMessages(prev => [...prev, ...dbMessages]);
+      if (response && 'uiMessages' in response.response && response.response.uiMessages) {
+        const dbMessages = dbFromServerUiMessages(response.response.uiMessages, { mode: 'generate' });
+        setMessages(prev => [...prev, ...dbMessages]);
+      }
+
+      setIsRunning(false);
+    } catch (error) {
+      // Drop the optimistic decline and stop running so the user can retry
+      // instead of being stuck behind a failed request (#33072).
+      setToolCallApprovals(prev => {
+        const next = { ...prev };
+        delete next[toolCallId];
+        return next;
+      });
+      setIsRunning(false);
+      throw error;
     }
-
-    setIsRunning(false);
   };
 
   const approveNetworkToolCall = async (toolName: string, runId?: string) => {
@@ -1813,28 +1839,40 @@ export const useChat = ({
 
     _currentRunId.current = networkRunId;
     setIsRunning(true);
+    const approvalKey = runId ? `${runId}-${toolName}` : toolName;
     setNetworkToolCallApprovals(prev => ({
       ...prev,
-      [runId ? `${runId}-${toolName}` : toolName]: { status: 'approved' },
+      [approvalKey]: { status: 'approved' },
     }));
 
-    const agent = baseClient.getAgent(agentId, undefined, { stream: streamPath });
-    const response = await agent.approveNetworkToolCall({
-      runId: networkRunId,
-      ...continuation,
-    });
+    try {
+      const agent = baseClient.getAgent(agentId, undefined, { stream: streamPath });
+      const response = await agent.approveNetworkToolCall({
+        runId: networkRunId,
+        ...continuation,
+      });
 
-    await response.processDataStream({
-      onChunk: async (chunk: NetworkChunkType) => {
-        setMessages(prev =>
-          accumulateNetworkChunk({ chunk, conversation: prev, metadata: { mode: 'network', runId: networkRunId } }),
-        );
-        void onNetworkChunk?.(chunk);
-      },
-    });
+      await response.processDataStream({
+        onChunk: async (chunk: NetworkChunkType) => {
+          setMessages(prev =>
+            accumulateNetworkChunk({ chunk, conversation: prev, metadata: { mode: 'network', runId: networkRunId } }),
+          );
+          void onNetworkChunk?.(chunk);
+        },
+      });
 
-    setMessages(prev => finishStreamingAssistantMessage(prev));
-    setIsRunning(false);
+      setMessages(prev => finishStreamingAssistantMessage(prev));
+      setIsRunning(false);
+    } catch (error) {
+      // Drop the optimistic decision and stop running so the user can retry (#33072).
+      setNetworkToolCallApprovals(prev => {
+        const next = { ...prev };
+        delete next[approvalKey];
+        return next;
+      });
+      setIsRunning(false);
+      throw error;
+    }
   };
 
   const declineNetworkToolCall = async (toolName: string, runId?: string) => {
@@ -1849,28 +1887,40 @@ export const useChat = ({
 
     _currentRunId.current = networkRunId;
     setIsRunning(true);
+    const approvalKey = runId ? `${runId}-${toolName}` : toolName;
     setNetworkToolCallApprovals(prev => ({
       ...prev,
-      [runId ? `${runId}-${toolName}` : toolName]: { status: 'declined' },
+      [approvalKey]: { status: 'declined' },
     }));
 
-    const agent = baseClient.getAgent(agentId, undefined, { stream: streamPath });
-    const response = await agent.declineNetworkToolCall({
-      runId: networkRunId,
-      ...continuation,
-    });
+    try {
+      const agent = baseClient.getAgent(agentId, undefined, { stream: streamPath });
+      const response = await agent.declineNetworkToolCall({
+        runId: networkRunId,
+        ...continuation,
+      });
 
-    await response.processDataStream({
-      onChunk: async (chunk: NetworkChunkType) => {
-        setMessages(prev =>
-          accumulateNetworkChunk({ chunk, conversation: prev, metadata: { mode: 'network', runId: networkRunId } }),
-        );
-        void onNetworkChunk?.(chunk);
-      },
-    });
+      await response.processDataStream({
+        onChunk: async (chunk: NetworkChunkType) => {
+          setMessages(prev =>
+            accumulateNetworkChunk({ chunk, conversation: prev, metadata: { mode: 'network', runId: networkRunId } }),
+          );
+          void onNetworkChunk?.(chunk);
+        },
+      });
 
-    setMessages(prev => finishStreamingAssistantMessage(prev));
-    setIsRunning(false);
+      setMessages(prev => finishStreamingAssistantMessage(prev));
+      setIsRunning(false);
+    } catch (error) {
+      // Drop the optimistic decision and stop running so the user can retry (#33072).
+      setNetworkToolCallApprovals(prev => {
+        const next = { ...prev };
+        delete next[approvalKey];
+        return next;
+      });
+      setIsRunning(false);
+      throw error;
+    }
   };
 
   const sendMessage = async ({ mode = 'stream', metadata: userMetadata, attributes, ...args }: SendMessageArgs) => {

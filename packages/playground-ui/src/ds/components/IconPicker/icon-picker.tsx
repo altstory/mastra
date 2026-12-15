@@ -2,15 +2,15 @@
 
 import { Radio as RadioPrimitive } from '@base-ui/react/radio';
 import { Toolbar as ToolbarPrimitive } from '@base-ui/react/toolbar';
+import { ICON_HUES, ICON_NAMES } from '@internal/icons';
+import type { IconAppearance, IconName } from '@internal/icons';
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ICON_CATALOG } from './icon-catalog';
-import { ICON_COLOR_STYLES } from './icon-color-styles';
+import { iconHueLabel, iconPaint } from './icon-paint';
 import { IconTile } from './icon-tile';
 import { cellForKey, diagonalFromTopLeft, isGridKey } from './lib/grid-navigation';
-import { ICON_COLORS, ICON_NAMES } from './lib/icon-appearance';
-import type { IconAppearance, IconColor, IconName } from './lib/icon-appearance';
 import { searchIcons } from './lib/icon-search';
 import { Button } from '@/ds/components/Button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/ds/components/Popover';
@@ -21,19 +21,21 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/ds/c
 import { Txt } from '@/ds/components/Txt';
 import { iconSizeClasses } from '@/ds/icons/icon-size-classes';
 import type { IconSize } from '@/ds/icons/icon-size-classes';
+import { iconTones } from '@/ds/icons/icon-tones';
 import { focusRing, focusRingInset } from '@/ds/primitives/transitions';
-import { t as studioT } from '@/lib/i18n';
-
 import { cn } from '@/lib/utils';
 
 const GRID_COLUMNS = 8;
+
+/** The colors the row offers: neutral, then the preset hues. A radio's value is the swatch's key. */
+const SWATCHES = [{ key: 'neutral', hue: undefined }, ...Object.entries(ICON_HUES).map(([key, hue]) => ({ key, hue }))];
 
 // The search and the color swatch blur away as the colors take their row, as in ThreadRail's layer swap.
 const SWAP_TRANSITION = 'transition-[opacity,filter,scale] duration-200 ease-out-custom motion-reduce:transition-none';
 const SWAPPED_OUT = 'pointer-events-none scale-95 opacity-0 blur-xs';
 const SWATCH_STAGGER_MS = 20;
 // Closing plays the opening backwards: the swatches leave first, then the row folds and the search returns.
-const SWATCHES_LEAVING_MS = (ICON_COLORS.length - 1) * SWATCH_STAGGER_MS;
+const SWATCHES_LEAVING_MS = (SWATCHES.length - 1) * SWATCH_STAGGER_MS;
 
 /** How long a swapped part waits: none to leave, until the swatches are gone to come back. */
 function swapDelay(colorsOpen: boolean) {
@@ -62,15 +64,15 @@ function waveDelay(index: number) {
 interface IconPickerContextValue {
   value: IconAppearance | undefined;
   fallback: ReactNode;
-  /** The color the picker shows and the next pick uses: the value's, else the last one chosen. */
-  color: IconColor;
+  /** The hue the picker shows and the next pick uses: the value's, else the last one chosen. Undefined is neutral. */
+  hue: number | undefined;
   search: string;
   setSearch: (search: string) => void;
   /** The colors take the search row while open. */
   colorsOpen: boolean;
   setColorsOpen: (open: boolean) => void;
   pickIcon: (name: IconName) => void;
-  pickColor: (color: IconColor) => void;
+  pickHue: (hue: number | undefined) => void;
   clear: () => void;
 }
 
@@ -92,38 +94,40 @@ export interface IconPickerProps {
    * so a user can always go back to it.
    */
   fallback: ReactNode;
-  /** The color the first pick uses while `value` is empty. */
-  defaultColor?: IconColor;
+  /** The hue the first pick uses while `value` is empty. Omitted, it is neutral. */
+  defaultHue?: number;
   children: ReactNode;
 }
 
 /** Holds the value, the search text, and the open state. Controlled: the host owns the stored value. */
-export function IconPicker({ value, onValueChange, fallback, defaultColor = 'neutral', children }: IconPickerProps) {
+export function IconPicker({ value, onValueChange, fallback, defaultHue, children }: IconPickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [colorsOpen, setColorsOpen] = useState(false);
-  const [chosenColor, setChosenColor] = useState(defaultColor);
-  const color = value?.color ?? chosenColor;
+  // Boxed, so choosing neutral (no hue) still overrides `defaultHue`, which follows the host until then.
+  const [chosen, setChosen] = useState<{ hue: number | undefined }>();
+  // A value without a hue is neutral, not the last hue chosen.
+  const hue = value ? value.hue : chosen ? chosen.hue : defaultHue;
 
   const picker: IconPickerContextValue = {
     value,
     fallback,
-    color,
+    hue,
     search,
     setSearch,
     colorsOpen,
     setColorsOpen,
     pickIcon: name => {
-      onValueChange({ name, color });
+      onValueChange({ name, hue });
       setOpen(false);
     },
-    pickColor: next => {
-      setChosenColor(next);
-      if (value) onValueChange({ name: value.name, color: next });
+    pickHue: next => {
+      setChosen({ hue: next });
+      if (value) onValueChange({ name: value.name, hue: next });
     },
     clear: () => {
-      // The next pick keeps the color the cleared icon had.
-      setChosenColor(color);
+      // The next pick keeps the hue the cleared icon had.
+      setChosen({ hue });
       onValueChange(undefined);
       setOpen(false);
     },
@@ -176,7 +180,7 @@ export function IconPickerTrigger({ label, size = 'lg', className }: IconPickerT
 
 function triggerLabel(label: string, value: IconAppearance | undefined) {
   if (!value) return label;
-  return `${label}: ${ICON_CATALOG[value.name].label}, ${ICON_COLOR_STYLES[value.color].label}`;
+  return `${label}: ${ICON_CATALOG[value.name].label}, ${iconHueLabel(value.hue)}`;
 }
 
 export interface IconPickerContentProps {
@@ -187,7 +191,7 @@ export interface IconPickerContentProps {
 }
 
 /** The popover holding the picker's parts, in the order the host places them. */
-export function IconPickerContent({ label = studioT('Choose an icon'), children, className }: IconPickerContentProps) {
+export function IconPickerContent({ label = 'Choose an icon', children, className }: IconPickerContentProps) {
   return (
     // `--radius-card` is the capsule search's radius plus `p-2`, and so is the cells' `rounded-xl` plus `p-2`.
     // Written as a variable because `card` is not in the radius tokens tailwind-merge reads, so `rounded-card` would lose to the default `rounded-xl`.
@@ -222,7 +226,7 @@ export interface IconPickerSearchProps {
 }
 
 /** Filters the grid by icon name and keywords. Enter picks the first match of a typed search. */
-export function IconPickerSearch({ label = studioT('Search icons'), className }: IconPickerSearchProps) {
+export function IconPickerSearch({ label = 'Search icons', className }: IconPickerSearchProps) {
   const { search, setSearch, pickIcon, colorsOpen } = useIconPicker();
 
   return (
@@ -258,12 +262,14 @@ export interface IconPickerColorsProps {
 }
 
 /**
- * A swatch of the current color. It opens the 9 colors across the search row, growing out of the swatch
+ * A swatch of the current color. It opens neutral and the preset hues across the search row, growing out of the swatch
  * while the search blurs away. With an icon set, a color applies at once; without one, the next pick uses it.
  * Clicking a color folds the row back; arrow keys move through it; Escape folds it before closing the picker.
  */
-export function IconPickerColors({ label = studioT('Color'), className }: IconPickerColorsProps) {
-  const { color, pickColor, colorsOpen, setColorsOpen } = useIconPicker();
+export function IconPickerColors({ label = 'Color', className }: IconPickerColorsProps) {
+  const { hue, pickHue, colorsOpen, setColorsOpen } = useIconPicker();
+  const paint = iconPaint(hue);
+  const current = SWATCHES.find(swatch => swatch.hue === hue);
   const toggle = useRef<HTMLElement>(null);
   const checked = useRef<HTMLButtonElement>(null);
   const rowId = useId();
@@ -284,7 +290,7 @@ export function IconPickerColors({ label = studioT('Color'), className }: IconPi
         ref={toggle}
         variant="default"
         size="icon-sm"
-        aria-label={`${label}: ${ICON_COLOR_STYLES[color].label}`}
+        aria-label={`${label}: ${iconHueLabel(hue)}`}
         aria-expanded={colorsOpen}
         aria-controls={rowId}
         inert={colorsOpen}
@@ -293,7 +299,7 @@ export function IconPickerColors({ label = studioT('Color'), className }: IconPi
         // Above the row, so the row grows from under it and shrinks back under it.
         className={cn('relative z-10', SWAP_TRANSITION, colorsOpen && SWAPPED_OUT, className)}
       >
-        <span aria-hidden className={cn('block size-3.5 rounded-full', ICON_COLOR_STYLES[color].swatch)} />
+        <span aria-hidden className={cn('block size-3.5 rounded-full', paint.swatch)} style={paint.style} />
       </Button>
       {/* Always mounted so it can grow out of the swatch and back. `aria-hidden` mirrors `inert` for tests that cannot see it. */}
       <RadioGroup
@@ -301,10 +307,11 @@ export function IconPickerColors({ label = studioT('Color'), className }: IconPi
         aria-label={label}
         aria-hidden={!colorsOpen}
         inert={!colorsOpen}
-        value={color}
+        // A custom hue matches no swatch, so none is checked.
+        value={current?.key ?? null}
         onValueChange={(next: unknown) => {
-          const picked = ICON_COLORS.find(known => known === next);
-          if (picked) pickColor(picked);
+          const picked = SWATCHES.find(swatch => swatch.key === next);
+          if (picked) pickHue(picked.hue);
         }}
         onKeyDown={event => {
           if (event.key !== 'Escape') return;
@@ -328,17 +335,18 @@ export function IconPickerColors({ label = studioT('Color'), className }: IconPi
         )}
       >
         {/* Base UI radios, not RadioGroupItem: that item draws a check control, these draw the color. */}
-        {ICON_COLORS.map((swatch, index) => (
+        {SWATCHES.map((swatch, index) => (
           <RadioPrimitive.Root
-            key={swatch}
-            ref={swatch === color ? checked : undefined}
-            value={swatch}
-            aria-label={ICON_COLOR_STYLES[swatch].label}
+            key={swatch.key}
+            // With a custom hue, focus lands on the first swatch.
+            ref={swatch === (current ?? SWATCHES[0]) ? checked : undefined}
+            value={swatch.key}
+            aria-label={iconHueLabel(swatch.hue)}
             // A click (or Space) is a choice; arrow keys only move, so the row stays open for them.
             onClick={close}
             // Swatches arrive one by one from the swatch outward, and leave from the far end back into it.
             style={{
-              transitionDelay: `${(colorsOpen ? ICON_COLORS.length - 1 - index : index) * SWATCH_STAGGER_MS}ms`,
+              transitionDelay: `${(colorsOpen ? SWATCHES.length - 1 - index : index) * SWATCH_STAGGER_MS}ms`,
             }}
             className={cn(
               'group flex size-7 cursor-pointer items-center justify-center rounded-full hover:bg-fill-hover',
@@ -351,13 +359,21 @@ export function IconPickerColors({ label = studioT('Color'), className }: IconPi
               aria-hidden
               className={cn(
                 'size-4 rounded-full outline-offset-2 group-data-[checked]:outline-2 group-data-[checked]:outline-foreground',
-                ICON_COLOR_STYLES[swatch].swatch,
+                iconPaint(swatch.hue).swatch,
               )}
+              style={iconPaint(swatch.hue).style}
             />
           </RadioPrimitive.Root>
         ))}
       </RadioGroup>
     </>
+  );
+}
+
+/** Whether glyphs can pulse: the reader allows motion and the browser has Web Animations (jsdom has none). */
+function canPulse() {
+  return (
+    typeof Element.prototype.animate === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
 }
 
@@ -375,27 +391,29 @@ export interface IconPickerGridProps {
  * Arrow keys move by one and by a row, Home/End to the ends.
  */
 export function IconPickerGrid({
-  label = studioT('Icons'),
-  defaultLabel = studioT('Default icon'),
+  label = 'Icons',
+  defaultLabel = 'Default icon',
   empty,
   className,
 }: IconPickerGridProps) {
-  const { value, fallback, color, search, pickIcon, clear } = useIconPicker();
+  const { value, fallback, hue, search, pickIcon, clear } = useIconPicker();
+  const paint = iconPaint(hue);
+  const neutral = iconPaint(undefined);
   const names = searchIcons(ICON_NAMES, ICON_CATALOG, search);
   // The default is not an icon to search for, so it only leads the full grid.
   const withDefault = !search.trim();
   const count = names.length + (withDefault ? 1 : 0);
   const cells = useRef<Array<HTMLButtonElement | null>>([]);
-  const shownColor = useRef(color);
+  const shownHue = useRef(hue);
   const pulses = useRef<Animation[]>([]);
 
   // A new color also pulses each glyph, on the same wave. Switching again mid-wave restarts it instead of stacking.
   useEffect(() => {
-    if (shownColor.current === color) return;
-    shownColor.current = color;
+    if (shownHue.current === hue) return;
+    shownHue.current = hue;
     for (const pulse of pulses.current) pulse.cancel();
     pulses.current = [];
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!canPulse()) return;
     // The default cell keeps its neutral color, so it stays still.
     for (let index = withDefault ? 1 : 0; index < count; index += 1) {
       // The glyph, not the cell, so the selected tile and the focus ring hold still.
@@ -403,7 +421,7 @@ export function IconPickerGrid({
       const pulse = glyph?.animate(COLOR_PULSE_KEYFRAMES, { duration: COLOR_PULSE_MS, delay: waveDelay(index) });
       if (pulse) pulses.current.push(pulse);
     }
-  }, [color, count, withDefault]);
+  }, [hue, count, withDefault]);
 
   const cellRef = (index: number) => (cell: HTMLButtonElement | null) => {
     cells.current[index] = cell;
@@ -433,7 +451,7 @@ export function IconPickerGrid({
           role="status"
           className={cn(names.length > 0 ? 'sr-only' : 'py-6 text-center')}
         >
-          {names.length > 0 ? null : (empty ?? studioT('No icons match “{value0}”', { value0: search.trim() }))}
+          {names.length > 0 ? null : (empty ?? `No icons match “${search.trim()}”`)}
         </Txt>
         {names.length > 0 ? (
           <TooltipProvider delay={400}>
@@ -442,7 +460,8 @@ export function IconPickerGrid({
               loopFocus={false}
               onKeyDownCapture={moveFocus}
               className="grid gap-0.5"
-              style={{ gridTemplateColumns: `repeat(${GRID_COLUMNS}, minmax(0, 1fr))` }}
+              // The cells read the hue from here.
+              style={{ ...paint.style, gridTemplateColumns: `repeat(${GRID_COLUMNS}, minmax(0, 1fr))` }}
             >
               {withDefault ? (
                 <GridCell
@@ -451,11 +470,7 @@ export function IconPickerGrid({
                   pressed={!value}
                   onPick={clear}
                   // Dashed, so the default reads as "no icon chosen" even when it draws the same glyph as a catalog icon.
-                  className={cn(
-                    'border border-dashed border-border',
-                    ICON_COLOR_STYLES.neutral.glyph,
-                    !value && ICON_COLOR_STYLES.neutral.tile,
-                  )}
+                  className={cn('border border-dashed border-border', iconTones[neutral.tone], !value && neutral.tile)}
                 >
                   {fallback}
                 </GridCell>
@@ -472,7 +487,7 @@ export function IconPickerGrid({
                     label={iconLabel}
                     pressed={pressed}
                     onPick={() => pickIcon(name)}
-                    className={cn(ICON_COLOR_STYLES[color].glyph, pressed && ICON_COLOR_STYLES[color].tile)}
+                    className={cn(iconTones[paint.tone], pressed && paint.tile)}
                   >
                     <Glyph />
                   </GridCell>

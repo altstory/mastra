@@ -28,7 +28,6 @@ export interface ModelSettingsPickerProps {
   reasoning?: { levels: string[]; value: string; onChange: (level: string) => void };
 }
 
-const noProviderIcon = () => undefined;
 const levelName = (level: string) => {
   switch (level) {
     case 'off':
@@ -192,7 +191,8 @@ export function ModelSettingsPicker({
                     onValueChange(next);
                     close();
                   }}
-                  renderProviderIcon={noProviderIcon}
+                  hideModelIcons
+                  featured={{}}
                   reset={
                     reset && {
                       label: reset.label,
@@ -204,7 +204,7 @@ export function ModelSettingsPicker({
                   }
                   sheet={false}
                   preserveOrder
-                  onAddProvider={close}
+                  onClose={close}
                 />
               ) : (
                 reasoning && (

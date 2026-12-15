@@ -28,8 +28,9 @@ import {
   phaseName,
   readCanvasFocus,
   useBoardSettingsHost,
-} from '..';
-import type { BoardStats, CanvasFocus, RuleEvent } from '..';
+} from '../index';
+import type { BoardStats, CanvasFocus, RuleEvent } from '../index';
+
 import { orderLines } from './order-lines';
 import { RoutingOrderRuleList } from './routing-order-rule-list';
 

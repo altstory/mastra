@@ -70,6 +70,9 @@ export const en = {
   '{value0}: outcome a {value1} {value2} reports': '{value0}: outcome a {value1} {value2} reports',
   'Once a phase grants a tool, sessions can only call it for cards in a phase that grants it. Grant it nowhere to leave it to every phase.':
     'Once a phase grants a tool, sessions can only call it for cards in a phase that grants it. Grant it nowhere to leave it to every phase.',
+  'No API key': 'No API key',
+  'No credits left': 'No credits left',
+  'Ask an admin': 'Ask an admin',
   'No Gateway credits left': 'No Gateway credits left',
   'Ask an admin of your Mastra organization to add credits.':
     'Ask an admin of your Mastra organization to add credits.',

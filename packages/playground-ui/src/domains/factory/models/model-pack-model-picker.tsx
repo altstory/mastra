@@ -3,7 +3,6 @@ import { ModelPackEntryLabel } from './model-pack-entry-label';
 import { DEFAULT_THINKING_LEVEL, MODEL_ID_PATTERN } from './model-packs';
 import type { ModelPackModel, AvailableModelOption } from './model-packs';
 import { catalogModelPickerValue, findPickerModel, modelPickerProviders } from './model-picker-catalog';
-import { renderPackProviderIcon } from './render-pack-provider-icon';
 import { ALL_THINKING_LEVEL_OPTIONS, THINKING_LEVEL_LABELS } from './thinking-levels';
 import { ModelPicker } from '@/domains/llm';
 
@@ -81,7 +80,6 @@ export function ModelPackModelPicker({
             })
           : label
       }
-      renderProviderIcon={renderPackProviderIcon}
       settings={
         <ThinkingLevelRamp
           options={options}

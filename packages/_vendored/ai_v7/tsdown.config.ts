@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { embedTypes } from '@internal/types-builder/embed-types';
 import type { ExportDeclaration } from 'ts-morph';
@@ -124,7 +125,7 @@ export default defineConfig({
   onSuccess: async () => {
     if (process.env.ALTFLOW_AGENT_RUNTIME_BUILD === '1') return;
     const { copyAIDtsFiles } = await import(new URL('./scripts/copy-ai-dts-files.ts', import.meta.url).href);
-    const dtsFiles = await copyAIDtsFiles();
+    const { dtsFiles, chunkFiles } = await copyAIDtsFiles();
 
     for (const dtsFile of dtsFiles) {
       await embedTypes(
@@ -142,6 +143,8 @@ export default defineConfig({
 
       await fixExportBugInDtsFile(dtsFile);
     }
+
+    await Promise.all(chunkFiles.map((chunkFile: string) => rm(chunkFile)));
   },
   define: {
     'process.env.NODE_ENV': JSON.stringify('production'),

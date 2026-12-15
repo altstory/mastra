@@ -1,7 +1,6 @@
 import type { FormEvent } from 'react';
 import { useRef, useState } from 'react';
 import type { BoardStageId } from './board-icons';
-import { IntakeIcon } from './intake-icon';
 import { Button } from '@/ds/components/Button';
 import { Input } from '@/ds/components/Input';
 import { Metadata } from '@/ds/components/Metadata';
@@ -9,8 +8,9 @@ import { Txt } from '@/ds/components/Txt';
 
 import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
-import { t as studioT, useLocale } from '@/lib/i18n';
+import { CircleArrowIcon } from '@/ds/icons/CircleArrowIcon';
 
+import { t as studioT, useLocale } from '@/lib/i18n';
 import { cn } from '@/utils/cn';
 
 interface InlineWorkItemComposerProps {
@@ -68,7 +68,7 @@ export function InlineWorkItemComposer({ stage, stageLabel, onCreate, onClose }:
         </Metadata>
       </Txt>
       <div className="flex min-w-0 items-center gap-1.5">
-        <IntakeIcon className="shrink-0 text-muted-foreground" />
+        <CircleArrowIcon tone="muted" className="size-icon-md shrink-0" />
         <Input
           ref={inputRef}
           variant="unstyled"

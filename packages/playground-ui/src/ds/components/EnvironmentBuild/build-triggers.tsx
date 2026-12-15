@@ -228,7 +228,7 @@ function ScheduleRows({
               <Txt as="span" variant="caption" tone="muted">
                 {studioT('Cron')}
               </Txt>
-              <span className="w-48">
+              <span className="w-55">
                 <CommittedInput
                   label={studioT('Build schedule cron')}
                   value={cron}

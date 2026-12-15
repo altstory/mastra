@@ -7,7 +7,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw';
 import { Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import KnowledgePage from '..';
+import KnowledgePage from '../index';
 import {
   emptyKnowledgeGraph,
   nestedKnowledgeGraph,

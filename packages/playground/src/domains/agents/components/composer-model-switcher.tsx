@@ -13,7 +13,7 @@ import { useAgentBuilderAllowedModels } from '@/domains/agent-builder/hooks/use-
 import { findProviderById } from '@/domains/llm';
 import { useAllModels } from '@/domains/llm/hooks/use-filtered-models';
 import { useFilteredProviders } from '@/domains/llm/hooks/use-filtered-providers';
-import { providerNotice, useOnMastraPlatform, withModelSetup } from '@/domains/llm/model-setup';
+import { providerNotice, withModelSetup } from '@/domains/llm/model-setup';
 
 export const ComposerModelSwitcher = () => {
   useLocale();
@@ -31,7 +31,6 @@ export const ComposerModelSwitcher = () => {
     false,
   );
   const allowedModels = useBuilderFilteredModels(useAllModels(allProviders), policy);
-  const { onPlatform } = useOnMastraPlatform();
   const listedProviders: ModelPickerProvider[] = sortedProviders.map(provider => ({
     id: provider.id,
     name: provider.name,
@@ -41,7 +40,7 @@ export const ComposerModelSwitcher = () => {
       .map(model => ({ id: model.model, name: provider.modelNames?.[model.model], releaseDate: model.releaseDate })),
   }));
   // What stops each provider from running, with a guide to set its key; the Gateway first, recommended.
-  const pickerProviders = withModelSetup(listedProviders, allProviders, onPlatform);
+  const pickerProviders = withModelSetup(listedProviders, allProviders);
 
   if (!selection) return null;
   const resolveProviderId = (providerId: string) => {
@@ -141,7 +140,6 @@ export const ComposerModelWarning = () => {
   const selection = usePlaygroundModelOptional();
   const { data: dataProviders, isLoading: providersLoading } = useLLMProviders({ queryOptions: { enabled: !managed } });
   const policy = useBuilderModelPolicy();
-  const { onPlatform } = useOnMastraPlatform();
   const {
     models: allowedModels,
     isLoading: allowedModelsLoading,
@@ -164,7 +162,7 @@ export const ComposerModelWarning = () => {
     !allowedModelsError &&
     !allowedModels.some(m => cleanProviderId(m.provider) === currentModelProvider && m.model === selectedModel);
 
-  const notice = currentProvider ? providerNotice(currentProvider, providers, onPlatform) : undefined;
+  const notice = currentProvider ? providerNotice(currentProvider, providers) : undefined;
 
   if (!modelWarning && !stale && !notice) return null;
 

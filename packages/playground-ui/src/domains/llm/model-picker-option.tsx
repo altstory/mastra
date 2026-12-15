@@ -1,52 +1,64 @@
-import type { ReactNode } from 'react';
-import type { ModelPickerModel, ModelPickerProvider } from './model-picker-types';
+import type { ModelPickerEntry } from './model-picker-labs';
+import { modelPath } from './model-picker-labs';
+import { ProviderLogo } from './provider-logo';
 import { Badge } from '@/ds/components/Badge';
 import { CommandItem } from '@/ds/components/Command';
-import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
-
-import { t as studioT, useLocale } from '@/lib/i18n';
+import { Txt } from '@/ds/components/Txt';
+import { t as studioT } from '@/lib/i18n';
 import { formatModelName } from '@/utils/model';
 
 interface ModelPickerOptionProps {
-  provider: ModelPickerProvider;
-  model: ModelPickerModel;
+  providerId: string;
+  entry: ModelPickerEntry;
+  /** The picked model. Unmarked to the eye (the trigger names it), but announced as current. */
   selected: boolean;
   isDefault: boolean;
   onSelect: () => void;
-  renderProviderIcon: (providerId: string) => ReactNode;
+  /** The phone sheet's rows are touch-sized, so their logos grow with them. */
+  sheet: boolean;
+  hideIcon?: boolean;
 }
 
+/** A model: its lab's logo and its name, then its id, muted, where the picker is wide enough for it. */
 export function ModelPickerOption({
-  provider,
-  model,
+  providerId,
+  entry,
   selected,
   isDefault,
   onSelect,
-  renderProviderIcon,
+  sheet,
+  hideIcon = false,
 }: ModelPickerOptionProps) {
-  useLocale();
-  const name = model.name ?? formatModelName(model.id);
-  const icon = renderProviderIcon(provider.id);
+  const path = modelPath(providerId, entry.model.id);
   return (
     <CommandItem
-      aria-description={model.id}
-      value={`${provider.id}/${model.id}`}
-      keywords={[provider.name, name]}
-
+      value={`${providerId}/${entry.model.id}`}
+      title={path}
+      aria-current={selected || undefined}
       onSelect={onSelect}
     >
-      {icon && (
+      {!hideIcon && (
         <span aria-hidden className="flex shrink-0">
-          {icon}
+          <ProviderLogo providerId={entry.lab} size={sheet ? 18 : 14} />
         </span>
       )}
-      <span className="truncate">{name}</span>
+      <span className="truncate">{entry.model.name ?? formatModelName(entry.model.id)}</span>
       {isDefault ? (
         <Badge variant="blue" size="xs">
           {studioT('Default')}
         </Badge>
       ) : null}
-      {selected ? <IconCheckmark2Medium aria-hidden className="ml-auto shrink-0" /> : null}
+      {/* The row's title carries it for assistive tech, so its name stays the model's. */}
+      <Txt
+        as="span"
+        aria-hidden
+        variant="caption"
+        tone="muted"
+        truncate
+        className="ml-auto hidden min-w-0 @min-[26rem]/model-picker:block"
+      >
+        {path}
+      </Txt>
     </CommandItem>
   );
 }

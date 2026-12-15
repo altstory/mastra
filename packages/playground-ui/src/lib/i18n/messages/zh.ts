@@ -71,6 +71,9 @@ export const zh = {
   '{value0}: outcome a {value1} {value2} reports': '{value0}：{value2} {value1}时上报的结果',
   'Once a phase grants a tool, sessions can only call it for cards in a phase that grants it. Grant it nowhere to leave it to every phase.':
     '一旦某个阶段授予工具权限，会话就只能为获得该权限的阶段中的卡片调用此工具。如果所有阶段都不授予权限，则每个阶段均可使用。',
+  'No API key': '未配置 API 密钥',
+  'No credits left': '额度已用完',
+  'Ask an admin': '请联系管理员',
   'No Gateway credits left': '网关额度已用完',
   'Ask an admin of your Mastra organization to add credits.': '请联系 Mastra 组织管理员充值额度。',
   'Out of Mastra Gateway credits': 'Mastra 网关额度已用完',

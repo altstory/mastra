@@ -1,5 +1,6 @@
+import type { IconName } from '@internal/icons';
 import type { ComponentType } from 'react';
-import type { IconName } from './lib/icon-appearance';
+import { BurstIcon } from '@/ds/icons/BurstIcon';
 import type { CentralIconProps } from '@/ds/icons/central/create-central-icon';
 import { IconAgents } from '@/ds/icons/central/IconAgents';
 import { IconArchive } from '@/ds/icons/central/IconArchive';
@@ -21,6 +22,9 @@ import { IconChatBubble7 } from '@/ds/icons/central/IconChatBubble7';
 import { IconChatBubbles } from '@/ds/icons/central/IconChatBubbles';
 import { IconChecklist } from '@/ds/icons/central/IconChecklist';
 import { IconChip } from '@/ds/icons/central/IconChip';
+import { IconCircleCheck } from '@/ds/icons/central/IconCircleCheck';
+import { IconCircleDashed } from '@/ds/icons/central/IconCircleDashed';
+import { IconCircleX } from '@/ds/icons/central/IconCircleX';
 import { IconClock } from '@/ds/icons/central/IconClock';
 import { IconCloud } from '@/ds/icons/central/IconCloud';
 import { IconCodeBrackets } from '@/ds/icons/central/IconCodeBrackets';
@@ -116,6 +120,9 @@ import { IconVideoClip } from '@/ds/icons/central/IconVideoClip';
 import { IconWallet3 } from '@/ds/icons/central/IconWallet3';
 import { IconWebhooks } from '@/ds/icons/central/IconWebhooks';
 import { IconZap } from '@/ds/icons/central/IconZap';
+import { CircleArrowIcon } from '@/ds/icons/CircleArrowIcon';
+import { MergeRequestIcon } from '@/ds/icons/MergeRequestIcon';
+import { ProgressHalfIcon, ProgressQuarterIcon } from '@/ds/icons/ProgressPieIcon';
 import { t as studioT } from '@/lib/i18n';
 
 export interface IconCatalogEntry {
@@ -127,20 +134,8 @@ export interface IconCatalogEntry {
 // The only place a slug meets a glyph. Swapping a glyph keeps its slug, so
 // stored values pick up the new drawing without a migration.
 export const ICON_CATALOG = {
-  agents: {
-    get label() {
-      return studioT('Agents');
-    },
-    keywords: ['ai', 'assistant', 'team'],
-    Glyph: IconAgents,
-  },
-  archive: {
-    get label() {
-      return studioT('Archive');
-    },
-    keywords: ['storage', 'old', 'box'],
-    Glyph: IconArchive,
-  },
+  agents: { label: studioT('Agents'), keywords: ['ai', 'assistant', 'team'], Glyph: IconAgents },
+  archive: { label: studioT('Archive'), keywords: ['storage', 'old', 'box'], Glyph: IconArchive },
   bell: { label: studioT('Bell'), keywords: ['notification', 'alert', 'reminder'], Glyph: IconBell2 },
   book: { label: studioT('Book'), keywords: ['docs', 'read', 'guide', 'knowledge'], Glyph: IconBook },
   bot: { label: studioT('Bot'), keywords: ['robot', 'agent', 'ai', 'automation'], Glyph: IconRobot },
@@ -151,24 +146,12 @@ export const ICON_CATALOG = {
   buildings: { label: studioT('Buildings'), keywords: ['company', 'organization', 'office'], Glyph: IconBuildings },
   calendar: { label: studioT('Calendar'), keywords: ['date', 'schedule', 'event'], Glyph: IconCalendar1 },
   chart: { label: studioT('Chart'), keywords: ['metrics', 'analytics', 'graph', 'stats'], Glyph: IconChart3 },
-  chat: {
-    get label() {
-      return studioT('Chat');
-    },
-    keywords: ['message', 'conversation', 'comment'],
-    Glyph: IconChatBubble7,
-  },
+  chat: { label: studioT('Chat'), keywords: ['message', 'conversation', 'comment'], Glyph: IconChatBubble7 },
   checklist: { label: studioT('Checklist'), keywords: ['tasks', 'todo', 'list'], Glyph: IconChecklist },
   chip: { label: studioT('Chip'), keywords: ['processor', 'hardware', 'model'], Glyph: IconChip },
   clock: { label: studioT('Clock'), keywords: ['time', 'schedule', 'cron'], Glyph: IconClock },
   cloud: { label: studioT('Cloud'), keywords: ['hosting', 'deploy', 'server'], Glyph: IconCloud },
-  code: {
-    get label() {
-      return studioT('Code');
-    },
-    keywords: ['developer', 'programming', 'brackets'],
-    Glyph: IconCodeBrackets,
-  },
+  code: { label: studioT('Code'), keywords: ['developer', 'programming', 'brackets'], Glyph: IconCodeBrackets },
   coins: { label: studioT('Coins'), keywords: ['money', 'cost', 'tokens', 'billing'], Glyph: IconCoins },
   compass: { label: studioT('Compass'), keywords: ['explore', 'navigate', 'direction'], Glyph: IconCompassRound },
   fire: { label: studioT('Fire'), keywords: ['hot', 'urgent', 'incident'], Glyph: IconFire2 },
@@ -187,13 +170,7 @@ export const ICON_CATALOG = {
   home: { label: studioT('Home'), keywords: ['house', 'start', 'main'], Glyph: IconHome },
   inbox: { label: studioT('Inbox'), keywords: ['mail', 'intake', 'queue'], Glyph: IconInboxEmpty },
   kanban: { label: studioT('Kanban'), keywords: ['board', 'columns', 'workflow'], Glyph: IconKanbanView },
-  key: {
-    get label() {
-      return studioT('Key');
-    },
-    keywords: ['secret', 'auth', 'access', 'password'],
-    Glyph: IconKey2,
-  },
+  key: { label: studioT('Key'), keywords: ['secret', 'auth', 'access', 'password'], Glyph: IconKey2 },
   lab: { label: studioT('Lab'), keywords: ['experiment', 'test', 'science', 'flask'], Glyph: IconLab },
   law: { label: studioT('Law'), keywords: ['legal', 'policy', 'compliance', 'scale'], Glyph: IconLaw },
   layers: { label: studioT('Layers'), keywords: ['stack', 'levels', 'design'], Glyph: IconLayersThree },
@@ -215,63 +192,21 @@ export const ICON_CATALOG = {
   shield: { label: studioT('Shield'), keywords: ['security', 'guard', 'protect'], Glyph: IconShield },
   siren: { label: studioT('Siren'), keywords: ['alert', 'incident', 'emergency'], Glyph: IconSiren },
   sparkles: { label: studioT('Sparkles'), keywords: ['ai', 'new', 'magic', 'shine'], Glyph: IconSparklesTwo },
-  star: {
-    get label() {
-      return studioT('Star');
-    },
-    keywords: ['favorite', 'rating', 'important'],
-    Glyph: IconStar,
-  },
-  target: {
-    get label() {
-      return studioT('Target');
-    },
-    keywords: ['goal', 'aim', 'focus'],
-    Glyph: IconTarget,
-  },
-  threads: {
-    get label() {
-      return studioT('Threads');
-    },
-    keywords: ['conversations', 'messages', 'chat'],
-    Glyph: IconChatBubbles,
-  },
+  star: { label: studioT('Star'), keywords: ['favorite', 'rating', 'important'], Glyph: IconStar },
+  target: { label: studioT('Target'), keywords: ['goal', 'aim', 'focus'], Glyph: IconTarget },
+  threads: { label: studioT('Threads'), keywords: ['conversations', 'messages', 'chat'], Glyph: IconChatBubbles },
   ticket: { label: studioT('Ticket'), keywords: ['issue', 'support', 'request'], Glyph: IconTicket },
   trophy: { label: studioT('Trophy'), keywords: ['win', 'award', 'achievement'], Glyph: IconTrophy },
-  user: {
-    get label() {
-      return studioT('User');
-    },
-    keywords: ['person', 'profile', 'account'],
-    Glyph: IconUser,
-  },
-  users: {
-    get label() {
-      return studioT('Users');
-    },
-    keywords: ['people', 'team', 'group'],
-    Glyph: IconUserDuo,
-  },
+  user: { label: studioT('User'), keywords: ['person', 'profile', 'account'], Glyph: IconUser },
+  users: { label: studioT('Users'), keywords: ['people', 'team', 'group'], Glyph: IconUserDuo },
   wallet: { label: studioT('Wallet'), keywords: ['money', 'billing', 'payment'], Glyph: IconWallet3 },
   webhook: { label: studioT('Webhook'), keywords: ['integration', 'event', 'callback'], Glyph: IconWebhooks },
   zap: { label: studioT('Zap'), keywords: ['lightning', 'fast', 'trigger', 'power'], Glyph: IconZap },
-  audio: {
-    get label() {
-      return studioT('Audio');
-    },
-    keywords: ['sound', 'wave', 'podcast', 'voice'],
-    Glyph: IconAudio,
-  },
+  audio: { label: studioT('Audio'), keywords: ['sound', 'wave', 'podcast', 'voice'], Glyph: IconAudio },
   basket: { label: studioT('Basket'), keywords: ['shop', 'cart', 'order', 'buy'], Glyph: IconBasket1 },
   blocks: { label: studioT('Blocks'), keywords: ['modules', 'build', 'parts', 'apps'], Glyph: IconBlocks },
   calculator: { label: studioT('Calculator'), keywords: ['math', 'numbers', 'finance'], Glyph: IconCalculator },
-  camera: {
-    get label() {
-      return studioT('Camera');
-    },
-    keywords: ['photo', 'picture', 'capture'],
-    Glyph: IconCamera2,
-  },
+  camera: { label: studioT('Camera'), keywords: ['photo', 'picture', 'capture'], Glyph: IconCamera2 },
   'code-tree': { label: studioT('Code tree'), keywords: ['files', 'structure', 'repo'], Glyph: IconCodeTree },
   components: { label: studioT('Components'), keywords: ['design system', 'ui', 'parts'], Glyph: IconComponents },
   console: { label: studioT('Console'), keywords: ['terminal', 'shell', 'cli', 'command'], Glyph: IconConsole },
@@ -280,21 +215,9 @@ export const ICON_CATALOG = {
   dice: { label: studioT('Dice'), keywords: ['random', 'game', 'chance'], Glyph: IconDices },
   dollar: { label: studioT('Dollar'), keywords: ['money', 'price', 'revenue', 'cost'], Glyph: IconDollar },
   earth: { label: studioT('Earth'), keywords: ['world', 'planet', 'global'], Glyph: IconEarth },
-  email: {
-    get label() {
-      return studioT('Email');
-    },
-    keywords: ['mail', 'message', 'inbox'],
-    Glyph: IconEmail2,
-  },
+  email: { label: studioT('Email'), keywords: ['mail', 'message', 'inbox'], Glyph: IconEmail2 },
   eye: { label: studioT('Eye'), keywords: ['view', 'watch', 'visibility', 'monitor'], Glyph: IconEyeOpen },
-  file: {
-    get label() {
-      return studioT('File');
-    },
-    keywords: ['document', 'page', 'text'],
-    Glyph: IconFileText,
-  },
+  file: { label: studioT('File'), keywords: ['document', 'page', 'text'], Glyph: IconFileText },
   fingerprint: { label: studioT('Fingerprint'), keywords: ['identity', 'auth', 'security'], Glyph: IconFingerPrint1 },
   fork: { label: studioT('Fork'), keywords: ['git', 'branch', 'split'], Glyph: IconFork },
   gantt: {
@@ -304,108 +227,74 @@ export const ICON_CATALOG = {
   },
   gear: { label: studioT('Gear'), keywords: ['settings', 'config', 'preferences'], Glyph: IconSettingsGear5 },
   hand: { label: studioT('Hand'), keywords: ['stop', 'wave', 'hello', 'manual'], Glyph: IconHand5Finger },
-  history: {
-    get label() {
-      return studioT('History');
-    },
-    keywords: ['past', 'log', 'time', 'undo'],
-    Glyph: IconHistory,
-  },
+  history: { label: studioT('History'), keywords: ['past', 'log', 'time', 'undo'], Glyph: IconHistory },
   hourglass: { label: studioT('Hourglass'), keywords: ['wait', 'time', 'pending'], Glyph: IconHourglass },
-  images: {
-    get label() {
-      return studioT('Images');
-    },
-    keywords: ['photos', 'gallery', 'media'],
-    Glyph: IconImages1,
-  },
+  images: { label: studioT('Images'), keywords: ['photos', 'gallery', 'media'], Glyph: IconImages1 },
   infinity: { label: studioT('Infinity'), keywords: ['loop', 'forever', 'endless'], Glyph: IconInfinity },
   keyboard: { label: studioT('Keyboard'), keywords: ['type', 'input', 'shortcut'], Glyph: IconKeyboard },
   laptop: { label: studioT('Laptop'), keywords: ['computer', 'device', 'macbook'], Glyph: IconMacbook },
-  library: {
-    get label() {
-      return studioT('Library');
-    },
-    keywords: ['books', 'collection', 'knowledge'],
-    Glyph: IconLibrary,
-  },
+  library: { label: studioT('Library'), keywords: ['books', 'collection', 'knowledge'], Glyph: IconLibrary },
   'line-chart': {
     label: studioT('Line chart'),
     keywords: ['trend', 'graph', 'metrics', 'analytics'],
     Glyph: IconLineChart1,
   },
-  map: {
-    get label() {
-      return studioT('Map');
-    },
-    keywords: ['location', 'route', 'navigation'],
-    Glyph: IconMap,
-  },
+  map: { label: studioT('Map'), keywords: ['location', 'route', 'navigation'], Glyph: IconMap },
   microphone: { label: studioT('Microphone'), keywords: ['voice', 'record', 'audio'], Glyph: IconMicrophone },
   moon: { label: studioT('Moon'), keywords: ['night', 'dark', 'sleep'], Glyph: IconMoon },
   paperclip: { label: studioT('Paperclip'), keywords: ['attachment', 'attach', 'file'], Glyph: IconPaperclip1 },
   pencil: { label: studioT('Pencil'), keywords: ['edit', 'write', 'draft'], Glyph: IconPencil },
   persona: { label: studioT('Persona'), keywords: ['profile', 'character', 'identity'], Glyph: IconPersona },
   phone: { label: studioT('Phone'), keywords: ['call', 'mobile', 'contact'], Glyph: IconPhone },
-  pin: {
-    get label() {
-      return studioT('Pin');
-    },
-    keywords: ['pinned', 'important', 'keep'],
-    Glyph: IconPin,
-  },
+  pin: { label: studioT('Pin'), keywords: ['pinned', 'important', 'keep'], Glyph: IconPin },
   plugin: { label: studioT('Plugin'), keywords: ['integration', 'extension', 'connect'], Glyph: IconPlugin1 },
   receipt: { label: studioT('Receipt'), keywords: ['bill', 'invoice', 'expense'], Glyph: IconReceiptBill },
   lifebuoy: { label: studioT('Lifebuoy'), keywords: ['support', 'help', 'rescue'], Glyph: IconRescueRing },
   ruler: { label: studioT('Ruler'), keywords: ['measure', 'size', 'design'], Glyph: IconRuler },
   scissors: { label: studioT('Scissors'), keywords: ['cut', 'trim', 'clip'], Glyph: IconScissors1 },
-  send: {
-    get label() {
-      return studioT('Send');
-    },
-    keywords: ['share', 'submit', 'paper plane'],
-    Glyph: IconSend,
-  },
-  signal: {
-    get label() {
-      return studioT('Signal');
-    },
-    keywords: ['broadcast', 'antenna', 'network', 'tower'],
-    Glyph: IconSignalTower,
-  },
+  send: { label: studioT('Send'), keywords: ['share', 'submit', 'paper plane'], Glyph: IconSend },
+  signal: { label: studioT('Signal'), keywords: ['broadcast', 'antenna', 'network', 'tower'], Glyph: IconSignalTower },
   smile: { label: studioT('Smile'), keywords: ['happy', 'emoji', 'feedback'], Glyph: IconEmojiSmile },
   snowflake: { label: studioT('Snowflake'), keywords: ['cold', 'freeze', 'winter'], Glyph: IconSnowFlakes },
   stopwatch: { label: studioT('Stopwatch'), keywords: ['timer', 'speed', 'latency'], Glyph: IconStopwatch },
-  storage: {
-    get label() {
-      return studioT('Storage');
-    },
-    keywords: ['database', 'data', 'disk'],
-    Glyph: IconStorage,
-  },
+  storage: { label: studioT('Storage'), keywords: ['database', 'data', 'disk'], Glyph: IconStorage },
   sun: { label: studioT('Sun'), keywords: ['day', 'light', 'weather'], Glyph: IconSun },
   table: { label: studioT('Table'), keywords: ['grid', 'rows', 'spreadsheet', 'data'], Glyph: IconTable },
-  tag: {
-    get label() {
-      return studioT('Tag');
-    },
-    keywords: ['label', 'category', 'price'],
-    Glyph: IconTag,
-  },
+  tag: { label: studioT('Tag'), keywords: ['label', 'category', 'price'], Glyph: IconTag },
   todos: { label: studioT('Todos'), keywords: ['tasks', 'checklist', 'list'], Glyph: IconTodos },
-  tools: {
-    get label() {
-      return studioT('Tools');
-    },
-    keywords: ['maintenance', 'wrench', 'fix', 'repair'],
-    Glyph: IconMaintenance,
-  },
+  tools: { label: studioT('Tools'), keywords: ['maintenance', 'wrench', 'fix', 'repair'], Glyph: IconMaintenance },
   train: { label: studioT('Train'), keywords: ['release', 'transport', 'schedule'], Glyph: IconTrainFrontView },
-  video: {
-    get label() {
-      return studioT('Video');
-    },
-    keywords: ['clip', 'movie', 'recording'],
-    Glyph: IconVideoClip,
+  video: { label: studioT('Video'), keywords: ['clip', 'movie', 'recording'], Glyph: IconVideoClip },
+  burst: { label: 'Burst', keywords: ['triage', 'sort', 'rays', 'spark'], Glyph: BurstIcon },
+  'circle-arrow': {
+    label: 'Arrow in circle',
+    keywords: ['intake', 'incoming', 'arrive', 'enter'],
+    Glyph: CircleArrowIcon,
+  },
+  'circle-check': {
+    label: 'Check in circle',
+    keywords: ['done', 'complete', 'success', 'finished'],
+    Glyph: IconCircleCheck,
+  },
+  'circle-dashed': {
+    label: 'Dashed circle',
+    keywords: ['waiting', 'idle', 'pending', 'empty'],
+    Glyph: IconCircleDashed,
+  },
+  'circle-x': { label: 'X in circle', keywords: ['canceled', 'closed', 'failed', 'stop'], Glyph: IconCircleX },
+  'merge-request': {
+    label: 'Merge request',
+    keywords: ['review', 'git', 'pull request', 'change'],
+    Glyph: MergeRequestIcon,
+  },
+  'progress-half': {
+    label: 'Half done',
+    keywords: ['progress', 'working', 'building', 'pie'],
+    Glyph: ProgressHalfIcon,
+  },
+  'progress-quarter': {
+    label: 'Quarter done',
+    keywords: ['progress', 'planning', 'started', 'pie'],
+    Glyph: ProgressQuarterIcon,
   },
 } satisfies Record<IconName, IconCatalogEntry>;

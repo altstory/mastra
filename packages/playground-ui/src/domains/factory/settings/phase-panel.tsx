@@ -14,9 +14,9 @@ import {
   withExitOutcome,
   withNextPhases,
   CARD_FACTS,
-} from '..';
+} from '../index';
 
-import type { PhaseToolChanges, StoredPhaseInfo, RuleField } from '..';
+import type { PhaseToolChanges, StoredPhaseInfo, RuleField } from '../index';
 import type { BoardSettingsSkill } from './board-settings-host';
 import { useBoardSettingsHost } from './board-settings-host';
 import { ConditionCells } from './condition-cells';
@@ -38,7 +38,6 @@ export function PhasePanel({
   skills,
   skillsEditable,
   runners,
-  boardId,
   disabled,
   total,
   unfinished,
@@ -60,7 +59,6 @@ export function PhasePanel({
   skillsEditable: boolean;
   /** What the phase can run on: agents, model packs, and the models when the phase offers them. */
   runners: PhaseRunners;
-  boardId: string;
   disabled: boolean;
   /** Cards in the phase now; undefined while loading. */
   total: number | undefined;
@@ -118,7 +116,6 @@ export function PhasePanel({
       }}
       toolCatalog={host.toolCatalog}
       defaultSession={DEFAULT_SESSION}
-      boardId={boardId}
       disabled={disabled}
       total={total}
       autoStartConditions={
@@ -164,6 +161,7 @@ export function PhasePanel({
       onName={name => onChange({ ...phase, name })}
       onDescription={description => onChange({ ...phase, description })}
       onKind={kind => onChange(withKind(phase, kind, phases))}
+      onIcon={icon => onChange({ ...phase, icon })}
       onAutoStart={checked => onChange(withAutoStart(phase, checked))}
       onRunner={setRunner}
       onExitTool={value => onChange({ ...phase, exitTool: value ? { ...phase.exitTool, id: value } : null })}

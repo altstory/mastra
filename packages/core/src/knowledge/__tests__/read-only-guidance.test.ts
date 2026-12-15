@@ -268,6 +268,7 @@ describe('Knowledge guidance for an agent without write tools', () => {
       'To nest a new page, put a path in `name` (`runbooks/deploy`): its parents are reused or created.',
     );
     expect(instructions).toContain('Link a page with the `ref` a Knowledge result or pinned page shows for it');
+    expect(instructions).toContain('[[org:acme#policies/refund|refund policy]] with a display label');
     expect(instructions).toContain('never invent a scope address or write a bare [[a/b]] path');
     const tools = knowledge.createTools();
     expect(tools.knowledge_note!.description).toContain(
