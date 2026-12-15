@@ -62,6 +62,19 @@ test('overlapping project saves allocate consecutive numbers and recover from a 
   });
 });
 
+test('repeating a generated write keeps the file version but still checks for edit conflicts', async t => {
+  const { store, failWrites } = await setup(t);
+  const file = await store.write('alice', '/draft.md', Buffer.from('草稿'));
+  const updated = await store.write('alice', '/draft.md', Buffer.from('新稿'));
+  failWrites();
+  const duplicate = await store.write('alice', '/draft.md', Buffer.from('新稿'));
+  assert.equal(duplicate.editId, updated.editId);
+  await assert.rejects(
+    store.write('alice', '/draft.md', Buffer.from('新稿'), { expectedMtime: new Date(file.updatedAt) }),
+    /已更新/,
+  );
+});
+
 test('empty nested directories count as existing nonempty parents and remain isolated', async t => {
   const { store } = await setup(t);
   const fs = new UserFilesystem(store, 'alice');

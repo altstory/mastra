@@ -6,6 +6,7 @@ import type { ConversationFiles } from '../services/conversation-files';
 import { projectDocumentPath } from '../services/project-documents';
 import { formatLineChanges, summarizeLineChanges } from '../services/text-change-summary';
 import { buildBranchGraph, branchGraphOutputSchema, branchGraphNodeLimit } from './branch-graph';
+import { consumeDraft } from './consume-draft';
 import { analyzeScriptGraph } from './script-graph';
 import { validateScriptFormat } from './validate-script-format';
 
@@ -55,7 +56,9 @@ export const interactiveScriptFormat = `## **EP01 雨夜来客**
 
 const scriptContent = z.string().trim().min(1).max(200_000);
 
-export function createDeliverInteractiveScriptTool(files: Pick<ConversationFiles, 'saveProjectDocument' | 'read'>) {
+export function createDeliverInteractiveScriptTool(
+  files: Pick<ConversationFiles, 'saveProjectDocument' | 'read' | 'remove'>,
+) {
   return createTool({
     id: 'deliver_interactive_script',
     description:
@@ -114,13 +117,14 @@ export function createDeliverInteractiveScriptTool(files: Pick<ConversationFiles
         };
       const graph = buildBranchGraph(script);
       const stored = await files.saveProjectDocument(userId, path, Buffer.from(script + '\n'));
+      await consumeDraft(files, userId, sourcePath);
       const previous =
         'previousText' in stored && typeof stored.previousText === 'string' ? stored.previousText : undefined;
       const changes =
         previous === undefined ? undefined : formatLineChanges(summarizeLineChanges(previous, script + '\n'));
       return {
         delivered: true as const,
-        file: { id: creatorFileId(stored.path, stored.updatedAt), name: stored.name, path: stored.path },
+        file: { id: stored.id ?? creatorFileId(stored.path, stored.updatedAt), name: stored.name, path: stored.path },
         graph,
         ...(changes ? { changes } : {}),
       };

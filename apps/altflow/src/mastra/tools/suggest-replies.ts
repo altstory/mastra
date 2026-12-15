@@ -52,6 +52,7 @@ export function finishSuggestedReplies(context: IterationCompleteContext): Itera
   )
     return;
   const parts = context.messages.flatMap(message => message.content.parts);
+  // Only an in_progress task means the agent is mid-work; pending tasks are future steps waiting on the user.
   const tasks = parts.findLast(
     part =>
       part.type === 'tool-invocation' &&
@@ -63,7 +64,7 @@ export function finishSuggestedReplies(context: IterationCompleteContext): Itera
     const snapshot = z
       .object({ tasks: z.array(z.object({ status: z.string() })) })
       .safeParse(tasks.toolInvocation.result);
-    if (snapshot.success && snapshot.data.tasks.some(task => task.status !== 'completed')) return;
+    if (snapshot.success && snapshot.data.tasks.some(task => task.status === 'in_progress')) return;
   }
   const user = context.messages.findLastIndex(
     message =>

@@ -100,10 +100,26 @@ test('script delivery validates a draft by path and never replaces the saved scr
     const result = await tool.execute(input, ctx);
     assert.equal(result.delivered, true);
     assert.equal((await files.read('alice', result.file.path)).toString(), productionLoop + '\n');
+    await assert.rejects(() => files.read('alice', input.sourcePath), 'delivered draft is consumed');
     await files.write('alice', input.sourcePath, Buffer.from(productionLoop.replace('→ 1-2', '→ 1-99')));
     const invalid = await tool.execute(input, ctx);
     assert.equal(invalid.delivered, false);
     assert.equal((await files.read('alice', result.file.path)).toString(), productionLoop + '\n');
+    assert.ok((await files.read('alice', input.sourcePath)).length, 'draft is kept when delivery fails');
+    // Only drafts are consumed; a source outside /drafts/ and a failing delete must not matter.
+    const elsewhere = { path: '/projects/story/other.md', sourcePath: '/notes/script.md' };
+    await files.write('alice', elsewhere.sourcePath, Buffer.from(productionLoop));
+    assert.equal((await tool.execute(elsewhere, ctx)).delivered, true);
+    assert.ok((await files.read('alice', elsewhere.sourcePath)).length, 'non-draft source is never deleted');
+    await files.write('alice', input.sourcePath, Buffer.from(productionLoop));
+    const failing = createDeliverInteractiveScriptTool({
+      read: files.read.bind(files),
+      saveProjectDocument: files.saveProjectDocument.bind(files),
+      remove: async () => {
+        throw new Error('delete failed');
+      },
+    });
+    assert.equal((await failing.execute(input, ctx)).delivered, true);
   });
 });
 

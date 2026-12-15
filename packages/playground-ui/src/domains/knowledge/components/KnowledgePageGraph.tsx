@@ -278,6 +278,11 @@ function DotNode({ data }: { data: PageNodeData }) {
 
 /** Below this a circle uses the small type and two lines of name. */
 const COMPACT_CIRCLE_SIZE = 96;
+const HIERARCHY_CIRCLE_SIZES = [480, 320, 184, 96, 80, 72] as const;
+
+function hierarchyCircleSize(depth: number) {
+  return HIERARCHY_CIRCLE_SIZES[Math.min(depth, HIERARCHY_CIRCLE_SIZES.length - 1)] ?? HIERARCHY_CIRCLE_SIZES[0];
+}
 /** The share of a circle's width its text may use; a circle is narrower toward the top and bottom. */
 const CIRCLE_TEXT_SHARE = 0.74;
 
@@ -294,7 +299,11 @@ function PageNodeComponent({ data }: NodeProps<PageFlowNode & { data: PageNodeDa
   const itemCount = sequence && !data.far ? sequenceItemCountLabel(page) : null;
   // A smaller circle gets smaller type and fewer lines, and the text keeps to the width of the circle's middle.
   const compact = size < COMPACT_CIRCLE_SIZE;
-  const fit = Math.max(4, Math.floor((size * CIRCLE_TEXT_SHARE) / (compact ? 6.5 : 7.5)));
+  const depth = data.hierarchyDepth;
+  const nameVariant =
+    depth === 0 ? 'hero' : depth === 1 ? 'display-lg' : depth === 2 ? 'title' : compact ? 'meta' : 'label';
+  const charWidth = depth === 0 ? 26 : depth === 1 ? 14 : depth === 2 ? 10 : compact ? 6.5 : 7.5;
+  const fit = Math.max(4, Math.floor((size * CIRCLE_TEXT_SHARE) / charWidth));
   const tip = circleTooltip(data, kind);
   return (
     <div
@@ -366,7 +375,7 @@ function PageNodeComponent({ data }: NodeProps<PageFlowNode & { data: PageNodeDa
           )}
           <Txt
             as="span"
-            variant={compact ? 'meta' : 'label'}
+            variant={nameVariant}
             tone="ink"
             lines={compact ? 2 : 3}
             className="pointer-events-none max-w-full"
@@ -1293,7 +1302,7 @@ function KnowledgePageGraphInner({
     for (const node of flow.nodes) {
       // With counts on, only a dot that has a count grows to fit it; the rest stay small, so linked pages stand out.
       if (fullHierarchy && !isChildPlaceholder(node.data.page)) {
-        node.data.size = Math.max(88, 168 - (hierarchyDepths.get(node.id) ?? 0) * 24);
+        node.data.size = hierarchyCircleSize(hierarchyDepths.get(node.id) ?? 0);
       } else if (shape.form.get(node.id) === 'dot') {
         const links = linkCounts.get(node.id);
         const counted = showCounts && !isChildPlaceholder(node.data.page) && !!links && links.in + links.out > 0;
@@ -1315,7 +1324,7 @@ function KnowledgePageGraphInner({
       flow.nodes.map(node => ({
         id: node.id,
         size: node.data.size,
-        padding: shape.form.get(node.id) === 'dot' ? 4 : 24,
+        padding: shape.form.get(node.id) === 'dot' ? 4 : fullHierarchy ? Math.min(24, node.data.size / 8) : 24,
         initial: radial.get(node.id),
       })),
       [],

@@ -34,7 +34,7 @@ export function createCreatorTools(options: {
   countText: ToolAction<any, any>;
   sessionSearch: SessionSearchService;
   delivery: DeliveryService;
-  projectFiles: ProjectFiles & Pick<ConversationFiles, 'saveProjectDocument' | 'read'>;
+  projectFiles: ProjectFiles & Pick<ConversationFiles, 'saveProjectDocument' | 'read' | 'remove'>;
   storyLedger: StoryLedgerStore;
   env?: Record<string, string | undefined>;
 }) {

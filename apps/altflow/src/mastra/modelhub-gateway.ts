@@ -5,7 +5,7 @@ import { resolveCurrentSpan, SpanType } from '@mastra/core/observability';
 import { z } from 'zod';
 import { markReferencePrompt, referenceOutputGuard, type GuardEvent } from './agents/reference-output';
 import { creatorMeterContext, fetchMeteredCreatorModel } from './creator-meter';
-import { repairToolCallInput } from './agents/tool-call-repair';
+import { checkedToolCallInput } from './agents/tool-input-boundary';
 import { chatOutputLimit, contextPolicy } from './context-policy.ts';
 import { fillToolCallReasoning } from './modelhub-reasoning';
 import { modelHubBaseURL } from './modelhub-url';
@@ -384,6 +384,13 @@ export class ModelHubGateway extends MastraModelGateway {
           ...body.metadata,
           source_host: 'mastra-studio',
           modelhub_product_model: product.id,
+          ...(purpose === 'chat' &&
+          /^deepseek-/i.test(product.id) &&
+          Array.isArray(body.tools) &&
+          body.tools.length &&
+          process.env.ALTFLOW_DEEPSEEK_STRICT_TOOLS !== 'false'
+            ? { modelhub_tool_schema: 'deepseek-strict-v1' }
+            : {}),
           modelhub_catalog_version: String(catalog.config_version),
           modelhub_thinking_level: option.level,
         };
@@ -458,6 +465,7 @@ export class ModelHubGateway extends MastraModelGateway {
       return (
         { finishReason, usage }: Pick<Generation, 'finishReason' | 'usage'>,
         discardedTools: Array<{ name: string; argumentBytes: number }> = [],
+        mode = 'compatible',
       ) => {
         console.info(
           '[altflow modelhub] ' +
@@ -471,6 +479,7 @@ export class ModelHubGateway extends MastraModelGateway {
               inputTokens: usage.inputTokens.total,
               outputTokens: usage.outputTokens.total,
               discardedTools,
+              mode,
             }),
         );
       };
@@ -499,6 +508,7 @@ export class ModelHubGateway extends MastraModelGateway {
                   : [],
               )
             : [],
+          result.response?.headers?.['x-modelhub-tool-mode'],
         );
         const settled =
           purpose === 'chat' && result.finishReason.unified === 'length'
@@ -506,10 +516,25 @@ export class ModelHubGateway extends MastraModelGateway {
             : purpose === 'chat'
               ? {
                   ...result,
-                  content: result.content.map(part =>
-                    part.type === 'tool-call'
-                      ? { ...part, input: repairToolCallInput(part.input, part.toolName) }
-                      : part,
+                  content: await Promise.all(
+                    result.content.map(async part =>
+                      part.type === 'tool-call'
+                        ? {
+                            ...part,
+                            input: await checkedToolCallInput(
+                              part.input,
+                              part.toolName,
+                              options.tools?.find(
+                                (tool): tool is Extract<typeof tool, { type: 'function' }> =>
+                                  tool.type === 'function' && tool.name === part.toolName,
+                              )?.inputSchema,
+                              part.toolCallId,
+                              modelId,
+                              result.response?.headers?.['x-modelhub-tool-mode'],
+                            ),
+                          }
+                        : part,
+                    ),
                   ),
                 }
               : result;
@@ -525,7 +550,7 @@ export class ModelHubGateway extends MastraModelGateway {
           ...result,
           stream: result.stream.pipeThrough(
             new TransformStream<StreamPart, StreamPart>({
-              transform(part, controller) {
+              async transform(part, controller) {
                 if (part.type === 'tool-input-start') inputs.set(part.id, { name: part.toolName, argumentBytes: 0 });
                 if (part.type === 'tool-input-delta') {
                   const input = inputs.get(part.id);
@@ -541,13 +566,27 @@ export class ModelHubGateway extends MastraModelGateway {
                   logFinish(
                     part,
                     purpose === 'chat' && part.finishReason.unified === 'length' ? [...inputs.values()] : [],
+                    result.response?.headers?.['x-modelhub-tool-mode'],
                   );
                   inputs.clear();
                   if (part.finishReason.unified !== 'length') {
                     for (const call of pending)
                       controller.enqueue(
                         call.type === 'tool-call'
-                          ? { ...call, input: repairToolCallInput(call.input, call.toolName) }
+                          ? {
+                              ...call,
+                              input: await checkedToolCallInput(
+                                call.input,
+                                call.toolName,
+                                options.tools?.find(
+                                  (tool): tool is Extract<typeof tool, { type: 'function' }> =>
+                                    tool.type === 'function' && tool.name === call.toolName,
+                                )?.inputSchema,
+                                call.toolCallId,
+                                modelId,
+                                result.response?.headers?.['x-modelhub-tool-mode'],
+                              ),
+                            }
                           : call,
                       );
                   }

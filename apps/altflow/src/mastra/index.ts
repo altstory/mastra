@@ -12,7 +12,6 @@ import { LocalFilesystem, Workspace } from '@mastra/core/workspace';
 import { DuckDBStore } from '@mastra/duckdb';
 import { MastraEditor } from '@mastra/editor';
 import { LibSQLVector } from '@mastra/libsql';
-import { MCPServer } from '@mastra/mcp';
 import { Observability, MastraStorageExporter } from '@mastra/observability';
 import { KNOWLEDGE_ROUTES } from '@mastra/server/server-adapter';
 import OSS from 'ali-oss';
@@ -20,6 +19,7 @@ import { z } from 'zod';
 import { DisabledRecallMemory } from './agents/disabled-recall-memory';
 import { executionPolicy } from './agents/execution-policy';
 import { OutputRecovery } from './agents/output-recovery';
+import { ToolInputRecovery } from './agents/tool-input-recovery';
 import { StreamOrderLog } from './agents/stream-order-log';
 import { installProcessGuards } from './process-guards';
 import { sharedMessaging } from './shared-messaging';
@@ -338,6 +338,7 @@ async function createAltFlow() {
     childConfig: {
       inputProcessors: [
         new OutputRecovery({ lowerReasoning }),
+        new ToolInputRecovery(),
         documents.processor,
         turnFileChanges,
         creatorOutputLanguage,
@@ -412,6 +413,7 @@ ${creatorLanguagePolicy}
     memory: accountMemory(accountPreferences, creatorMemory, disabledRecallMemory),
     inputProcessors: [
       new OutputRecovery({ lowerReasoning }),
+      new ToolInputRecovery(),
       new TaskStateProcessor(),
       creativeMemory,
       agentTree.processor,
@@ -429,7 +431,6 @@ ${creatorLanguagePolicy}
     tools: creatorTools,
     workflows: { textReview },
   });
-  const creatorMcp = new MCPServer({ id: 'creator-mcp', name: '创作工具服务', version: '1.0.0', tools: { countText } });
   const threadSubscriptions = createThreadSubscriptionDrain();
   const mastra = new Mastra({
     ...sharedMessaging(),
@@ -443,7 +444,6 @@ ${creatorLanguagePolicy}
         '@mastra/duckdb',
         '@mastra/editor',
         '@mastra/libsql',
-        '@mastra/mcp',
         '@mastra/memory',
         '@mastra/observability',
         '@mastra/redis',
@@ -461,7 +461,6 @@ ${creatorLanguagePolicy}
     workspace,
     knowledge: { creatorKnowledge: knowledge },
     vectors: { creatorVectors: vector },
-    mcpServers: { creatorMcp },
     storage,
     editor: new MastraEditor(),
     observability: new Observability({
@@ -492,6 +491,7 @@ ${creatorLanguagePolicy}
               accounts,
               agent: creatorAgent,
               db: creatorGatewayClient,
+              storage,
               catalog: modelHub,
               files: conversationFiles,
               documents: documentReader,
@@ -533,7 +533,7 @@ ${creatorLanguagePolicy}
         ).split(','),
         credentials: true,
       },
-      mcp: { enabled: true },
+      mcp: { enabled: false },
     },
   });
 

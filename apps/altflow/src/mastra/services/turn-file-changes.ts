@@ -53,10 +53,11 @@ export async function recordTurnFile(
   });
 }
 
+export const fileMutation =
+  /^(?:mastra_workspace_)?(?:write_file|edit_file|delete|apply_patch|office_convert|office_render|office_recalculate|save_project_document|deliver_interactive_script)$/;
+
 export function turnFileChangesProcessor() {
   const userSchema = z.object({ id: z.string().min(1) });
-  const mutation =
-    /^(?:mastra_workspace_)?(?:write_file|edit_file|delete|apply_patch|office_convert|office_render|office_recalculate|save_project_document|deliver_interactive_script)$/;
   return {
     id: 'altflow-turn-file-changes',
     processInputStep(args: ProcessInputStepArgs) {
@@ -77,7 +78,7 @@ export function turnFileChangesProcessor() {
         if (!tool || typeof tool !== 'object' || !('execute' in tool)) continue;
         const execute = tool.execute;
         const id = 'id' in tool && typeof tool.id === 'string' ? tool.id : name;
-        if (!mutation.test(id) || typeof execute !== 'function') continue;
+        if (!fileMutation.test(id) || typeof execute !== 'function') continue;
         tools[name] = {
           ...tool,
           execute: (...input: unknown[]) => trackTurnFiles.run(scope, () => execute.apply(tool, input)),

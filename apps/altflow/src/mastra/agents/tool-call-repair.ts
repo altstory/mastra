@@ -11,21 +11,55 @@ function parsesAsObject(text: string) {
   }
 }
 
-function firstObjectEnd(text: string) {
+function containerEnd(text: string, start: number) {
+  const open = text[start];
+  const close = open === '{' ? '}' : ']';
   let depth = 0;
   let inString = false;
   let escaped = false;
-  for (let index = 0; index < text.length; index++) {
+  for (let index = start; index < text.length; index++) {
     const char = text[index];
     if (inString) {
       if (escaped) escaped = false;
       else if (char === '\\') escaped = true;
       else if (char === '"') inString = false;
     } else if (char === '"') inString = true;
-    else if (char === '{') depth++;
-    else if (char === '}' && --depth === 0) return index + 1;
+    else if (char === open) depth++;
+    else if (char === close && --depth === 0) return index + 1;
   }
   return -1;
+}
+
+function escapeEmbeddedJson(text: string) {
+  let inString = false;
+  let from = 0;
+  let result = '';
+  // Bound rescans when prose contains many unmatched opening brackets.
+  let budget = text.length * 2;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (inString && char === '\\') {
+      i++;
+      continue;
+    }
+    if (char === '"') inString = !inString;
+    if (!inString || (char !== '{' && char !== '[')) continue;
+    const end = containerEnd(text, i);
+    budget -= (end < 0 ? text.length : end) - i;
+    if (budget < 0) return undefined;
+    if (end < 0) continue;
+    const fragment = text.slice(i, end);
+    if (!fragment.includes('"')) continue;
+    try {
+      JSON.parse(fragment);
+    } catch {
+      continue;
+    }
+    result += text.slice(from, i) + JSON.stringify(fragment).slice(1, -1);
+    from = end;
+    i = end - 1;
+  }
+  return from ? result + text.slice(from) : undefined;
 }
 
 /** Closing brackets left over after the object ended, up to the comma that resumes the properties. */
@@ -37,7 +71,7 @@ const strayClosers = /^[\]}\s]*,/;
  */
 function mergeStrayClose(text: string) {
   if (!text.startsWith('{')) return undefined;
-  const end = firstObjectEnd(text);
+  const end = containerEnd(text, 0);
   const tail = end > 0 ? text.slice(end).trimStart() : '';
   const closers = strayClosers.exec(tail);
   if (!closers) return undefined;
@@ -124,6 +158,8 @@ function logToolInput(
 /** Returns a valid JSON object string for malformed tool-call arguments, or the original input when it cannot be repaired. */
 export function repairToolCallInput(input: string, toolName?: string) {
   if (parsesAsObject(input) || parsesAsObject(input.replace(callTokens, '').trim())) return input;
+  const escaped = escapeEmbeddedJson(input);
+  if (escaped && parsesAsObject(escaped)) return escaped;
   const cleaned = input.replace(callTokens, '').trim();
   const cutOff = !cleaned.endsWith('}');
   const merged = mergeStrayClose(cleaned);

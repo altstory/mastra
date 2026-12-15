@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
+import { creatorFileId } from './creator-file-id';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createSqlClient } from './sql-client';
 import type { SqlClient, SqlTransaction } from './sql-client';
@@ -19,6 +20,8 @@ export const USER_STORAGE_QUOTA = 512 * 1024 * 1024;
 export { FileStorageError } from './file-storage-error';
 
 export type UserFile = {
+  id?: string;
+  editId?: string;
   path: string;
   storagePath?: string;
   name: string;
@@ -36,6 +39,9 @@ export function filePath(input: string) {
 }
 const field = (row: Row, name: string) => String(row[name]);
 const toFile = (row: Row): UserFile => ({
+  ...(row.identity
+    ? { id: field(row, 'identity'), editId: creatorFileId(field(row, 'identity'), field(row, 'updated')) }
+    : {}),
   path: field(row, 'path'),
   name: posix.basename(field(row, 'path')),
   size: Number(row.size),
@@ -79,6 +85,13 @@ export class UserStorage {
         owner TEXT NOT NULL, path TEXT NOT NULL, object_key TEXT NOT NULL, size INTEGER NOT NULL,
         mime TEXT NOT NULL, source TEXT NOT NULL, digest TEXT NOT NULL, updated TEXT NOT NULL,
         PRIMARY KEY(owner, path));
+      CREATE TABLE IF NOT EXISTS user_file_identities (
+        owner TEXT NOT NULL, path TEXT NOT NULL, identity TEXT NOT NULL,
+        PRIMARY KEY(owner,path), UNIQUE(owner,identity));
+      CREATE TABLE IF NOT EXISTS user_file_aliases (
+        owner TEXT NOT NULL, alias TEXT NOT NULL, identity TEXT NOT NULL, version TEXT NOT NULL,
+        PRIMARY KEY(owner,alias));
+      CREATE INDEX IF NOT EXISTS user_file_alias_identity ON user_file_aliases(owner,identity);
       CREATE TABLE IF NOT EXISTS file_operations (
         id TEXT PRIMARY KEY, owner TEXT NOT NULL, path TEXT NOT NULL, object_key TEXT NOT NULL,
         old_key TEXT, reserved INTEGER NOT NULL, kind TEXT NOT NULL, created INTEGER NOT NULL,
@@ -90,6 +103,29 @@ export class UserStorage {
         PRIMARY KEY(owner,thread,path));
     `);
     await this.db.executeMultiple(turnChangesSchema);
+    await this.transaction(async tx => {
+      const aliases = new Set(
+        (
+          await tx.execute(
+            'SELECT a.owner,a.alias FROM user_file_aliases a JOIN user_file_identities i ON i.owner=a.owner AND i.identity=a.identity JOIN user_files f ON f.owner=i.owner AND f.path=i.path AND f.updated=a.version',
+          )
+        ).rows.map(row => JSON.stringify([field(row, 'owner'), field(row, 'alias')])),
+      );
+      for (const row of (
+        await tx.execute(
+          'SELECT f.owner,f.path,f.updated,i.identity FROM user_files f LEFT JOIN user_file_identities i ON i.owner=f.owner AND i.path=f.path',
+        )
+      ).rows) {
+        if (
+          row.identity &&
+          aliases.has(
+            JSON.stringify([field(row, 'owner'), creatorFileId(field(row, 'identity'), field(row, 'updated'))]),
+          )
+        )
+          continue;
+        await this.recordIdentity(tx, field(row, 'owner'), field(row, 'path'), field(row, 'updated'));
+      }
+    });
     await this.recover();
   }
   close() {
@@ -119,23 +155,68 @@ export class UserStorage {
       tx.close();
     }
   }
+  private async recordIdentity(tx: SqlTransaction, owner: string, path: string, version: string) {
+    await tx.execute({
+      sql: 'INSERT OR IGNORE INTO user_file_identities VALUES (?,?,?)',
+      args: [owner, path, createHash('sha256').update(randomUUID()).digest('hex')],
+    });
+    const identity = String(
+      (
+        await tx.execute({
+          sql: 'SELECT identity FROM user_file_identities WHERE owner=? AND path=?',
+          args: [owner, path],
+        })
+      ).rows[0]!.identity,
+    );
+    const logical = path.replace(/^\/conversations\/[a-f0-9]{64}(?=\/)/, '');
+    for (const aliasPath of new Set([identity, path, logical]))
+      await tx.execute({
+        sql: 'INSERT OR IGNORE INTO user_file_aliases VALUES (?,?,?,?)',
+        args: [owner, creatorFileId(aliasPath, version), identity, version],
+      });
+    return identity;
+  }
+  async resolveId(owner: string, id: string) {
+    const row = (
+      await this.db.execute({
+        sql: `SELECT f.*,i.identity,a.version AS alias_version FROM user_files f
+        JOIN user_file_identities i ON i.owner=f.owner AND i.path=f.path
+        LEFT JOIN user_file_aliases a ON a.owner=i.owner AND a.identity=i.identity AND a.alias=?
+        WHERE f.owner=? AND (i.identity=? OR a.alias=?)`,
+        args: [id, owner, id, id],
+      })
+    ).rows[0];
+    return row
+      ? { ...toFile(row), aliasVersion: row.alias_version ? String(row.alias_version) : undefined }
+      : undefined;
+  }
+  async snapshot(owner: string, path: string) {
+    const row = await this.row(owner, path);
+    if (!row) throw new FileStorageError('文件不存在', 404);
+    try {
+      const result = await this.client.get(field(row, 'object_key'));
+      return { file: toFile(row), data: Buffer.from(result.content) };
+    } catch {
+      throw new FileStorageError('文件暂时无法读取，请稍后重试', 503);
+    }
+  }
   private async row(owner: string, path: string) {
     const result = await this.db.execute({
-      sql: 'SELECT * FROM user_files WHERE owner=? AND path=?',
+      sql: 'SELECT f.*,i.identity FROM user_files f LEFT JOIN user_file_identities i ON i.owner=f.owner AND i.path=f.path WHERE f.owner=? AND f.path=?',
       args: [owner, filePath(path)],
     });
     return result.rows[0];
   }
   async list(owner: string): Promise<UserFile[]> {
     const result = await this.db.execute({
-      sql: 'SELECT * FROM user_files WHERE owner=? ORDER BY updated DESC, path',
+      sql: 'SELECT f.*,i.identity FROM user_files f LEFT JOIN user_file_identities i ON i.owner=f.owner AND i.path=f.path WHERE f.owner=? ORDER BY f.updated DESC, f.path',
       args: [owner],
     });
     return result.rows.map(toFile);
   }
   async conversationLinks(owner: string, thread: string) {
     const result = await this.db.execute({
-      sql: `SELECT f.* FROM user_files f JOIN conversation_files c ON f.owner=c.owner AND f.path=c.path
+      sql: `SELECT f.*,i.identity FROM user_files f LEFT JOIN user_file_identities i ON i.owner=f.owner AND i.path=f.path JOIN conversation_files c ON f.owner=c.owner AND f.path=c.path
         WHERE c.owner=? AND c.thread=?`,
       args: [owner, thread],
     });
@@ -202,13 +283,14 @@ export class UserStorage {
     if (data.length > this.quota)
       throw new FileStorageError('存储空间不足，每个用户可使用 512 MB', 413, 'STORAGE_QUOTA_EXCEEDED');
     const digest = createHash('sha256').update(data).digest('hex');
+    const mime = options.mimeType ?? mimeFor(path);
     const id = randomUUID();
     const prefix = createHash('sha256').update(owner).digest('hex');
     const objectKey = `users/${prefix}/objects/${id}`;
     const previous = await this.transaction(async tx => {
       const row = (
         await tx.execute({
-          sql: 'SELECT * FROM user_files WHERE owner=? AND path=?',
+          sql: 'SELECT f.*,i.identity FROM user_files f LEFT JOIN user_file_identities i ON i.owner=f.owner AND i.path=f.path WHERE f.owner=? AND f.path=?',
           args: [owner, path],
         })
       ).rows[0];
@@ -227,6 +309,13 @@ export class UserStorage {
         args: [owner, path],
       });
       if (busy.rows.length) throw new FileStorageError('文件正在更新，请重试', 409);
+      if (
+        row &&
+        field(row, 'digest') === digest &&
+        field(row, 'source') === (options.source ?? 'generated') &&
+        field(row, 'mime') === mime
+      )
+        return { duplicate: toFile(row) };
       const reserved = Math.max(0, data.length - Number(row?.size ?? 0));
       const usage = (
         await tx.execute({
@@ -253,13 +342,15 @@ export class UserStorage {
       };
     });
     if (previous.duplicate) return previous.duplicate;
-    const mime = options.mimeType ?? mimeFor(path);
     const updated = new Date(Math.max(Date.now(), (previous.oldUpdated ?? 0) + 1)).toISOString();
     const before = await this.fileVersion(owner, path, previous.oldRow);
     const after = { digest, text: textSnapshot(path, data) };
+    let identity: string | undefined;
     try {
       await this.client.put(objectKey, data, { mime, headers: { 'x-oss-object-acl': 'private' } });
       await this.transaction(async tx => {
+        if (previous.oldRow) await this.recordIdentity(tx, owner, path, field(previous.oldRow, 'updated'));
+        identity = await this.recordIdentity(tx, owner, path, updated);
         await tx.execute({
           sql: 'INSERT INTO user_files VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(owner, path) DO UPDATE SET object_key=excluded.object_key, size=excluded.size, mime=excluded.mime, source=excluded.source, digest=excluded.digest, updated=excluded.updated',
           args: [owner, path, objectKey, data.length, mime, options.source ?? 'generated', digest, updated],
@@ -288,6 +379,8 @@ export class UserStorage {
     // Old immutable blobs are garbage after the new ledger entry commits.
     if (previous.oldKey) await this.collectGarbage(previous.oldKey);
     return {
+      id: identity,
+      editId: identity ? creatorFileId(identity, updated) : undefined,
       path,
       name: posix.basename(path),
       size: data.length,
@@ -311,7 +404,7 @@ export class UserStorage {
         throw new FileStorageError('文件正在更新，请重试', 409);
       const row = (
         await tx.execute({
-          sql: 'SELECT * FROM user_files WHERE owner=? AND path=?',
+          sql: 'SELECT f.*,i.identity FROM user_files f LEFT JOIN user_file_identities i ON i.owner=f.owner AND i.path=f.path WHERE f.owner=? AND f.path=?',
           args: [owner, path],
         })
       ).rows[0];
@@ -337,6 +430,7 @@ export class UserStorage {
         sql: 'DELETE FROM user_files WHERE owner=? AND path=?',
         args: [owner, path],
       });
+      await tx.execute({ sql: 'DELETE FROM user_file_identities WHERE owner=? AND path=?', args: [owner, path] });
       await recordTurnFile(tx, owner, path, before, null);
       await tx.execute({ sql: 'DELETE FROM file_operations WHERE id=?', args: [id] });
     });
@@ -365,14 +459,14 @@ export class UserStorage {
         throw new FileStorageError('文件正在更新，请重试', 409);
       const source = (
         await tx.execute({
-          sql: 'SELECT * FROM user_files WHERE owner=? AND path=?',
+          sql: 'SELECT f.*,i.identity FROM user_files f LEFT JOIN user_file_identities i ON i.owner=f.owner AND i.path=f.path WHERE f.owner=? AND f.path=?',
           args: [owner, src],
         })
       ).rows[0];
       if (!source) throw new FileStorageError('文件不存在', 404);
       const target = (
         await tx.execute({
-          sql: 'SELECT * FROM user_files WHERE owner=? AND path=?',
+          sql: 'SELECT f.*,i.identity FROM user_files f LEFT JOIN user_file_identities i ON i.owner=f.owner AND i.path=f.path WHERE f.owner=? AND f.path=?',
           args: [owner, dest],
         })
       ).rows[0];
@@ -390,10 +484,18 @@ export class UserStorage {
         sql: 'DELETE FROM user_files WHERE owner=? AND path=?',
         args: [owner, dest],
       });
+      await this.recordIdentity(tx, owner, src, field(source, 'updated'));
+      await tx.execute({ sql: 'DELETE FROM user_file_identities WHERE owner=? AND path=?', args: [owner, dest] });
+      await tx.execute({
+        sql: 'UPDATE user_file_identities SET path=? WHERE owner=? AND path=?',
+        args: [dest, owner, src],
+      });
+      const updated = new Date(Math.max(Date.now(), new Date(field(source, 'updated')).getTime() + 1)).toISOString();
       await tx.execute({
         sql: 'UPDATE user_files SET path=?,updated=? WHERE owner=? AND path=?',
-        args: [dest, new Date().toISOString(), owner, src],
+        args: [dest, updated, owner, src],
       });
+      await this.recordIdentity(tx, owner, dest, updated);
       if (target)
         await tx.execute({
           sql: 'INSERT OR IGNORE INTO file_garbage VALUES (?,?,?)',
@@ -483,11 +585,16 @@ export class UserStorage {
       try {
         await this.client.delete(field(row, 'object_key'));
         await this.transaction(async tx => {
-          if (row.kind === 'delete')
+          if (row.kind === 'delete') {
+            await tx.execute({
+              sql: 'DELETE FROM user_file_identities WHERE owner=? AND path=?',
+              args: [field(row, 'owner'), field(row, 'path')],
+            });
             await tx.execute({
               sql: 'DELETE FROM user_files WHERE owner=? AND path=?',
               args: [field(row, 'owner'), field(row, 'path')],
             });
+          }
           await tx.execute({
             sql: 'DELETE FROM file_operations WHERE id=?',
             args: [field(row, 'id')],

@@ -88,6 +88,20 @@ export class ConversationFiles implements WorkspaceFiles {
       return this.project(linked, path);
     }
   }
+  async resolveId(owner: string, id: string) {
+    const resolved = await this.storage.resolveId(owner, id);
+    if (!resolved) return undefined;
+    const allowed = (await this.list(owner)).find(
+      file => (file.storagePath ?? file.path) === resolved.path && file.id === resolved.id,
+    );
+    return allowed && { ...allowed, aliasVersion: resolved.aliasVersion };
+  }
+  async snapshot(owner: string, path: string, expectedId?: string) {
+    const entry = await this.info(owner, path);
+    const snapshot = await this.storage.snapshot(owner, entry.storagePath!);
+    if (expectedId && snapshot.file.id !== expectedId) throw new FileStorageError('文件不存在', 404);
+    return { file: this.project(snapshot.file, entry.path), data: snapshot.data };
+  }
   async read(owner: string, path: string) {
     const file = await this.info(owner, path);
     return this.storage.read(owner, file.storagePath!);

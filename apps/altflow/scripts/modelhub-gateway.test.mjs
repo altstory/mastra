@@ -754,3 +754,55 @@ test('a hung ModelHub upstream is aborted by the configured no-progress timeout'
   );
   assert.ok(Date.now() - started < 5000);
 });
+
+test('strict opt-in is model specific and only strips wire placeholders on a confirmed strict response', async t => {
+  const hub = await modelHubFixture();
+  t.after(hub.close);
+  const gateway = new ModelHubGateway({ apiKey: 'fixture', baseURL: hub.baseURL });
+  const options = {
+    prompt: [{ role: 'user', content: [{ type: 'text', text: 'choose' }] }],
+    tools: [
+      {
+        type: 'function',
+        name: 'ask_user',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' },
+            optional: { type: ['string', 'null'] },
+            choices: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: { label: { type: 'string' }, detail: { type: 'string' } },
+                required: ['label'],
+              },
+            },
+          },
+          required: ['choices'],
+        },
+      },
+    ],
+  };
+  const args = { title: null, optional: null, choices: [{ label: 'A', detail: null }] };
+  hub.state.toolCall = { name: 'ask_user', args };
+  for (const [modelId, mode] of [
+    ['deepseek-v4-pro', 'strict'],
+    ['deepseek-v4-pro', 'unsupported-channel'],
+    ['qwen3.8-max', undefined],
+  ]) {
+    hub.state.toolMode = mode;
+    const model = await gateway.resolveLanguageModel({ modelId });
+    const expected = mode === 'strict' ? { optional: null, choices: [{ label: 'A' }] } : args;
+    const result = await model.doGenerate(options);
+    assert.deepEqual(JSON.parse(result.content.find(p => p.type === 'tool-call').input), expected);
+    const parts = [];
+    for await (const p of (await model.doStream(options)).stream) parts.push(p);
+    assert.deepEqual(JSON.parse(parts.find(p => p.type === 'tool-call').input), expected);
+    for (const { body } of hub.state.requests.slice(-2))
+      assert.equal(
+        body.metadata.modelhub_tool_schema,
+        modelId.startsWith('deepseek') ? 'deepseek-strict-v1' : undefined,
+      );
+  }
+});

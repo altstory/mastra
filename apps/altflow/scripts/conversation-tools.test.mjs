@@ -92,6 +92,95 @@ test('repeated calls yield model-only guidance and oversized output can be read 
   assert.equal(result.text, 'Read from a page.');
 });
 
+test('identical execution errors pause the failing tool until a different step makes progress', async t => {
+  const edge = await modelServer(t);
+  let attempts = 0;
+  const agent = new Agent({
+    id: 'errors',
+    name: 'Errors',
+    model: edge.model,
+    instructions: 'Read the report.',
+    tools: {
+      lookup: simpleTool('lookup', async () => {
+        if (++attempts <= 3) throw new Error('Unavailable');
+        return 'report';
+      }),
+      check: simpleTool('check'),
+    },
+    inputProcessors: [conversationToolPolicy()],
+  });
+  const lookup = { calls: [{ name: 'lookup', args: {} }] };
+  edge.responses.push(lookup, lookup, lookup, { calls: [{ name: 'check', args: {} }] }, lookup, { text: 'Done.' });
+  const output = await agent.stream('Read.', { maxSteps: 7 });
+  await output.consumeStream();
+  assert.equal(names(edge.requests[3]).includes('lookup'), false);
+  assert.ok(names(edge.requests[3]).includes('check'));
+  assert.ok(names(edge.requests[4]).includes('lookup'));
+  assert.equal(attempts, 4);
+});
+
+test('identical writes share one execution, changed content and new runs still write', async t => {
+  const edge = await modelServer(t);
+  const writes = [];
+  const agent = new Agent({
+    id: 'writes',
+    name: 'Writes',
+    model: edge.model,
+    instructions: 'Save.',
+    tools: {
+      save_project_document: createTool({
+        id: 'save_project_document',
+        description: 'Save',
+        inputSchema: z.object({ content: z.string() }),
+        execute: async ({ content }) => {
+          writes.push(content);
+          return { saved: true };
+        },
+      }),
+    },
+    inputProcessors: [conversationToolPolicy()],
+  });
+  const save = content => ({ name: 'save_project_document', args: { content } });
+  edge.responses.push(
+    { calls: [save('A'), save('A')] },
+    { calls: [save('A')] },
+    { calls: [save('B')] },
+    { text: 'Done.' },
+    { calls: [save('B')] },
+    { text: 'Done.' },
+  );
+  await agent.generate('Save this.', { maxSteps: 5 });
+  await agent.generate('Save again.', { maxSteps: 3 });
+  assert.deepEqual(writes, ['A', 'B', 'B']);
+});
+
+test('a write with unknown outcome pauses for verification before an explicit retry', async t => {
+  const edge = await modelServer(t);
+  let attempts = 0;
+  const agent = new Agent({
+    id: 'check-write',
+    name: 'Write',
+    model: edge.model,
+    instructions: 'Save the report.',
+    tools: {
+      save_project_document: simpleTool('save_project_document', async () => {
+        if (++attempts === 1) throw new Error('Connection lost');
+        return 'saved';
+      }),
+      check: simpleTool('check', async () => 'missing'),
+    },
+    inputProcessors: [conversationToolPolicy()],
+  });
+  const save = { name: 'save_project_document', args: {} };
+  const check = { name: 'check', args: {} };
+  edge.responses.push({ calls: [save, check] }, { calls: [check] }, { calls: [save] }, { text: 'Done.' });
+  await agent.generate('Save it.', { maxSteps: 5 });
+  assert.equal(names(edge.requests[1]).includes(save.name), false);
+  assert.ok(names(edge.requests[1]).includes(check.name));
+  assert.ok(names(edge.requests[2]).includes(save.name));
+  assert.equal(attempts, 2);
+});
+
 test('agent mutations store first and last snapshots on the authenticated conversation turn', async t => {
   const fixture = await setup(t);
   await fixture.store.write('alice', '/draft.md', Buffer.from('before'));
@@ -163,6 +252,31 @@ for (const mode of ['generate', 'stream']) {
     assert.match(JSON.stringify(recalled.messages), /suggest_replies/);
   });
 }
+
+test('pending-only remaining tasks do not keep the loop running after delivery and suggestions', async t => {
+  const edge = await modelServer(t);
+  edge.responses.push(
+    { calls: [{ name: 'show_creative_work', args: {} }] },
+    { calls: [{ name: 'task_check', args: {} }] },
+    { calls: [{ name: 'suggest_replies', args: { replies: ['继续写剧本'] } }] },
+  );
+  const agent = new Agent({
+    id: 'pending-tasks',
+    name: 'pending-tasks',
+    model: edge.model,
+    instructions: 'Complete all required work.',
+    tools: {
+      suggest_replies: suggestRepliesTool,
+      show_creative_work: simpleTool('show_creative_work', async () => ({ work: 'Outline' })),
+      task_check: simpleTool('task_check', async () => ({
+        tasks: [{ status: 'completed' }, { status: 'completed' }, { status: 'pending' }],
+      })),
+    },
+    defaultOptions: { maxSteps: 5, onIterationComplete: finishSuggestedReplies },
+  });
+  await agent.generate('完成创作');
+  assert.equal(edge.requests.length, 3, 'a pending future step must not trigger another model request');
+});
 
 for (const scenario of ['mixed-tools', 'invalid-replies', 'no-delivery', 'failed-delivery', 'unfinished-tasks']) {
   test(`suggestions do not cut off required work: ${scenario}`, async t => {

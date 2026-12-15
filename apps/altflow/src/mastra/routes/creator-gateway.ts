@@ -9,6 +9,7 @@ import {
   RequestContext,
 } from '@mastra/core/request-context';
 import { registerApiRoute } from '@mastra/core/server';
+import type { MastraStorage } from '@mastra/core/storage';
 import { Memory } from '@mastra/memory';
 import { z } from 'zod';
 import { creatorLocaleKey, creatorLocaleSchema } from '../agents/creator-output-language';
@@ -52,7 +53,8 @@ const editableFile = /\.(md|markdown|mdx|txt|csv|json|log|ya?ml)$/i;
 function creatorFileEntry(file: UserFile) {
   const uploadId = /^\/uploads\/([^/]+)\/[^/]+$/.exec(file.path)?.[1];
   return {
-    id: fileId(file.path, String(file.updatedAt)),
+    id: file.id ?? fileId(file.path, String(file.updatedAt)),
+    editId: file.editId ?? fileId(file.path, String(file.updatedAt)),
     name: file.name,
     size: file.size,
     updatedAt: new Date(file.updatedAt).getTime(),
@@ -108,6 +110,7 @@ export async function creatorGatewayRoutes({
   accounts,
   agent,
   db,
+  storage,
   catalog,
   files,
   documents = new OfficeReader(files),
@@ -120,6 +123,7 @@ export async function creatorGatewayRoutes({
   accounts: ReturnType<typeof createAltFlowAuth>;
   agent: Agent;
   db: SqlClient;
+  storage: MastraStorage;
   catalog: ModelHubGateway;
   files: ConversationFiles;
   documents?: OfficeReader;
@@ -139,7 +143,13 @@ export async function creatorGatewayRoutes({
       const entries = new Map(
         (await files.list(owner))
           .filter(file => file.path.startsWith('/uploads/'))
-          .map(file => [fileId(file.path, String(file.updatedAt)), file]),
+          .flatMap(
+            file =>
+              [
+                [file.id ?? fileId(file.path, String(file.updatedAt)), file],
+                [fileId(file.path, String(file.updatedAt)), file],
+              ] as const,
+          ),
       );
       const attached: UserFile[] = [];
       for (const id of ids) {
@@ -209,6 +219,19 @@ export async function creatorGatewayRoutes({
         args: [id, thread, resource],
       })
     ).rows[0];
+  const persistedRunStatus = async (runId: unknown) => {
+    if (typeof runId !== 'string') return null;
+    const workflows = await storage.getStore('workflows');
+    if (!workflows) return null;
+    for (const workflowName of ['durable-agentic-loop', 'agentic-loop']) {
+      const status =
+        typeof workflows.loadWorkflowRunStatus === 'function'
+          ? await workflows.loadWorkflowRunStatus({ workflowName, runId })
+          : (await workflows.loadWorkflowSnapshot({ workflowName, runId }))?.status;
+      if (status) return status;
+    }
+    return null;
+  };
   const setState = (id: string, state: string) =>
     db.execute({
       sql: 'UPDATE creator_gateway_receipts SET state=?,updated_ms=? WHERE id=?',
@@ -234,9 +257,10 @@ export async function creatorGatewayRoutes({
     thread: string,
     resource: string,
     matches: (call: { toolCallId: string; toolName: string }) => boolean,
+    pageLimit = 3,
   ) => {
     let closed = 0;
-    for (let page = 0; page < 3; page++) {
+    for (let page = 0; page < pageLimit; page++) {
       const { messages, hasMore } = await memory.recall({
         threadId: thread,
         resourceId: resource,
@@ -290,6 +314,15 @@ export async function creatorGatewayRoutes({
         seen = await pendingQuestion();
       }
       if (seen.open) return;
+      const receipts = await db.execute({
+        sql: "SELECT run_id,state FROM creator_gateway_receipts WHERE thread=? AND resource=? AND state IN ('dispatching','accepted','suspended')",
+        args: [thread, resource],
+      });
+      for (const receipt of receipts.rows) {
+        const status = await persistedRunStatus(receipt.run_id);
+        if (status && !['success', 'failed', 'canceled'].includes(status)) return;
+        if (!status && ['dispatching', 'accepted'].includes(String(receipt.state))) return;
+      }
       const memory = await agent.getMemory({ requestContext: scopedContext(claims, resource) });
       if (!memory) return;
       const closed = await closeQuestions(memory, thread, resource, call => questionTools.has(call.toolName));
@@ -504,7 +537,8 @@ export async function creatorGatewayRoutes({
           return new Response(null, { status: 409 });
         return Response.json({ threadId: destination, title: existing.title });
       }
-      if (agent.getActiveThreadRunId({ threadId: thread, resourceId: resource }))
+      const activeRunId = agent.getActiveThreadRunId({ threadId: thread, resourceId: resource });
+      if (activeRunId && !(await awaitingUser(thread, resource, activeRunId)))
         return new Response(null, { status: 409 });
 
       const ids: string[] = [];
@@ -556,6 +590,18 @@ export async function creatorGatewayRoutes({
         metadata: { creatorProjectId: claims.projectId, creatorBranchOf: thread },
         options: { messageFilter: { messageIds: ids } },
       });
+      try {
+        await closeQuestions(
+          memory,
+          destination,
+          resource,
+          call => questionTools.has(call.toolName),
+          Number.POSITIVE_INFINITY,
+        );
+      } catch (error) {
+        await memory.deleteThread(destination);
+        throw error;
+      }
       return Response.json({ threadId: destination, title: cloned.title });
     }),
     route('subagents', 'GET', async ({ request, claims, thread, resource }) => {
@@ -669,10 +715,10 @@ export async function creatorGatewayRoutes({
       const id = new URL(request.url).searchParams.get('id');
       if (!id) return new Response(null, { status: 400 });
       return files.run({ owner: claims.userId, root: thread }, async () => {
-        const entry = (await files.list(claims.userId)).find(file => fileId(file.path, String(file.updatedAt)) === id);
+        const entry = await files.resolveId(claims.userId, id!);
         if (!entry) return new Response(null, { status: 404 });
-        const data = await files.read(claims.userId, entry.path);
-        return new Response(new Uint8Array(data), {
+        const snapshot = await files.snapshot(claims.userId, entry.path, entry.id);
+        return new Response(new Uint8Array(snapshot.data), {
           headers: {
             'Content-Type': 'application/octet-stream',
             'Content-Disposition': 'attachment',
@@ -685,7 +731,7 @@ export async function creatorGatewayRoutes({
       const id = new URL(request.url).searchParams.get('id');
       if (!attachmentId.safeParse(id).success) return new Response(null, { status: 400 });
       return files.run({ owner: claims.userId, root: thread }, async () => {
-        const entry = (await files.list(claims.userId)).find(file => fileId(file.path, String(file.updatedAt)) === id);
+        const entry = await files.resolveId(claims.userId, id!);
         if (!entry) return new Response(null, { status: 404 });
         const text = await documents.read(claims.userId, entry.path, request.signal);
         return Response.json({ text, format: 'text' }, { headers: { 'Cache-Control': 'private, no-store' } });
@@ -695,11 +741,19 @@ export async function creatorGatewayRoutes({
       const id = new URL(request.url).searchParams.get('id');
       if (!id) return new Response(null, { status: 400 });
       return files.run({ owner: claims.userId, root: thread }, async () => {
-        const entry = (await files.list(claims.userId)).find(file => fileId(file.path, String(file.updatedAt)) === id);
+        const entry = await files.resolveId(claims.userId, id!);
         if (!entry) return new Response(null, { status: 404 });
         if (!editableFile.test(entry.name) || entry.size > fileStructureLimit)
           return Response.json({ graph: null, reason: 'not-text' });
-        return Response.json(fileStructure(decodePlainText(await files.read(claims.userId, entry.path))));
+        const snapshot = await files.snapshot(claims.userId, entry.path, entry.id);
+        return Response.json(
+          {
+            ...fileStructure(decodePlainText(snapshot.data)),
+            utf8: Buffer.from(snapshot.data.toString('utf8')).equals(snapshot.data),
+            editId: snapshot.file.editId ?? fileId(snapshot.file.path, snapshot.file.updatedAt),
+          },
+          { headers: { 'Cache-Control': 'private, no-store' } },
+        );
       });
     }),
     route('file/update', 'POST', async ({ request, claims, thread }) => {
@@ -709,11 +763,10 @@ export async function creatorGatewayRoutes({
       if (data.length > editableFileLimit) return new Response(null, { status: 413 });
       if (!Buffer.from(data.toString('utf8')).equals(data)) return new Response(null, { status: 400 });
       return files.run({ owner: claims.userId, root: thread }, async () => {
-        const entry = (await files.list(claims.userId)).find(
-          file => fileId(file.path, String(file.updatedAt)) === id.data,
-        );
+        const entry = await files.resolveId(claims.userId, id.data);
         if (!entry) return new Response(null, { status: 409 });
         if (!creatorFileEntry(entry).editable) return new Response(null, { status: 415 });
+        if (!entry.aliasVersion || entry.aliasVersion !== entry.updatedAt) return new Response(null, { status: 409 });
         const saved = await files.write(claims.userId, entry.path, data, {
           expectedMtime: new Date(entry.updatedAt),
           mimeType: entry.mimeType,
@@ -750,7 +803,7 @@ export async function creatorGatewayRoutes({
           if (!previous.equals(data)) return new Response(null, { status: 409 });
           stored = await files.info(claims.userId, path);
         }
-        return Response.json({ id: fileId(stored.path, String(stored.updatedAt)), name });
+        return Response.json({ id: stored.id ?? fileId(stored.path, String(stored.updatedAt)), name });
       });
     }),
     route('allowance', 'POST', async ({ request, claims, thread, resource }) => {
@@ -770,26 +823,32 @@ export async function creatorGatewayRoutes({
       const row = await lookup(claims.operationId, thread, resource);
       if (!row) return new Response(null, { status: 404 });
       let state = String(row.state);
-      if (state === 'dispatching' && row.boot_id !== bootId && Number(row.updated_ms) < Date.now() - LEASE_MS) {
-        state = 'interrupted';
-        await setState(claims.operationId, state);
-      }
       if (
-        state === 'accepted' &&
+        ['dispatching', 'accepted'].includes(state) &&
         !outputWatchers.has(claims.operationId) &&
         Number(row.updated_ms) < Date.now() - LEASE_MS
       ) {
-        const running = agent.getActiveThreadRunId({ threadId: thread, resourceId: resource });
-        const { runs } = await agent.listSuspendedRuns({ threadId: thread, resourceId: resource });
-        if (running !== row.run_id) {
-          const run = runs.find(item => item.runId === row.run_id);
-          state = !run
-            ? 'interrupted'
-            : run.toolCalls.some(call => ['ask_user', 'submit_plan'].includes(call.toolName ?? ''))
-              ? 'suspended'
-              : state;
-          if (state !== 'accepted') await setState(claims.operationId, state);
+        const status = await persistedRunStatus(row.run_id);
+        const terminal =
+          status === 'success'
+            ? 'completed'
+            : status === 'canceled'
+              ? 'cancelled'
+              : status === 'failed'
+                ? 'interrupted'
+                : undefined;
+        if (terminal) {
+          await db.execute({
+            sql: "UPDATE creator_gateway_receipts SET state=?,updated_ms=? WHERE id=? AND state IN ('dispatching','accepted')",
+            args: [terminal, Date.now(), claims.operationId],
+          });
+        } else if (status === 'suspended' && (await awaitingUser(thread, resource, row.run_id))) {
+          await db.execute({
+            sql: "UPDATE creator_gateway_receipts SET state='suspended',updated_ms=? WHERE id=? AND state IN ('dispatching','accepted')",
+            args: [Date.now(), claims.operationId],
+          });
         }
+        state = String((await lookup(claims.operationId, thread, resource))?.state ?? state);
       }
       if (['interrupted', 'cancelled', 'suspended'].includes(state))
         await closeOrphanQuestions(claims, thread, resource);
@@ -880,7 +939,7 @@ export async function creatorGatewayRoutes({
           answer = {
             answer: reply.data.answer.trim(),
             attachments: resolved.files.map(file => ({
-              id: fileId(file.path, String(file.updatedAt)),
+              id: file.id ?? fileId(file.path, String(file.updatedAt)),
               name: file.name,
               path: file.path,
               mediaType: file.mimeType,
@@ -1066,7 +1125,7 @@ export async function creatorGatewayRoutes({
           if (!resolved.ok) return reject(resolved.status, resolved.error);
           await files.run({ owner: claims.userId, root: thread }, async () => {
             for (const file of resolved.files) {
-              displayAttachments.push({ id: fileId(file.path, String(file.updatedAt)), name: file.name });
+              displayAttachments.push({ id: file.id ?? fileId(file.path, String(file.updatedAt)), name: file.name });
               parts.push({ type: 'text', text: '<attachment>\n' + file.path + '\n</attachment>' });
               if (!nativeImageTypes.has(file.mimeType)) continue;
               const data = await files.read(claims.userId, file.path);

@@ -32,6 +32,7 @@ export interface SceneNode {
   body: string[];
   closed: boolean;
   title: string;
+  sourceRange?: { start: number; end: number };
   ending?: string;
   merge?: string;
   options: { id: string; label: string; target?: string }[];
@@ -58,16 +59,23 @@ export function parseScenes(script: string) {
   let episode = 0;
   let current: SceneNode | undefined;
   let interaction: SceneNode | undefined;
-  for (const { text: line } of scriptLines(script).lines) {
+  const offsets = [0];
+  for (const match of script.matchAll(/\n/g)) offsets.push(match.index! + 1);
+  const closeSource = (line: number) => {
+    if (current?.sourceRange) current.sourceRange.end = offsets[line - 1] ?? script.length;
+  };
+  for (const { text: line, line: sourceLine } of scriptLines(script).lines) {
     if (!line) continue;
     const ep = line.match(EPISODE);
     if (ep && !SCENE.test(line)) {
+      closeSource(sourceLine);
       episode = Number(ep[1] ?? ep[2]);
       current = undefined;
       interaction = undefined;
       continue;
     }
     if (EPISODE_END.test(line)) {
+      closeSource(sourceLine);
       current = undefined;
       interaction = undefined;
       continue;
@@ -87,7 +95,9 @@ export function parseScenes(script: string) {
     }
     const scene = line.match(SCENE);
     if (scene) {
+      closeSource(sourceLine);
       current = {
+        sourceRange: { start: offsets[sourceLine - 1] ?? 0, end: script.length },
         key: scene[3] ? `${scene[1]}-${scene[2]}-${scene[3]}` : `${scene[1]}-${scene[2]}`,
         episode: Number(scene[1]) || episode,
         index: Number(scene[2]),

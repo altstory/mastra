@@ -29,6 +29,25 @@ test('common model JSON mistakes are repaired into an object', () => {
   );
 });
 
+test('task text keeps the file path, embedded JSON and following tasks', () => {
+  const input =
+    '{"tasks":[{"id":"ep5_outline","content":"她打开 C:\\\\story\\\\草稿，屏幕显示 {"结局":"重逢"}）","status":"in_progress"},{"id":"ep5_revise","content":"改稿","status":"pending"}]}';
+  assert.deepEqual(JSON.parse(repairToolCallInput(input, 'task_write')), {
+    tasks: [
+      { id: 'ep5_outline', content: '她打开 C:\\story\\草稿，屏幕显示 {"结局":"重逢"}）', status: 'in_progress' },
+      { id: 'ep5_revise', content: '改稿', status: 'pending' },
+    ],
+  });
+});
+
+test('quoted snippets stay literal across arrays, escaped dialogue and nested braces', () => {
+  const input = '{"question":"他说\\"看这里\\"\\n["甲","乙"] 或 { "值": ["}","{"] }？","options":["甲","乙"]}';
+  assert.deepEqual(JSON.parse(repairToolCallInput(input, 'ask_user')), {
+    question: '他说"看这里"\n["甲","乙"] 或 { "值": ["}","{"] }？',
+    options: ['甲', '乙'],
+  });
+});
+
 test('input that cannot become an object is left for the model to retry', () => {
   for (const hopeless of ['', 'not json at all', '[1,2,3]', '"just a string"', '42']) {
     assert.equal(repairToolCallInput(hopeless), hopeless);

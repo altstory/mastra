@@ -15,8 +15,8 @@ import { ShortcutHint } from '@/ds/components/Kbd/shortcut-hint';
 import { IconChainLink3 } from '@/ds/icons/central/IconChainLink3';
 import { IconCodeBrackets } from '@/ds/icons/central/IconCodeBrackets';
 import { overlaySurfaceStyle } from '@/ds/primitives/raised-surface';
-import { keyboardShortcutLabel, useIsApplePlatform } from '@/hooks/use-keyboard-shortcut-label';
-import { t as studioT, useLocale } from '@/lib/i18n';
+import { useIsApplePlatform } from '@/hooks/use-keyboard-shortcut-label';
+import { t as studioT } from '@/lib/i18n';
 
 import { cn } from '@/lib/utils';
 

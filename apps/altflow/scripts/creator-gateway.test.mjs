@@ -150,6 +150,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
     accounts,
     agent,
     db,
+    storage: f.storage,
     catalog,
     files,
     subagents: tree.runtime,
@@ -210,6 +211,47 @@ test('signed creator admission, native thread delivery and billed model usage sh
   const assertStatus = async (response, status) =>
     assert.equal(response.status, status, response.status === status ? undefined : await response.clone().text());
   await assertStatus(await request('/creator-gateway/catalog', { signed: false }), 401);
+  // A different worker owns this receipt; local absence is not evidence of failure.
+  const foreignOperation = randomUUID();
+  const foreignRun = randomUUID();
+  await db.execute({
+    sql: "INSERT INTO creator_gateway_receipts VALUES (?,?,?,'accepted',?,'{}','another-worker','m','off','h',?)",
+    args: [foreignOperation, threadId, resourceId, foreignRun, Date.now() - 60_000],
+  });
+  assert.equal(
+    (await (await request('/creator-gateway/operation', { operation: foreignOperation })).json()).state,
+    'accepted',
+  );
+  const remoteWorkflows = await f.storage.getStore('workflows');
+  const remoteSnapshot = status => ({
+    runId: foreignRun,
+    status,
+    value: {},
+    context: {},
+    activePaths: [],
+    serializedStepGraph: [],
+    waitingPaths: {},
+    suspendedPaths: {},
+  });
+  await remoteWorkflows.persistWorkflowSnapshot({
+    workflowName: 'agentic-loop',
+    runId: foreignRun,
+    snapshot: remoteSnapshot('running'),
+  });
+  assert.equal(
+    (await (await request('/creator-gateway/operation', { operation: foreignOperation })).json()).state,
+    'accepted',
+  );
+  await remoteWorkflows.persistWorkflowSnapshot({
+    workflowName: 'agentic-loop',
+    runId: foreignRun,
+    snapshot: remoteSnapshot('success'),
+  });
+  assert.equal(
+    (await (await request('/creator-gateway/operation', { operation: foreignOperation })).json()).state,
+    'completed',
+  );
+
   const productCatalog = await request('/creator-gateway/catalog');
   await assertStatus(productCatalog, 200);
   const { defaultModelId, models } = await productCatalog.json();
@@ -264,6 +306,13 @@ test('signed creator admission, native thread delivery and billed model usage sh
       await until(() => streamed.includes(firstFragment));
       await until(() => streamed.includes('她沿着走廊往前走'));
       assert.ok(!streamed.includes('都已经走过长桥'));
+      await assertStatus(
+        await request('/creator-gateway/branch', {
+          method: 'POST',
+          body: { destination: 'fc_' + randomUUID(), throughMessageId: '' },
+        }),
+        409,
+      );
       return result;
     } finally {
       finishReply.resolve();
@@ -639,6 +688,42 @@ test('signed creator admission, native thread delivery and billed model usage sh
   ];
 
   const plain = await askQuestion('Plain string answer');
+  await t.test('copies a conversation waiting for an answer without inheriting or consuming its question', async () => {
+    const destination = 'fc_' + randomUUID();
+    const branchInput = { destination, throughMessageId: '' };
+    const copy = () => request('/creator-gateway/branch', { method: 'POST', body: branchInput });
+    const receipt = await copy();
+    await assertStatus(receipt, 200);
+    assert.deepEqual(await (await copy()).json(), await receipt.json());
+    assert.equal((await agent.listSuspendedRuns({ threadId, resourceId })).runs.length, 1);
+    const history = await request('/memory/threads/free:' + destination + '/messages?agentId=creator-agent', {
+      conversation: destination,
+    });
+    await assertStatus(history, 200);
+    const copied = (await history.json()).messages;
+    const question = copied
+      .flatMap(message => message.content.parts)
+      .find(part => part.type === 'tool-invocation' && part.toolInvocation.toolCallId === plain.toolCallId);
+    assert.equal(question?.toolInvocation.state, 'result');
+    assert.equal((await agent.listSuspendedRuns({ threadId: 'free:' + destination, resourceId })).runs.length, 0);
+    const operation = randomUUID();
+    await assertStatus(
+      await request('/creator-gateway/send', {
+        method: 'POST',
+        conversation: destination,
+        operation,
+        body: { ...body, threadId: 'free:' + destination, message: { contents: 'Continue the independent copy' } },
+      }),
+      200,
+    );
+    await until(
+      async () =>
+        (await (await request('/creator-gateway/operation', { conversation: destination, operation })).json()).state ===
+        'completed',
+    );
+    assert.match(JSON.stringify(chatRequests().at(-1).body.messages), /Continue the independent copy/);
+    assert.equal((await agent.listSuspendedRuns({ threadId, resourceId })).runs.length, 1);
+  });
   await assertStatus(await plain.answer('   '), 422);
   await assertStatus(await plain.answer(['First']), 422);
   await assertStatus(await plain.answer('Plain choice'), 200);
@@ -948,7 +1033,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
   assert.equal(script.path, '/projects/测试/03-剧本.md');
   const downloaded = await request('/creator-gateway/file?id=' + script.id);
   assert.equal(await downloaded.text(), interactiveScriptFormat + '\n');
-  const editPath = '/creator-gateway/file/update?id=' + script.id;
+  const editPath = '/creator-gateway/file/update?id=' + script.editId;
   const editedText = '第01集 灯塔\n△灯亮了。\n程漪：走吧。\n';
   const edit = (options = {}) => request(editPath, { method: 'POST', body: editedText, ...options });
   await assertStatus(await edit({ signed: false }), 401);
@@ -958,7 +1043,8 @@ test('signed creator admission, native thread delivery and billed model usage sh
   await assertStatus(saved, 200);
   const newVersion = await saved.json();
   assert.equal(newVersion.path, script.path);
-  assert.notEqual(newVersion.id, script.id);
+  assert.equal(newVersion.id, script.id);
+  assert.notEqual(newVersion.editId, script.editId);
   await assertStatus(await edit({ body: 'stale' }), 409);
   assert.equal(await (await request('/creator-gateway/file?id=' + newVersion.id)).text(), editedText);
   const updated = await request('/memory/threads/' + threadId + '/messages?agentId=creator-agent');
@@ -1430,7 +1516,14 @@ test('signed creator admission, native thread delivery and billed model usage sh
           method: 'POST',
           operation,
           conversation,
-          body: { threadId: thread, resourceId, approved: true, toolCallId: 'repro-question', resumeData: 'First', locale: 'zh' },
+          body: {
+            threadId: thread,
+            resourceId,
+            approved: true,
+            toolCallId: 'repro-question',
+            resumeData: 'First',
+            locale: 'zh',
+          },
         }),
         200,
       );
@@ -1439,7 +1532,13 @@ test('signed creator admission, native thread delivery and billed model usage sh
         method: 'POST',
         operation,
         conversation,
-        body: { ...body, threadId: thread, expectedRunId: runId, steerId: randomUUID(), message: { contents: 'Steer now' } },
+        body: {
+          ...body,
+          threadId: thread,
+          expectedRunId: runId,
+          steerId: randomUUID(),
+          message: { contents: 'Steer now' },
+        },
       });
       await assertStatus(steered, 200);
       assert.equal((await steered.json()).runId, runId);

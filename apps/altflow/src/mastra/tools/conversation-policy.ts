@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import type { ProcessInputStepArgs, ProcessLLMRequestArgs } from '@mastra/core/processors';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
+import { fileMutation } from '../services/turn-file-changes';
+import { isRecord } from './encoded-json';
 import { suggestedRepliesSchema } from './suggest-replies';
 
 const tag = 'altflow-conversation-tools';
@@ -31,6 +33,16 @@ function canonical(value: unknown): unknown {
   return value;
 }
 
+function writeKey(name: string, input: unknown) {
+  return createHash('sha256')
+    .update(JSON.stringify([name, canonical(input)]))
+    .digest('hex');
+}
+
+function executionFailed(output: unknown) {
+  return isRecord(output) && (output.type === 'error-text' || output.type === 'error-json');
+}
+
 function requestedText(args: ProcessInputStepArgs) {
   return (
     [...args.messageList.get.input.db()]
@@ -52,6 +64,7 @@ function requestedText(args: ProcessInputStepArgs) {
 
 /** Per-run scope keeps the original transcript intact and spill lookup private to its prompt. */
 export function conversationToolPolicy() {
+  const writes = new WeakMap<Record<string, unknown>, { key: string; result: Promise<unknown> }>();
   const spilledByRun = new WeakMap<Record<string, unknown>, Map<string, string>>();
   const input = z.object({ id: z.string().regex(/^[a-f0-9]{32}$/), offset: z.number().int().nonnegative().default(0) });
 
@@ -106,7 +119,7 @@ export function conversationToolPolicy() {
         return true;
       };
       const tools = Object.fromEntries(Object.entries(args.tools ?? {}).filter(([name]) => allowed(name)));
-      const activeTools = args.activeTools?.filter(allowed);
+      let activeTools = args.activeTools?.filter(allowed);
       let spilled = spilledByRun.get(args.state);
       if (!spilled) {
         spilled = new Map();
@@ -148,7 +161,41 @@ export function conversationToolPolicy() {
         );
       }
       const last = calls.at(-1);
-      if (last && args.steps.at(-1)?.toolResults?.some(result => result.toolCallId === last.toolCallId)) {
+      const previousWrite = writes.get(args.state);
+      if (
+        previousWrite &&
+        (!last || !fileMutation.test(last.toolName) || writeKey(last.toolName, last.input) !== previousWrite.key)
+      )
+        writes.delete(args.state);
+      for (const [name, tool] of Object.entries(tools)) {
+        if (
+          !fileMutation.test(name) ||
+          !tool ||
+          typeof tool !== 'object' ||
+          !('execute' in tool) ||
+          typeof tool.execute !== 'function'
+        )
+          continue;
+        const execute = tool.execute;
+        tools[name] = {
+          ...tool,
+          execute: (...input: unknown[]) => {
+            const key = writeKey(name, input[0]);
+            const prior = writes.get(args.state);
+            if (prior?.key === key) return prior.result;
+            const result = Promise.resolve().then(() => execute.apply(tool, input));
+            writes.set(args.state, { key, result });
+            return result;
+          },
+        };
+      }
+      const recent = args.steps.at(-1)?.toolResults ?? [];
+      const paused = new Set(
+        recent
+          .filter(result => fileMutation.test(result.toolName) && executionFailed(result.output))
+          .map(result => result.toolName),
+      );
+      if (last && recent.some(result => result.toolCallId === last.toolCallId)) {
         const key = JSON.stringify([last.toolName, canonical(last.input)]);
         let repeats = 0;
         for (let i = calls.length - 1; i >= 0; i--) {
@@ -156,12 +203,31 @@ export function conversationToolPolicy() {
           if (JSON.stringify([call.toolName, canonical(call.input)]) !== key) break;
           repeats++;
         }
-        if ([3, 5, 8].includes(repeats)) {
+        const failures = new Set(
+          args.steps
+            .slice(-3)
+            .flatMap(step =>
+              (step.toolResults ?? [])
+                .filter(result => executionFailed(result.output))
+                .map(result => result.toolCallId),
+            ),
+        );
+        if (repeats >= 3 && calls.slice(-3).every(call => failures.has(call.toolCallId))) {
+          paused.add(last.toolName);
+        } else if ([3, 5, 8].includes(repeats)) {
           args.messageList.addSystem(
             `The same tool and arguments were just called ${repeats} times in succession. Check its most recent result. Continue with a different action, or report what is blocking progress.`,
             tag,
           );
         }
+      }
+      if (paused.size) {
+        for (const name of paused) delete tools[name];
+        activeTools = activeTools?.filter(name => !paused.has(name));
+        args.messageList.addSystem(
+          `Unavailable for this step after execution errors: ${[...paused].join(', ')}. Check the current state before another write. Try a different action or explain what failed.`,
+          tag,
+        );
       }
       return { tools, ...(activeTools ? { activeTools } : {}) };
     },

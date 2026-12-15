@@ -12,6 +12,7 @@ const nodeSchema = z.object({
   episode: z.number(),
   title: z.string(),
   summary: z.string().optional(),
+  sourceRange: z.object({ start: z.number().int().nonnegative(), end: z.number().int().nonnegative() }).optional(),
   options: z.array(z.object({ id: z.string(), label: z.string(), toNode: z.string().optional() })).optional(),
 });
 const edgeSchema = z.object({ from: z.string(), to: z.string(), label: z.string().optional() });
@@ -38,6 +39,7 @@ export function buildBranchGraph(script: string) {
     const summary = scene.body.find(line => !NON_NARRATIVE.test(line));
     return {
       id: scene.key,
+      sourceRange: scene.sourceRange,
       kind,
       episode: scene.episode,
       title: scene.ending ?? scene.title,

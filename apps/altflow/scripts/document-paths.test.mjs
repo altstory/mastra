@@ -35,8 +35,11 @@ test('a completed draft is saved by path without duplicating files or crossing c
     await files.write('alice', input.sourcePath, Buffer.from(content));
     const saved = await tool.execute(input, ctx);
     assert.equal((await files.read('alice', saved.path)).toString(), content);
+    await assert.rejects(() => files.read('alice', input.sourcePath), 'saved draft is consumed');
+    await files.write('alice', input.sourcePath, Buffer.from(content));
     const retried = await tool.execute(input, ctx);
     assert.equal(retried.path, saved.path);
+    await files.write('alice', input.sourcePath, Buffer.from(content));
     const invalid = await tool.execute({ ...input, content: 'must not replace draft' }, ctx);
     assert.equal(invalid.error, true);
     assert.equal((await files.read('alice', saved.path)).toString(), content);

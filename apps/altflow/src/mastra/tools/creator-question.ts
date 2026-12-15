@@ -1,3 +1,4 @@
+import { questionRetryKey, recoveryEvent } from '../agents/tool-input-recovery';
 import { toolIdentity } from '@mastra/altflow-tools';
 import { askUserTool, createTool, validateToolInput } from '@mastra/core/tools';
 import { toStandardSchema } from '@mastra/schema-compat/schema';
@@ -162,6 +163,7 @@ export function createCreatorQuestionTool(files?: { read(owner: string, path: st
         const shown = findShownWork(context?.agent, input.previewId);
         if (!shown) {
           return {
+            code: 'INVALID_TOOL_REFERENCE',
             content: `找不到 id 为 ${input.previewId} 的已展示作品。请先调用 show_creative_work 展示作品，再用它返回的 id 作为 previewId 提问。`,
             isError: true,
           };
@@ -182,7 +184,16 @@ export function createCreatorQuestionTool(files?: { read(owner: string, path: st
           agent: agent && {
             ...agent,
             resumeData: plainAnswer,
-            suspend: (payload, options) => agent.suspend({ ...payload, title, context: reason, preview }, options),
+            suspend: async (payload, options) => {
+              const suspended = await agent.suspend({ ...payload, title, context: reason, preview }, options);
+              const retry = context.requestContext?.getRaw(questionRetryKey) as
+                { runId: string; failure: Parameters<typeof recoveryEvent>[1] } | undefined;
+              if (retry && retry.runId === agent.runId && context.writer) {
+                context.requestContext?.delete(questionRetryKey);
+                await context.writer.custom(recoveryEvent(retry.runId, retry.failure, 'recovered', agent.toolCallId));
+              }
+              return suspended;
+            },
           },
         },
       );

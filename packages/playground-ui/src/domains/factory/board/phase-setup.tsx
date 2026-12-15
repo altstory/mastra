@@ -96,7 +96,7 @@ export function PhaseSetupHoverCard({
   return (
     <HoverCard handle={handle}>
       {({ payload }) => {
-        const content = payload === undefined ? null : children(payload);
+        const content = typeof payload === 'string' ? children(payload) : null;
         if (!content) return null;
         return (
           <HoverCardContent
