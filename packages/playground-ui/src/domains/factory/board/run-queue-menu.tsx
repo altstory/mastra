@@ -6,45 +6,55 @@ import { t as studioT, useLocale } from '@/lib/i18n';
 
 export interface RunQueueMenuRun {
   id: string;
-  position: number;
+  /** Its place in its lane's queue; a run already going has none. */
+  position?: number;
   title: string;
   details: string[];
-  queuedSince: { dateTime: string; label: string };
+  /** Since when it waits; a run already going has none. */
+  queuedSince?: { dateTime: string; label: string };
   /** Opens the card; a run whose card left the board has none. */
   href?: string;
 }
 
 export interface RunQueueMenuProps {
+  /** Runs going now, on every server and host. */
+  runningCount?: number;
   queuedCount: number;
+  /** Runs going, oldest first; may list fewer than `runningCount`. */
+  running?: RunQueueMenuRun[];
   replies: RunQueueMenuRun[];
   automated: RunQueueMenuRun[];
-  /** Accessible summary of what runs right now, appended to the count. */
-  running?: string;
-  /** Slot usage lines; omitted when the host runs no Factory work. */
+  /** Slot usage lines; omitted when the host does not report its run slots. */
   slotLines?: string[];
   LinkComponent?: LinkComponent;
 }
 
 /**
- * How many runs wait for a run slot, opening the list oldest first: people's
- * replies first, since they are claimed ahead of automated runs.
+ * How many runs are going and how many wait, opening the list: the runs going, then the waiting
+ * ones oldest first, people's replies first, since they are claimed ahead of automated runs.
  */
 export function RunQueueMenu({
+  runningCount = 0,
   queuedCount,
+  running = [],
   replies,
   automated,
-  running = '',
   slotLines = [],
   LinkComponent: Link = 'a',
 }: RunQueueMenuProps) {
   useLocale();
-  if (queuedCount === 0) return null;
-  const unlisted = queuedCount - replies.length - automated.length;
+  if (runningCount === 0 && queuedCount === 0) return null;
+  const unlistedRunning = runningCount - running.length;
+  const unlistedQueued = queuedCount - replies.length - automated.length;
+  const counts = [
+    ...(runningCount > 0 ? [studioT('{value0} running', { value0: runningCount })] : []),
+    ...(queuedCount > 0 ? [studioT('{value0} queued', { value0: queuedCount })] : []),
+  ];
 
   const renderRun = (run: RunQueueMenuRun) => {
     const row = (
       <>
-        <span className="w-7 shrink-0 tabular-nums">#{run.position}</span>
+        <span className="w-7 shrink-0 tabular-nums">{run.position === undefined ? null : `#${run.position}`}</span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate">{run.title}</span>
           <span className="flex min-w-0 gap-2">
@@ -53,9 +63,11 @@ export function RunQueueMenu({
                 {detail}
               </Txt>
             ))}
-            <Txt as="time" variant="caption" tone="muted" className="shrink-0" dateTime={run.queuedSince.dateTime}>
-              {run.queuedSince.label}
-            </Txt>
+            {run.queuedSince && (
+              <Txt as="time" variant="caption" tone="muted" className="shrink-0" dateTime={run.queuedSince.dateTime}>
+                {run.queuedSince.label}
+              </Txt>
+            )}
           </span>
         </span>
       </>
@@ -76,25 +88,30 @@ export function RunQueueMenu({
       <DropdownMenu.Trigger
         variant="ghost"
         size="sm"
-        aria-label={studioT('{value0} queued{value1}', { value0: queuedCount, value1: running })}
-        tooltip={slotLines[0] ?? studioT('Runs waiting for a run slot')}
+        aria-label={counts.join(', ')}
+        tooltip={slotLines[0] ?? studioT('Runs going and runs waiting for a run slot')}
       >
         <IconHourglass aria-hidden />
-        <span className="tabular-nums">
-          {queuedCount} {studioT('queued')}
-        </span>
+        {counts.map(count => (
+          <span key={count} className="tabular-nums">
+            {count}
+          </span>
+        ))}
       </DropdownMenu.Trigger>
       <DropdownMenu.Content align="end" className="w-[min(24rem,calc(100vw-1.5rem))]">
+        {running.length > 0 && <DropdownMenu.Label>{studioT('Running')}</DropdownMenu.Label>}
+        {running.map(renderRun)}
+        {unlistedRunning > 0 && (
+          <DropdownMenu.Label>{studioT('And {value0} more running', { value0: unlistedRunning })}</DropdownMenu.Label>
+        )}
         {replies.length > 0 && <DropdownMenu.Label>{studioT('Replies waiting')}</DropdownMenu.Label>}
         {replies.map(renderRun)}
         {automated.length > 0 && (
           <DropdownMenu.Label>{studioT('Waiting for a run slot, oldest first')}</DropdownMenu.Label>
         )}
         {automated.map(renderRun)}
-        {unlisted > 0 && (
-          <DropdownMenu.Label>
-            {studioT('And')} {unlisted} {studioT('more')}
-          </DropdownMenu.Label>
+        {unlistedQueued > 0 && (
+          <DropdownMenu.Label>{studioT('And {value0} more waiting', { value0: unlistedQueued })}</DropdownMenu.Label>
         )}
         {slotLines.length > 0 && (
           <>

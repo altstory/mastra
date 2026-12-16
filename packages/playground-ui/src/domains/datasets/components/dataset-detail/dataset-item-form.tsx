@@ -1,16 +1,19 @@
 'use client';
 
 import type { DatasetItem, UpdateDatasetItemParams } from '@mastra/client-js';
+import { useState } from 'react';
 import { useDatasetItemDraft } from '../../hooks/use-dataset-item-draft';
 import { parseJsonField, parseObjectField, parseToolMocksField, parseTrajectoryField } from '../../utils/item-fields';
 import type { ItemFieldError } from '../../utils/item-fields';
 import { DatasetItemFields } from '../dataset-item-fields-compound';
 import { Button } from '@/ds/components/Button';
+import { Notice } from '@/ds/components/Notice';
 import { Txt } from '@/ds/components/Txt';
 import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
 import { IconPencil } from '@/ds/icons/central/IconPencil';
 import { usePendingAction } from '@/hooks/use-pending-action';
+import { useLinkComponent } from '@/lib/framework';
 import { t as studioT } from '@/lib/i18n';
 import { toast } from '@/utils/toast';
 
@@ -18,6 +21,7 @@ import { toast } from '@/utils/toast';
 export type DatasetItemChanges = Omit<UpdateDatasetItemParams, 'datasetId' | 'itemId'>;
 
 interface ItemDraft {
+  expectedItemVersion: number;
   input: string;
   groundTruth: string;
   metadata: string;
@@ -30,6 +34,7 @@ interface ItemDraft {
 const toText = (value: unknown) => (value == null ? '' : JSON.stringify(value, null, 2));
 
 const draftOf = (item: DatasetItem): ItemDraft => ({
+  expectedItemVersion: item.datasetVersion,
   input: JSON.stringify(item.input, null, 2),
   groundTruth: toText(item.groundTruth),
   metadata: toText(item.metadata),
@@ -74,11 +79,20 @@ export interface DatasetItemEditFormProps {
   onDone: () => void;
 }
 
+function revealActions(element: HTMLDivElement | null) {
+  element?.scrollIntoView?.({ block: 'nearest' });
+}
+
 /** Edits a dataset item's payloads as JSON. */
 export function DatasetItemEditForm({ item, onSave, onDone }: DatasetItemEditFormProps) {
   const { draft, edit, errors, refuse, showApiErrors } = useDatasetItemDraft(() => draftOf(item));
+  const [versionError, setVersionError] = useState<'conflict' | 'unsupported'>();
   const saving = usePendingAction(onSave, {
     onError: error => {
+      if (error instanceof Error && 'status' in error) {
+        if (error.status === 409) return setVersionError('conflict');
+        if (error.status === 501) return setVersionError('unsupported');
+      }
       if (showApiErrors(error)) return;
       toast.error(
         studioT('Failed to update item: {value0}', {
@@ -91,7 +105,11 @@ export function DatasetItemEditForm({ item, onSave, onDone }: DatasetItemEditFor
   const save = async () => {
     const parsed = parseDraft(draft);
     if ('error' in parsed) return refuse(parsed.error);
-    if (await saving.run(parsed.changes)) {
+    const changes =
+      versionError === 'unsupported'
+        ? parsed.changes
+        : { ...parsed.changes, expectedItemVersion: draft.expectedItemVersion };
+    if (await saving.run(changes)) {
       toast.success(studioT('Item updated successfully'));
       onDone();
     }
@@ -127,14 +145,22 @@ export function DatasetItemEditForm({ item, onSave, onDone }: DatasetItemEditFor
           <DatasetItemFields.Metadata value={draft.metadata} onChange={edit('metadata')} />
         </DatasetItemFields>
 
-        <div className="flex gap-2 pt-4">
+        {versionError === 'conflict' && <ItemVersionConflict item={item} />}
+        {versionError === 'unsupported' && (
+          <Notice variant="warning" role="alert" title="Version checks unavailable">
+            Upgrade @mastra/core and use a storage adapter that supports version checks. Saving without checking could
+            overwrite someone else’s changes.
+          </Notice>
+        )}
+        <div ref={versionError ? revealActions : undefined} className="flex flex-wrap gap-2 pt-4">
           <Button
             icon={<IconCheckmark2Medium />}
             variant="primary"
             onClick={() => void save()}
             loading={saving.isRunning}
+            disabled={versionError === 'conflict'}
           >
-            {studioT('Save changes')}
+            {studioT(versionError === 'unsupported' ? 'Save without checking' : 'Save changes')}
           </Button>
           <Button icon={<IconCrossMedium />} onClick={onDone} disabled={saving.isRunning}>
             {studioT('Cancel')}
@@ -142,5 +168,26 @@ export function DatasetItemEditForm({ item, onSave, onDone }: DatasetItemEditFor
         </div>
       </div>
     </>
+  );
+}
+
+function ItemVersionConflict({ item }: { item: DatasetItem }) {
+  const { Link, paths } = useLinkComponent();
+  const itemHref = paths.datasetItemLink(item.datasetId, item.id);
+  return (
+    <Notice
+      variant="warning"
+      role="alert"
+      title="This item changed while you were editing"
+      action={
+        itemHref && (
+          <Notice.Button render={<Link href={itemHref} target="_blank" rel="noopener noreferrer" />}>
+            View latest version in a new tab
+          </Notice.Button>
+        )
+      }
+    >
+      Your draft is still here. Copy any changes you want to keep before reopening the item.
+    </Notice>
   );
 }

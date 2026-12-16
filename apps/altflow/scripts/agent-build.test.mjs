@@ -47,7 +47,7 @@ test('Studio development retains the full CLI and UI builds', () => {
   assert.ok(!ids.includes('mastra#build:agent'));
 });
 
-test('Hono adapter tests retain their test suite and MCP UI dependencies', () => {
+test('Hono adapter tests retain their test suite without the removed MCP UI package', () => {
   const plan = JSON.parse(
     execFileSync(
       process.env.ALTFLOW_TURBO_BIN ?? 'pnpm',
@@ -62,12 +62,8 @@ test('Hono adapter tests retain their test suite and MCP UI dependencies', () =>
     ),
   );
   const ids = plan.tasks.map(task => task.taskId);
-  for (const required of [
-    '@mastra/hono#test',
-    '@mastra/hono#build',
-    '@mastra/server-adapters-test-suite#build',
-    '@mastra/mcp-apps-components#build',
-  ]) {
+  for (const required of ['@mastra/hono#test', '@mastra/hono#build', '@mastra/server-adapters-test-suite#build']) {
     assert.ok(ids.includes(required), `Missing adapter test dependency: ${required}`);
   }
+  assert.ok(!ids.some(id => id.startsWith('@mastra/mcp-apps-components#')));
 });

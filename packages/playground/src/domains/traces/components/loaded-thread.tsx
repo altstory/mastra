@@ -1,8 +1,8 @@
-import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 import { ThreadTrace } from '@mastra/playground-ui/domains/traces/components/thread-trace';
 import type { ThreadTraceSelectedSpan } from '@mastra/playground-ui/domains/traces/components/thread-trace';
 import { getTraceRootSpan } from '@mastra/playground-ui/domains/traces/components/trace-thread-context';
 import { useStudioTraceNavigation } from '@mastra/playground-ui/domains/traces/hooks/use-studio-trace-navigation';
+import { t as studioT } from '@mastra/playground-ui/lib/i18n';
 import { useThreadTraceSpans, useTraceSpans } from '@mastra/react/hooks/traces';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -61,30 +61,25 @@ export function LoadedThread({
       spanDetail={<ThreadSpanDetail />}
     >
       {olderTurns}
-      {turns.map((turn, index) => {
-        const rootSpanId = getTraceRootSpan(turn.spans)?.spanId;
-        return (
-          <ThreadTrace.Row
-            key={turn.traceId}
-            traceId={turn.traceId}
-            label={studioT('Turn {value0}', { value0: index + 1 })}
-            link={<ThreadTrace.TraceLink />}
-            messages={<ThreadTurnMessages traceId={turn.traceId} />}
-            feedback={turnFeedback?.(turn.traceId)}
-            scores={
-              rootSpanId && (
-                <TurnScores
-                  key={turn.traceId}
-                  traceId={turn.traceId}
-                  spanId={rootSpanId}
-                  onScoreSelect={scoreId => onOpenScore(turn.traceId, scoreId)}
-                />
-              )
-            }
-            spans={<ThreadTurnSpans traceId={turn.traceId} />}
-          />
-        );
-      })}
+      {turns.map((turn, index) => (
+        <ThreadTrace.Row
+          key={turn.traceId}
+          traceId={turn.traceId}
+          label={studioT('Turn {value0}', { value0: index + 1 })}
+          link={<ThreadTrace.TraceLink />}
+          messages={<ThreadTurnMessages traceId={turn.traceId} />}
+          feedback={turnFeedback?.(turn.traceId)}
+          scores={
+            <TurnScores
+              key={turn.traceId}
+              traceId={turn.traceId}
+              rootSpanId={getTraceRootSpan(turn.spans)?.spanId}
+              onScoreSelect={scoreId => onOpenScore(turn.traceId, scoreId)}
+            />
+          }
+          spans={<ThreadTurnSpans traceId={turn.traceId} />}
+        />
+      ))}
     </ThreadTrace>
   );
 }

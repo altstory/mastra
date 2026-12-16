@@ -11,6 +11,7 @@ import { ComparisonDatasetVersion } from '@/domains/experiments/components/compa
 import {
   costDeltaFormatter,
   diff,
+  formatCostLabel,
   formatCostValue,
   formatDurationDelta,
   formatScore,
@@ -28,9 +29,9 @@ import { IconHistory } from '@/ds/icons/central/IconHistory';
 import { IconTarget } from '@/ds/icons/central/IconTarget';
 import { ScorersIcon } from '@/ds/icons/ScorersIcon';
 import { useLinkComponent } from '@/lib/framework';
+import { t as studioT, useLocale } from '@/lib/i18n';
 import { formatDate } from '@/utils/date-format';
 import { formatDuration } from '@/utils/duration';
-import { t as studioT, useLocale } from '@/lib/i18n';
 
 export interface ComparisonSideSummaryProps {
   role: ComparisonRole;
@@ -42,7 +43,7 @@ export interface ComparisonSideSummaryProps {
   baselineMetrics?: ComparisonSideMetrics;
   /** Highlights the dataset version when this experiment disagrees with the baseline on it. */
   versionMismatch?: boolean;
-  /** Shows the total cost and tokens lines. False when the observability storage cannot serve metrics. */
+  /** Shows the cost, judge cost and tokens lines. False when the observability storage cannot serve metrics. */
   showUsage?: boolean;
 }
 
@@ -126,13 +127,26 @@ export function ComparisonSideSummary({
           {
             id: 'total-cost',
             icon: <IconCoins />,
-            label: studioT('Total cost'),
+            label: formatCostLabel(experiment?.targetType ?? undefined),
             value: formatCostValue(usage.cost, usage.costUnit),
             rawValue: usage.cost,
             delta: usage.costUnit === baselineMetrics?.costUnit ? trend(usage.cost, baselineMetrics?.cost) : null,
             formatDelta: costDeltaFormatter(usage.costUnit),
             higherIsBetter: false,
             emphasis: true,
+          },
+          {
+            id: 'judge-cost',
+            icon: <ScorersIcon />,
+            label: 'Judge cost',
+            value: formatCostValue(usage.judgeCost, usage.judgeCostUnit),
+            rawValue: usage.judgeCost,
+            delta:
+              usage.judgeCostUnit === baselineMetrics?.judgeCostUnit
+                ? trend(usage.judgeCost, baselineMetrics?.judgeCost)
+                : null,
+            formatDelta: costDeltaFormatter(usage.judgeCostUnit),
+            higherIsBetter: false,
           },
         ]
       : []),

@@ -20,6 +20,13 @@ const RUN_METRICS: { key: CompareMetricKey; label: string; usage?: boolean }[] =
     usage: true,
   },
   {
+    key: 'judgeCost',
+    get label() {
+      return studioT('Judge cost');
+    },
+    usage: true,
+  },
+  {
     key: 'duration',
     get label() {
       return studioT('Duration');

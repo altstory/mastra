@@ -6195,4 +6195,11 @@ export const zh = {
   'Item conditions': '元素条件',
   'Add item condition': '添加元素条件',
   'Remove item condition': '移除元素条件',
+  'Judge cost': '评估模型费用',
+  'Save without checking': '跳过版本检查保存',
+  '{value0} running': '{value0} 个运行中',
+  '{value0} queued': '{value0} 个排队中',
+  'Runs going and runs waiting for a run slot': '正在执行和等待执行的任务',
+  'And {value0} more running': '另有 {value0} 个运行中',
+  'And {value0} more waiting': '另有 {value0} 个等待中',
 } as const satisfies Record<keyof typeof en, string>;

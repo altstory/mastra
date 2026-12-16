@@ -6293,4 +6293,11 @@ export const en = {
   'Item conditions': 'Item conditions',
   'Add item condition': 'Add item condition',
   'Remove item condition': 'Remove item condition',
+  'Judge cost': 'Judge cost',
+  'Save without checking': 'Save without checking',
+  '{value0} running': '{value0} running',
+  '{value0} queued': '{value0} queued',
+  'Runs going and runs waiting for a run slot': 'Runs going and runs waiting for a run slot',
+  'And {value0} more running': 'And {value0} more running',
+  'And {value0} more waiting': 'And {value0} more waiting',
 } as const;

@@ -10,7 +10,7 @@ import { ScorersIcon } from '@/ds/icons/ScorersIcon';
 import { t as studioT, useLocale } from '@/lib/i18n';
 
 export type TraceScoresListViewProps = {
-  /** A page of the anchor span's scores, as `listScoresBySpan` returns it. */
+  /** A page of the trace's scores, as `listScoresByTrace` returns it. */
   scores: ListScoresResponse;
   onScoreSelect: (scoreId: string) => void;
   /** Asks the host for another page of `scores`. */
