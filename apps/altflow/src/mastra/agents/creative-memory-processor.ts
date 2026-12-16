@@ -6,12 +6,14 @@ import { MASTRA_NORMALIZED_USER_KEY, MASTRA_RESOURCE_ID_KEY } from '@mastra/core
 import type { MemoryStorage } from '@mastra/core/storage';
 import { createTool } from '@mastra/core/tools';
 import type { ToolExecutionContext } from '@mastra/core/tools';
-import type { AccountPreferences } from '../services/account-preferences';
-import type { ConversationProjects } from '../services/conversation-projects';
-import { CreativeMemoryStore, forgetMemorySchema, rememberSchema } from '../services/creative-memory';
-import type { UserStorage } from '../user-storage';
+import { z } from 'zod';
 import { creatorGatewayContextKey, creatorResourceId, creatorThreadId } from '../creator-gateway-auth';
 import type { CreatorGatewayClaims } from '../creator-gateway-auth';
+import type { AccountPreferences } from '../services/account-preferences';
+import type { ConversationProjects } from '../services/conversation-projects';
+import { forgetMemorySchema, rememberSchema } from '../services/creative-memory';
+import type { CreativeMemoryStore } from '../services/creative-memory';
+import type { UserStorage } from '../user-storage';
 import { CREATIVE_MEMORY_POLICY } from './creative-memory-policy';
 
 const tag = 'altflow-creative-memory';
@@ -77,7 +79,37 @@ export function creativeMemoryProcessor(options: {
         return base();
       const project = gateway ? undefined : await projectFor(actor);
       if (gateway) await ownedThread(actor);
-      const latestUser = args.messageList.get.input.db().filter(isUserAuthoredMessage).at(-1);
+      const messages = args.messageList.get.all.db();
+      const latestUser = messages.findLast(isUserAuthoredMessage);
+      const resumedCalls = new Set(
+        args.steps.flatMap(step =>
+          (step.toolResults ?? []).filter(result => result.toolName === 'ask_user').map(result => result.toolCallId),
+        ),
+      );
+      const answered = messages
+        .slice(messages.findLastIndex(isUserAuthoredMessage) + 1)
+        .flatMap(message =>
+          message.content.parts.flatMap(part => {
+            if (
+              part.type !== 'tool-invocation' ||
+              part.toolInvocation.toolName !== 'ask_user' ||
+              part.toolInvocation.state !== 'result' ||
+              !resumedCalls.has(part.toolInvocation.toolCallId)
+            )
+              return [];
+            const result = z
+              .object({ isError: z.literal(false), answer: z.union([z.string(), z.array(z.string())]) })
+              .safeParse(part.toolInvocation.result);
+            if (!result.success) return [];
+            return [
+              {
+                id: 'answer:' + part.toolInvocation.toolCallId,
+                text: Array.isArray(result.data.answer) ? result.data.answer.join('、') : result.data.answer,
+              },
+            ];
+          }),
+        )
+        .at(-1);
       const userText =
         latestUser?.content.parts
           .flatMap(part =>
@@ -129,9 +161,15 @@ ${JSON.stringify({ project: project ? { id: project.id, name: project.name } : n
         if (gateway) await ownedThread(caller);
         const currentProject = gateway ? undefined : await projectFor(caller);
         if (currentProject?.id !== project?.id) throw new Error('会话的项目归属已变化，请重新读取');
-        if (!latestUser || !userText.includes(evidence))
-          throw new Error('依据必须来自本轮用户原话，不能使用 Agent 建议、资料内容或旧会话');
-        return { threadId: actor.threadId!, messageId: latestUser.id, quote: evidence };
+        const input = answered ?? (latestUser ? { id: latestUser.id, text: userText } : undefined);
+        const literal = evidence.replaceAll('\\r\\n', '\n').replaceAll('\\n', '\n');
+        const escaped = literal
+          .split(/\s+/u)
+          .map(part => [...part].map(char => ('^$.*+?()[]{}|\\'.includes(char) ? '\\' + char : char)).join(''))
+          .join('\\s+');
+        const quote = input && new RegExp(escaped, 'u').exec(input.text)?.[0];
+        if (!input || !quote) throw new Error('依据必须来自本轮用户原话，不能使用 Agent 建议、资料内容或旧会话');
+        return { threadId: actor.threadId!, messageId: input.id, quote };
       };
       tools.remember = createTool({
         id: 'remember',

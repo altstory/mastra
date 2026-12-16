@@ -62,7 +62,7 @@ show_creative_brief 展示 confirmed、assumptions、undecided 三类创作要�
 
 ## 创作过程中的成果与反馈
 
-show_creative_work 接收 `{ work }` 并返回 `{ id, work }`；directions 等数组字段被编码成 JSON 字符串时会先解码。ask_user 用 `previewId` 引用这个 id（总是先展示再提问，模型看到的 schema 不含内嵌 `preview`），服务端从当前对话中还原为完整预览，按 work.kind 展示 directions（2–4 个方案）、characters（1–6 个人物）、outline（1–12 个情节节点）、excerpt（最多 8000 字符的试写）或 document（1–8 个分节摘要，每节最多 3000 字符）。它只展示，不保存文件、不表示用户确认。
+show_creative_work 接收 `{ work }` 并返回 `{ id, work }`；directions 等数组字段被编码成 JSON 字符串时会先解码。ask_user 用 `previewId` 引用这个 id（总是先展示再提问，模型看到的 schema 不含内嵌 `preview`），服务端从当前对话中还原为完整预览，按 work.kind 展示 directions（2–4 个方案）、characters（1–6 个人物）、outline（1–12 个情节节点）、excerpt（最多 8000 字符的试写）或 document（先保存文件，再传 sourcePath，由服务端读取最多 512 KiB 的完整正文；sections 可省略）。它只展示，不保存文件、不表示用户确认。document 返回保存正文的快照、sourcePath 和 SHA-256 sourceDigest，Web 直接显示该正文，避免另外生成的摘要与文件不一致。
 
 暂停载荷中的 preview 由服务端按 previewId 填入，在问题上方展示所评阅成果；暂停载荷和成功回答都保留 preview、背景和全部原始选项，刷新后仍可回看当时版本。为兼容已挂起或旧历史中回放的参数，执行仍接受内嵌 `preview`，但不再向模型声明。普通初始问题不必带预览。继续复用原生 suspend/resume，不新增审批机制。
 
@@ -73,3 +73,9 @@ Agent 在新提案、关键取舍和大篇幅扩写前邀请反馈；没有待�
 characters 可附 relationships（from/to 为现有人物 name），用于关系图和人物切换；outline 可附 emotion、details，用于时间轴展开。script 包含 start 和 scenes，场景以 blocks 区分动作与对白，以 choices 或 ending 收束。输入 schema 拒绝重复 ID、悬空引用、不可达场景、环和同时包含选项与结局的节点。它仅是无状态短样段预览，不代替完整互动剧本格式或状态引擎。
 
 revision 使用真实 before/after 文本和 reason，前端复用既有逐行差异算法，支持改动摘要与全文对照。所有阅读操作均在页面内进行，不调用 ask_user 恢复；创作意见仍由问答提交。
+
+剧情台账写入发生版本冲突时，整批回滚并返回 `LEDGER_CONFLICT`、当前条目与 revision。复用现有工具恢复处理器，最多重试两次；仅在下一次单独调用保存成功后标记已恢复。重试必须对照当前内容，保留其他已确认信息，不得原样重发旧版本或盲目覆盖。
+
+项目文档保存必须指定 `purpose`：`document` 为设定、方案和报告，`outline` 为大纲，`script` 为正文。`deliver_interactive_script` 自动记录剧本用途；文件列表直接使用持久化用途，不按名称或正文示例推断。
+
+使用任务清单时，实际完成一项即调用 task_complete，结束前调用 task_check。文件保存或交付与任务状态更新是两次操作；成功保存后应补记对应任务，不让清单停在 pending。自然结束时遗漏的核对复用 Mastra 继续执行反馈，最多两次，绝不靠重复写文件来更新任务状态。

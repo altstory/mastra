@@ -29,7 +29,7 @@ test('a completed draft is saved by path without duplicating files or crossing c
   const files = new ConversationFiles(store);
   const tool = createSaveProjectDocumentTool(files);
   const ctx = { requestContext: context('alice'), agent: { agentId: 'creator-agent' } };
-  const input = { path: '/projects/story/report.md', sourcePath: '/drafts/report.md' };
+  const input = { path: '/projects/story/report.md', sourcePath: '/drafts/report.md', purpose: 'document' };
   const content = '# 报告\n' + '第一部分已写完。\n'.repeat(5000);
   await files.run({ owner: 'alice', root: 'draft-owner' }, async () => {
     await files.write('alice', input.sourcePath, Buffer.from(content));

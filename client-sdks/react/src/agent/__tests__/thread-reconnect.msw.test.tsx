@@ -103,6 +103,65 @@ function renderChat(options: Pick<Parameters<typeof useChat>[0], 'withInitialHis
 }
 
 describe('useChat when the thread stream drops mid-reply', () => {
+  it('reconciles completed task state from reopened history after missing the live update', async () => {
+    const { streams } = givenThreadStreams();
+    const { result, unmount } = renderChat({ withInitialHistory: true });
+    const task = {
+      id: 'check',
+      content: 'Check the manuscript',
+      activeForm: 'Checking the manuscript',
+      status: 'pending',
+    };
+    try {
+      await waitFor(() => expect(streams).toHaveLength(1));
+      await streams[0]!.emit(history('run-1'));
+      await streams[0]!.emit({
+        type: 'data-signal',
+        runId: 'run-1',
+        from: 'AGENT',
+        data: {
+          id: 'tasks',
+          type: 'state',
+          tagName: 'current-task-list',
+          metadata: { value: { tasks: [task] } },
+        },
+      });
+      await waitFor(() => expect(result.current.tasks[0]?.status).toBe('pending'));
+      await streams[0]!.drop(new TypeError('network error'));
+      await waitFor(() => expect(streams).toHaveLength(2));
+      await streams[1]!.emit(
+        chunk(
+          'thread-history',
+          {
+            activeRunId: null,
+            hasMore: false,
+            messages: [
+              {
+                ...stored('task-final', 'assistant', ''),
+                role: 'signal',
+                content: {
+                  format: 2,
+                  parts: [],
+                  metadata: {
+                    signal: {
+                      id: 'state-final',
+                      type: 'state',
+                      tagName: 'task-list-update',
+                      metadata: { value: { tasks: [{ ...task, status: 'completed' }] } },
+                    },
+                  },
+                },
+              },
+            ],
+          },
+          '',
+        ),
+      );
+      await waitFor(() => expect(result.current.tasks[0]?.status).toBe('completed'));
+    } finally {
+      unmount();
+    }
+  });
   beforeEach(() => {
     // The dropped stream is reported; the chat reconnects on its own.
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -136,6 +195,55 @@ describe('useChat when the thread stream drops mid-reply', () => {
       unmount();
     }
   });
+
+  it('treats an interrupted run as recoverable when its subscription reconnects', async () => {
+    const { streams } = givenThreadStreams();
+    const { result, unmount } = renderChat();
+    try {
+      await waitFor(() => expect(streams).toHaveLength(1));
+      await streams[0]!.emit(chunk('start', { messageId: 'msg-1' }));
+      await waitFor(() => expect(result.current.isRunning).toBe(true));
+
+      await streams[0]!.emit(chunk('thread-run-status', { status: 'interrupted' }));
+      expect(result.current.isRunning).toBe(true);
+
+      await streams[0]!.drop(new TypeError('network error'));
+      await waitFor(() => expect(streams).toHaveLength(2), { timeout: 3000 });
+      await streams[1]!.emit(history(null));
+      expect(result.current.isRunning).toBe(true);
+
+      await streams[1]!.emit(chunk('thread-run-status', { status: 'success' }));
+      await waitFor(() => expect(result.current.isRunning).toBe(false));
+    } finally {
+      unmount();
+    }
+  });
+
+  it.each(['failed', 'aborted'] as const)(
+    'ends an interrupted run after reconnecting when its terminal status is %s',
+    async status => {
+      const { streams } = givenThreadStreams();
+      const { result, unmount } = renderChat();
+      try {
+        await waitFor(() => expect(streams).toHaveLength(1));
+        await streams[0]!.emit(chunk('start', { messageId: 'msg-1' }));
+        await waitFor(() => expect(result.current.isRunning).toBe(true));
+
+        await streams[0]!.emit(chunk('thread-run-status', { status: 'interrupted' }));
+        expect(result.current.isRunning).toBe(true);
+
+        await streams[0]!.drop(new TypeError('network error'));
+        await waitFor(() => expect(streams).toHaveLength(2), { timeout: 3000 });
+        await streams[1]!.emit(history('run-1'));
+        expect(result.current.isRunning).toBe(true);
+
+        await streams[1]!.emit(chunk('thread-run-status', { status }));
+        await waitFor(() => expect(result.current.isRunning).toBe(false));
+      } finally {
+        unmount();
+      }
+    },
+  );
 
   // A follow-up sent while the phone is offline fails. useChat marked the chat idle, so apps showed the reply the server
   // was still writing as stopped, and offered to retry it.
@@ -425,6 +533,9 @@ describe('useChat when the thread stream drops mid-reply', () => {
       expect(texts[failure]!.text).toContain('The model is overloaded');
       expect(texts[failure]!.text).not.toContain('answer goes on');
       expect(texts.map(message => message.id)).toEqual(['msg-1', texts[failure]!.id, 'question-2', 'msg-2']);
+      expect(result.current.messages.find(message => message.content.metadata?.status === 'error')?.createdAt).toEqual(
+        result.current.messages.find(message => message.id === 'msg-1')?.createdAt,
+      );
     } finally {
       unmount();
     }
@@ -553,6 +664,45 @@ describe('useChat when the thread stream drops mid-reply', () => {
 
       expect(result.current.isAwaitingToolApproval).toBe(true);
       expect(result.current.isRunning).toBe(false);
+    } finally {
+      unmount();
+    }
+  });
+
+  it('restores a waiting question from history without leaving the reply running', async () => {
+    const { streams } = givenThreadStreams();
+    const { result, unmount } = renderChat({ withInitialHistory: true });
+    try {
+      await waitFor(() => expect(streams).toHaveLength(1));
+      await streams[0]!.emit(chunk('start', { messageId: 'msg-1' }));
+      await waitFor(() => expect(result.current.isRunning).toBe(true));
+      await streams[0]!.emit(
+        chunk('thread-history', {
+          activeRunId: 'run-1',
+          hasMore: false,
+          messages: [
+            {
+              ...stored('question', 'assistant', ''),
+              content: {
+                format: 2,
+                parts: [
+                  {
+                    type: 'tool-invocation',
+                    toolInvocation: { toolCallId: 'question', toolName: 'ask_user', state: 'call', args: {} },
+                  },
+                ],
+                metadata: {
+                  runId: 'run-1',
+                  suspendedTools: { question: { toolCallId: 'question', toolName: 'ask_user', runId: 'run-1' } },
+                },
+              },
+            },
+          ],
+        }),
+      );
+      await waitFor(() => expect(result.current.isAwaitingToolApproval).toBe(true));
+      await waitFor(() => expect(result.current.isRunning).toBe(false));
+      expect(result.current.activeRunId).toBe('run-1');
     } finally {
       unmount();
     }

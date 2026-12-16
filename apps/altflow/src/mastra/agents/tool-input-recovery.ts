@@ -96,7 +96,8 @@ export class ToolInputRecovery implements Processor {
           !(result?.isError || result?.error || 'errorText' in call) ||
           !(
             (typeof errorText === 'string' && invalidInput.test(errorText)) ||
-            result?.code === 'INVALID_TOOL_REFERENCE'
+            result?.code === 'INVALID_TOOL_REFERENCE' ||
+            result?.code === 'LEDGER_CONFLICT'
           )
         )
           continue;
@@ -134,7 +135,8 @@ export class ToolInputRecovery implements Processor {
       );
       const schema = standardSchemaToJSONSchema(original, { io: 'input' });
       if (schema.properties?.previewId && typeof schema.properties.previewId === 'object') {
-        schema.properties.previewId = previews.size ? { ...schema.properties.previewId, enum: [...previews] } : false;
+        if (previews.size) schema.properties.previewId = { ...schema.properties.previewId, enum: [...previews] };
+        else delete schema.properties.previewId;
         tools.ask_user = question.inputSchema
           ? { ...question, inputSchema: withAdvertisedSchema(original, toStandardSchema(schema)) }
           : { ...question, parameters: { ...(question.parameters as object), jsonSchema: schema } };
@@ -156,7 +158,7 @@ export class ToolInputRecovery implements Processor {
     if (retry?.tool === 'ask_user') args.requestContext?.set(questionRetryKey, { runId, failure: retry });
     if (failed.size)
       args.messageList.addSystem(
-        `Tool argument failures did not execute those calls. Successful actions remain committed. Do not replay the turn or repeat successful writes. Retry only the failed action alone in the next step if still needed. Escape quotes, backslashes and newlines in JSON strings. Check array sizes. Rebuild only the failed action using its advertised schema and the exact IDs returned by successful tools. Never guess, trim, or extract an ID from malformed text. A JSON repair is not proof of valid input. Each tool has at most two retries in this run. ${blocked.length ? `Retry budget exhausted for ${blocked.join(', ')}; these tools are disabled for the rest of this run. Clearly tell the user which action was not created or saved. If a question card could not be created, ask briefly in normal text and accept the user's next message.` : 'Prioritize any newer user instruction; do not retry an action the user no longer wants.'}`,
+        `Failed tool calls did not commit those actions. Successful actions remain committed. Do not replay the turn or repeat successful writes. Retry only the failed action alone in the next step if still needed. Escape quotes, backslashes and newlines in JSON strings. Check array sizes. Rebuild only the failed action using its advertised schema and the exact IDs returned by successful tools. Never guess, trim, or extract an ID from malformed text. A JSON repair is not proof of valid input. For LEDGER_CONFLICT, compare the returned current entries with the intended change, preserve other confirmed information, and use their current revisions; never blindly overwrite or resend stale revisions. Each tool has at most two retries in this run. ${blocked.length ? `Retry budget exhausted for ${blocked.join(', ')}; these tools are disabled for the rest of this run. Clearly tell the user which action was not created or saved. If a question card could not be created, ask briefly in normal text and accept the user's next message.` : 'Prioritize any newer user instruction; do not retry an action the user no longer wants.'}`,
         tag,
       );
     return {

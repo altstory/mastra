@@ -21,6 +21,7 @@ import type { MastraDBMessageMetadata } from '../lib/mastra-db';
 import { useMastraClient } from '../mastra-client-context';
 import {
   extractLatestTasksFromMessages,
+  extractLatestTaskSnapshot,
   extractTasksFromSignalChunk,
   extractTasksFromToolResultChunk,
 } from './extract-tasks';
@@ -388,7 +389,13 @@ const pendingUserMessage = (message: MastraDBMessage, id: string, clientMessageI
 // last message. A conversation holding none of the run's messages can't place it, and stays as it is.
 const withFailureOf = (conversation: MastraDBMessage[], runId: string, failure: MastraDBMessage[]) => {
   const end = conversation.findLastIndex(message => message.content.metadata?.runId === runId) + 1;
-  return end === 0 ? conversation : [...conversation.slice(0, end), ...failure, ...conversation.slice(end)];
+  if (end === 0) return conversation;
+  const createdAt = conversation[end - 1]!.createdAt;
+  return [
+    ...conversation.slice(0, end),
+    ...failure.map(message => ({ ...message, createdAt })),
+    ...conversation.slice(end),
+  ];
 };
 
 const isThreadSignalUnsupportedError = (error: unknown) => {
@@ -496,6 +503,7 @@ export const useChat = ({
   const liveRunId = useRef<string | undefined>(undefined);
   const abortedRunIds = useRef(new Set<string>());
   const liveRunFinished = useRef(false);
+  const liveRunInterrupted = useRef(false);
   const pendingRunStatuses = useRef<Map<string, ThreadRunStatusChunk> | undefined>(undefined);
   const [isAwaitingToolApproval, setIsAwaitingToolApproval] = useState(false);
 
@@ -572,6 +580,7 @@ export const useChat = ({
       liveApprovalIds.current.clear();
       liveRunId.current = undefined;
       liveRunFinished.current = false;
+      liveRunInterrupted.current = false;
       if (previous) setIsRunning(false);
       setMessages(formattedMessages);
       setTasks(extractLatestTasksFromMessages(formattedMessages));
@@ -583,6 +592,7 @@ export const useChat = ({
     }
     pendingToolApprovalIdsRef.current = pendingApprovals;
     setIsAwaitingToolApproval(pendingApprovals.size > 0);
+    if (pendingApprovals.size > 0) setIsRunning(false);
     _currentRunId.current = liveRunId.current ?? extractRunIdFromMessages(formattedMessages);
   }, [agentId, resourceId, threadId, hydratedMessages, isRunning, isAwaitingToolApproval]);
 
@@ -763,6 +773,7 @@ export const useChat = ({
         if ('runId' in chunk && typeof chunk.runId === 'string') {
           if (liveRunId.current !== chunk.runId) liveApprovalIds.current.clear();
           liveRunFinished.current = false;
+          liveRunInterrupted.current = false;
           liveRunId.current = chunk.runId;
           _currentRunId.current = chunk.runId;
         }
@@ -801,6 +812,7 @@ export const useChat = ({
 
       if (isTerminal) {
         if (chunk.runId === liveRunId.current) liveRunFinished.current = true;
+        if (chunk.runId === liveRunId.current) liveRunInterrupted.current = false;
         for (const toolCallId of pendingToolApprovalIdsRef.current) liveApprovalIds.current.add(toolCallId);
         pendingToolApprovalIdsRef.current.clear();
         setIsAwaitingToolApproval(false);
@@ -902,7 +914,8 @@ export const useChat = ({
                       isReconnect &&
                       liveRunId.current &&
                       !liveRunFinished.current &&
-                      activeRunId !== liveRunId.current
+                      activeRunId !== liveRunId.current &&
+                      !(liveRunInterrupted.current && !activeRunId)
                     ) {
                       if (activeRunId) {
                         // Another run took the thread over, so the interrupted one and the approvals it waited on are
@@ -925,7 +938,11 @@ export const useChat = ({
                     ) {
                       liveRunId.current = activeRunId;
                       liveRunFinished.current = false;
+                      liveRunInterrupted.current = false;
                       _currentRunId.current = activeRunId;
+                      setIsRunning(pendingToolApprovalIdsRef.current.size === 0);
+                    }
+                    if (isReconnect && activeRunId && activeRunId === liveRunId.current && !liveRunFinished.current) {
                       setIsRunning(pendingToolApprovalIdsRef.current.size === 0);
                     }
                     if (withInitialHistory) {
@@ -937,6 +954,11 @@ export const useChat = ({
                   // Merge history into `messages` now, as a queued update, so the
                   // live chunks right behind it accumulate onto the stored parts.
                   const history = resolveInitialMessages(chunk.payload.messages);
+                  const storedTasks = extractLatestTaskSnapshot(history);
+                  if (storedTasks !== undefined) {
+                    liveTasks.current = storedTasks;
+                    setTasks(storedTasks);
+                  }
                   if (!withInitialHistory) {
                     setMessages(current =>
                       mergeReconnectHistory({ conversation: current, history, runId: interruptedRunId }),
@@ -966,7 +988,12 @@ export const useChat = ({
                     pendingRunStatuses.current?.set(chunk.runId, chunk);
                     return;
                   }
+                  if (chunk.payload.status === 'interrupted') {
+                    liveRunInterrupted.current = true;
+                    return;
+                  }
                   setIsRunning(false);
+                  liveRunInterrupted.current = false;
                   if (chunk.payload.status !== 'suspended') {
                     liveRunFinished.current = true;
                     for (const toolCallId of pendingToolApprovalIdsRef.current) liveApprovalIds.current.add(toolCallId);
@@ -1419,16 +1446,22 @@ export const useChat = ({
         liveApprovalIds.current.clear();
         liveRunId.current = result.runId;
         liveRunFinished.current = false;
+        liveRunInterrupted.current = false;
         _currentRunId.current = result.runId;
         setIsRunning(true);
         const earlyStatus = earlyRunStatuses.get(result.runId);
         if (earlyStatus) {
-          setIsRunning(false);
-          if (earlyStatus.payload.status !== 'suspended') {
-            liveRunFinished.current = true;
-            for (const toolCallId of pendingToolApprovalIdsRef.current) liveApprovalIds.current.add(toolCallId);
-            pendingToolApprovalIdsRef.current.clear();
-            setIsAwaitingToolApproval(false);
+          if (earlyStatus.payload.status === 'interrupted') {
+            liveRunInterrupted.current = true;
+          } else {
+            setIsRunning(false);
+            liveRunInterrupted.current = false;
+            if (earlyStatus.payload.status !== 'suspended') {
+              liveRunFinished.current = true;
+              for (const toolCallId of pendingToolApprovalIdsRef.current) liveApprovalIds.current.add(toolCallId);
+              pendingToolApprovalIdsRef.current.clear();
+              setIsAwaitingToolApproval(false);
+            }
           }
         }
       }
@@ -1603,6 +1636,7 @@ export const useChat = ({
     closeThreadSubscription();
     setMessages(prev => finishStreamingAssistantMessage(prev));
     liveRunFinished.current = true;
+    liveRunInterrupted.current = false;
     pendingToolApprovalIdsRef.current.clear();
     setIsAwaitingToolApproval(false);
     setIsRunning(false);

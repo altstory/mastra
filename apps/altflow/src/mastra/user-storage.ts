@@ -1,11 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
-import { creatorFileId } from './creator-file-id';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createSqlClient } from './sql-client';
-import type { SqlClient, SqlTransaction } from './sql-client';
 import type { Row } from '@libsql/client';
 import type OSS from 'ali-oss';
+import { creatorFileId } from './creator-file-id';
 import { FileStorageError } from './file-storage-error';
 import {
   fileChangeSummary,
@@ -15,6 +13,8 @@ import {
   trackTurnFiles,
   turnChangesSchema,
 } from './services/turn-file-changes';
+import { createSqlClient } from './sql-client';
+import type { SqlClient, SqlTransaction } from './sql-client';
 
 export const USER_STORAGE_QUOTA = 512 * 1024 * 1024;
 export { FileStorageError } from './file-storage-error';
@@ -91,7 +91,11 @@ export class UserStorage {
       CREATE TABLE IF NOT EXISTS user_file_aliases (
         owner TEXT NOT NULL, alias TEXT NOT NULL, identity TEXT NOT NULL, version TEXT NOT NULL,
         PRIMARY KEY(owner,alias));
-      CREATE INDEX IF NOT EXISTS user_file_alias_identity ON user_file_aliases(owner,identity);
+      CREATE TABLE IF NOT EXISTS user_file_version_aliases (
+        owner TEXT NOT NULL, alias TEXT NOT NULL, identity TEXT NOT NULL, version TEXT NOT NULL,
+        PRIMARY KEY(owner,alias,identity));
+      CREATE INDEX IF NOT EXISTS user_file_version_alias_identity ON user_file_version_aliases(owner,identity);
+      INSERT OR IGNORE INTO user_file_version_aliases SELECT * FROM user_file_aliases;
       CREATE TABLE IF NOT EXISTS file_operations (
         id TEXT PRIMARY KEY, owner TEXT NOT NULL, path TEXT NOT NULL, object_key TEXT NOT NULL,
         old_key TEXT, reserved INTEGER NOT NULL, kind TEXT NOT NULL, created INTEGER NOT NULL,
@@ -107,9 +111,9 @@ export class UserStorage {
       const aliases = new Set(
         (
           await tx.execute(
-            'SELECT a.owner,a.alias FROM user_file_aliases a JOIN user_file_identities i ON i.owner=a.owner AND i.identity=a.identity JOIN user_files f ON f.owner=i.owner AND f.path=i.path AND f.updated=a.version',
+            'SELECT a.owner,a.alias,a.identity FROM user_file_version_aliases a JOIN user_file_identities i ON i.owner=a.owner AND i.identity=a.identity JOIN user_files f ON f.owner=i.owner AND f.path=i.path AND f.updated=a.version',
           )
-        ).rows.map(row => JSON.stringify([field(row, 'owner'), field(row, 'alias')])),
+        ).rows.map(row => JSON.stringify([field(row, 'owner'), field(row, 'alias'), field(row, 'identity')])),
       );
       for (const row of (
         await tx.execute(
@@ -119,7 +123,14 @@ export class UserStorage {
         if (
           row.identity &&
           aliases.has(
-            JSON.stringify([field(row, 'owner'), creatorFileId(field(row, 'identity'), field(row, 'updated'))]),
+            JSON.stringify([
+              field(row, 'owner'),
+              creatorFileId(
+                field(row, 'path').replace(/^\/conversations\/[a-f0-9]{64}(?=\/)/, ''),
+                field(row, 'updated'),
+              ),
+              field(row, 'identity'),
+            ]),
           )
         )
           continue;
@@ -171,19 +182,24 @@ export class UserStorage {
     const logical = path.replace(/^\/conversations\/[a-f0-9]{64}(?=\/)/, '');
     for (const aliasPath of new Set([identity, path, logical]))
       await tx.execute({
-        sql: 'INSERT OR IGNORE INTO user_file_aliases VALUES (?,?,?,?)',
+        sql: 'INSERT OR IGNORE INTO user_file_version_aliases VALUES (?,?,?,?)',
         args: [owner, creatorFileId(aliasPath, version), identity, version],
       });
     return identity;
   }
-  async resolveId(owner: string, id: string) {
+  async resolveId(owner: string, id: string, thread?: string) {
+    const prefix = thread ? `/conversations/${createHash('sha256').update(thread).digest('hex')}/` : undefined;
     const row = (
       await this.db.execute({
         sql: `SELECT f.*,i.identity,a.version AS alias_version FROM user_files f
         JOIN user_file_identities i ON i.owner=f.owner AND i.path=f.path
-        LEFT JOIN user_file_aliases a ON a.owner=i.owner AND a.identity=i.identity AND a.alias=?
-        WHERE f.owner=? AND (i.identity=? OR a.alias=?)`,
-        args: [id, owner, id, id],
+        LEFT JOIN user_file_version_aliases a ON a.owner=i.owner AND a.identity=i.identity AND a.alias=?
+        WHERE f.owner=? AND (i.identity=? OR a.alias=?)${
+          prefix
+            ? ' AND (substr(f.path,1,?)=? OR EXISTS (SELECT 1 FROM conversation_files c WHERE c.owner=f.owner AND c.path=f.path AND c.thread=?))'
+            : ''
+        }`,
+        args: [id, owner, id, id, ...(prefix ? [prefix.length, prefix, thread!] : [])],
       })
     ).rows[0];
     return row
@@ -191,14 +207,21 @@ export class UserStorage {
       : undefined;
   }
   async snapshot(owner: string, path: string) {
-    const row = await this.row(owner, path);
+    let row = await this.row(owner, path);
     if (!row) throw new FileStorageError('文件不存在', 404);
-    try {
-      const result = await this.client.get(field(row, 'object_key'));
-      return { file: toFile(row), data: Buffer.from(result.content) };
-    } catch {
-      throw new FileStorageError('文件暂时无法读取，请稍后重试', 503);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const result = await this.client.get(field(row, 'object_key'));
+        return { file: toFile(row), data: Buffer.from(result.content) };
+      } catch {
+        const current = await this.row(owner, path);
+        if (!current || field(current, 'identity') !== field(row, 'identity'))
+          throw new FileStorageError('文件不存在', 404);
+        if (field(current, 'object_key') === field(row, 'object_key')) break;
+        row = current;
+      }
     }
+    throw new FileStorageError('文件暂时无法读取，请稍后重试', 503);
   }
   private async row(owner: string, path: string) {
     const result = await this.db.execute({
@@ -259,14 +282,7 @@ export class UserStorage {
     return toFile(row);
   }
   async read(owner: string, path: string) {
-    const row = await this.row(owner, path);
-    if (!row) throw new FileStorageError('文件不存在', 404);
-    try {
-      const result = await this.client.get(field(row, 'object_key'));
-      return Buffer.from(result.content);
-    } catch {
-      throw new FileStorageError('文件暂时无法读取，请稍后重试', 503);
-    }
+    return (await this.snapshot(owner, path)).data;
   }
   async write(
     owner: string,
@@ -389,7 +405,7 @@ export class UserStorage {
       updatedAt: updated,
     };
   }
-  async remove(owner: string, input: string) {
+  async remove(owner: string, input: string, expectedMtime?: Date) {
     const path = filePath(input),
       id = randomUUID();
     const row = await this.transaction(async tx => {
@@ -409,6 +425,8 @@ export class UserStorage {
         })
       ).rows[0];
       if (!row) throw new FileStorageError('文件不存在', 404);
+      if (expectedMtime && new Date(field(row, 'updated')).getTime() !== expectedMtime.getTime())
+        throw new FileStorageError('文件已更新，请重新读取后删除', 409);
       await tx.execute({
         sql: 'INSERT INTO file_operations VALUES (?,?,?,?,?,?,?,?)',
         args: [id, owner, path, field(row, 'object_key'), null, 0, 'delete', Date.now()],
@@ -443,7 +461,13 @@ export class UserStorage {
       })
     ).rows.map(row => field(row, 'path'));
   }
-  async move(owner: string, from: string, to: string, overwrite = true) {
+  async move(
+    owner: string,
+    from: string,
+    to: string,
+    overwrite = true,
+    expected?: { source?: Date; target?: Date | null },
+  ) {
     const src = filePath(from),
       dest = filePath(to);
     if (src === dest) return;
@@ -470,6 +494,12 @@ export class UserStorage {
           args: [owner, dest],
         })
       ).rows[0];
+      if (
+        (expected?.source && new Date(field(source, 'updated')).getTime() !== expected.source.getTime()) ||
+        (expected?.target && (!target || new Date(field(target, 'updated')).getTime() !== expected.target.getTime()))
+      )
+        throw new FileStorageError('文件已更新，请重新读取后移动', 409);
+      if (expected?.target === null && target) throw new FileStorageError('文件已更新，请重新读取后移动', 409);
       if (target && !overwrite) throw new FileStorageError('同名文件已存在', 409);
       if (trackTurnFiles.getStore()?.owner === owner) {
         const [beforeSource, beforeTarget, afterTarget] = await Promise.all([

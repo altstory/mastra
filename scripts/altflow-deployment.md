@@ -53,6 +53,8 @@ Agent 的 Nginx HTTPS `server` 块必须设置 `client_max_body_size 20m;`，与
 
 `mastra#build:agent` 只打包现有 CLI 的 `build()` 实现，输出到独立的 `dist-agent/agent-build.js`，不执行完整 CLI 的 Studio/Factory 资源复制与管理命令元数据生成。`start-built.mjs` 在同一模式下调用这个入口，继续使用原有服务打包、静态资源处理和 `.mastra/output` 启动逻辑。普通 CLI 构建及 Studio 开发入口不变。
 
+构建器通过独立的 dotenv 工具读取环境开关，避免间接加载项目初始化和云平台登录模块。依赖构建完成后，镜像在没有临时 pnpm store 挂载的独立步骤执行 `node packages/cli/dist-agent/agent-build.js --check`，实际加载打包入口及其依赖，不执行应用构建，也不需要模型凭证。缺失运行文件会在此步骤直接失败，而不是等到应用打包时才暴露。
+
 Hono 的 `build` 显式依赖 Core、Server 和类型构建工具；测试任务仍依赖完整测试依赖。测试专用的 MCP 页面组件不再通过 `^build` 带入 Agent 镜像。只有 CLI 侧排除 `playground-ui` 无法切断这条间接路径。
 
 运行 `node --test apps/altflow/scripts/agent-build.test.mjs` 验证真实 Turbo 任务图：Agent 服务及其打包入口齐全，Studio、Factory、MCP 页面组件和 UI 类型检查均不存在，普通 Studio 模式仍包含完整 CLI 与 UI。此验证不执行编译，也不需要模型或 OSS 凭证。镜像能否成功启动仍需构建镜像并通过健康检查。

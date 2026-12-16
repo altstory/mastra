@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Agent } from '@mastra/core/agent';
-import { createTool } from '@mastra/core/tools';
 import { Mastra } from '@mastra/core/mastra';
-import { Memory } from '@mastra/memory';
-import { LibSQLStore } from '@mastra/libsql';
+import { createTool, taskWriteTool, taskCompleteTool, taskCheckTool, TaskStateProcessor } from '@mastra/core/tools';
 import { Workspace } from '@mastra/core/workspace';
+import { LibSQLStore } from '@mastra/libsql';
+import { Memory } from '@mastra/memory';
 import { z } from 'zod';
-import { suggestRepliesTool, finishSuggestedReplies } from '../src/mastra/tools/suggest-replies.ts';
-import { conversationToolPolicy } from '../src/mastra/tools/conversation-policy.ts';
+import { taskFinalization } from '../src/mastra/agents/task-finalization.ts';
 import { turnFileChangesProcessor } from '../src/mastra/services/turn-file-changes.ts';
+import { conversationToolPolicy } from '../src/mastra/tools/conversation-policy.ts';
+import { suggestRepliesTool, finishSuggestedReplies } from '../src/mastra/tools/suggest-replies.ts';
 import { UserFilesystem } from '../src/mastra/user-filesystem.ts';
 import { setup } from './storage-fixture.mjs';
 import { modelServer, runOptions, toolResults } from './tool-fixture.mjs';
@@ -386,3 +387,262 @@ test('after answering ask_user, suggestions finish the resumed run and keep the 
   assert.match(JSON.stringify(recalled.messages), /可以改编完整故事/);
   assert.match(JSON.stringify(recalled.messages), /展开第二幕/);
 });
+
+for (const mode of ['generate', 'stream']) {
+  for (const resolves of [true, false]) {
+    test(`${mode}: saved work reconciles its task list before stopping (model updates state: ${resolves})`, async t => {
+      const files = await setup(t);
+      const edge = await modelServer(t);
+      const storage = new LibSQLStore({ id: 'finalize', url: ':memory:' });
+      await storage.init();
+      t.after(() => storage.close());
+      const memory = new Memory({ storage, options: { generateTitle: false, semanticRecall: false } });
+      let writes = 0;
+      const task = { id: 'deliver', content: 'Save the draft', status: 'pending', activeForm: 'Saving the draft' };
+      const agent = new Agent({
+        id: 'finalize',
+        name: 'Finalize',
+        model: edge.model,
+        memory,
+        instructions: 'Save the draft and finish.',
+        inputProcessors: [new TaskStateProcessor()],
+        tools: {
+          task_write: taskWriteTool,
+          task_complete: taskCompleteTool,
+          task_check: taskCheckTool,
+          save_project_document: simpleTool('save_project_document', async () => {
+            writes++;
+            return files.store.write('alice', '/draft.md', Buffer.from('Saved manuscript'));
+          }),
+        },
+        defaultOptions: { maxSteps: 12, onIterationComplete: taskFinalization(storage) },
+      });
+      new Mastra({ agents: { finalize: agent }, storage });
+      let repairRequests = 0;
+      edge.setHandler(body => {
+        if (JSON.stringify(body.messages).includes('[altflow-task-finalization]')) {
+          repairRequests++;
+          if (resolves && repairRequests === 1) return { calls: [{ name: 'task_complete', args: { id: 'deliver' } }] };
+          return {
+            text: resolves ? 'Saved and task list updated.' : 'Saved, but the task list still needs reconciliation.',
+          };
+        }
+        if (edge.requests.length === 1) return { calls: [{ name: 'task_write', args: { tasks: [task] } }] };
+        if (edge.requests.length === 2) return { calls: [{ name: 'save_project_document', args: {} }] };
+        return { text: 'Saved.' };
+      });
+      const options = runOptions('finalize-' + mode + resolves);
+      const output = await agent[mode]('Save my draft.', options);
+      if (mode === 'stream') await output.consumeStream();
+      assert.equal(writes, 1, 'reconciling tasks must never replay a successful save');
+      assert.equal((await files.store.read('alice', '/draft.md')).toString(), 'Saved manuscript');
+      const taskStore = await storage.getStore('threadState');
+      const stored = await taskStore.getState({ threadId: options.memory.thread, type: 'task' });
+      assert.equal(stored[0].status, resolves ? 'completed' : 'pending');
+      assert.equal(repairRequests, 2, 'repair must finish or stop after at most two reconciliation requests');
+      const previousRequests = edge.requests.length;
+      edge.setHandler(() => ({ text: 'Hello.' }));
+      const next = await agent[mode]('Hello.', options);
+      if (mode === 'stream') await next.consumeStream();
+      assert.equal(edge.requests.length - previousRequests, 1, 'an unrelated next turn must not revive stale tasks');
+    });
+  }
+}
+
+test('suggestions do not skip task reconciliation after saving the requested file', async t => {
+  const edge = await modelServer(t);
+  const storage = new LibSQLStore({ id: 'suggest-finalize', url: ':memory:' });
+  await storage.init();
+  t.after(() => storage.close());
+  const memory = new Memory({ storage, options: { generateTitle: false, semanticRecall: false } });
+  const task = { id: 'deliver', content: 'Save the draft', status: 'pending', activeForm: 'Saving the draft' };
+  edge.responses.push(
+    { calls: [{ name: 'task_write', args: { tasks: [task] } }] },
+    { calls: [{ name: 'show_creative_work', args: {} }] },
+    { calls: [{ name: 'suggest_replies', args: { replies: ['Continue writing'] } }] },
+    { calls: [{ name: 'task_complete', args: { id: task.id } }] },
+    { calls: [{ name: 'suggest_replies', args: { replies: ['Continue writing'] } }] },
+  );
+  const agent = new Agent({
+    id: 'suggest-finalize',
+    name: 'Finalize',
+    model: edge.model,
+    memory,
+    instructions: 'Finish the task.',
+    tools: {
+      task_write: taskWriteTool,
+      task_complete: taskCompleteTool,
+      suggest_replies: suggestRepliesTool,
+      show_creative_work: simpleTool('show_creative_work', async () => ({ work: 'Saved draft' })),
+    },
+    inputProcessors: [new TaskStateProcessor()],
+    defaultOptions: { maxSteps: 10, onIterationComplete: taskFinalization(storage) },
+  });
+  new Mastra({ agents: { finalize: agent }, storage });
+  await agent.generate('Finish it.', runOptions('suggest-finalize'));
+  const store = await storage.getStore('threadState');
+  assert.equal((await store.getState({ threadId: 'suggest-finalize', type: 'task' }))[0].status, 'completed');
+  assert.equal(edge.requests.length, 5);
+});
+
+for (const delivery of ['generate', 'sendMessage'])
+  for (const parallel of [true, false])
+    test(delivery + ': all deletes are recorded on the same turn, parallel=' + parallel, async t => {
+      const f = await setup(t);
+      for (const name of ['one', 'two', 'three']) await f.store.write('alice', '/' + name + '.md', Buffer.from(name));
+      const edge = await modelServer(t);
+      const storage = new LibSQLStore({ id: 'parallel-changes', url: ':memory:' });
+      const agent = new Agent({
+        id: 'deletes',
+        name: 'Deletes',
+        model: edge.model,
+        instructions: 'Delete files.',
+        memory: new Memory({
+          storage,
+          options: { generateTitle: false, semanticRecall: false, workingMemory: { enabled: false } },
+        }),
+        workspace: new Workspace({ filesystem: new UserFilesystem(f.store, 'alice') }),
+        inputProcessors: [
+          {
+            id: 'persist-step-history',
+            processInputStep: async ({ messageList, stepNumber }) => {
+              if (stepNumber === 0) return;
+              const messages = messageList.drainUnsavedMessages();
+              if (messages.length) await (await storage.getStore('memory')).saveMessages({ messages });
+            },
+          },
+          turnFileChangesProcessor(),
+          conversationToolPolicy(),
+        ],
+      });
+      const calls = ['one', 'two', 'three'].map(name => ({
+        name: 'mastra_workspace_delete',
+        args: { path: '/' + name + '.md' },
+      }));
+      edge.responses.push(...(parallel ? [{ calls }] : calls.map(call => ({ calls: [call] }))), { text: 'Deleted.' });
+      if (delivery === 'generate')
+        await agent.generate('Delete the three files.', { ...runOptions('parallel-delete'), maxSteps: 5 });
+      else {
+        new Mastra({ agents: { deletes: agent }, storage });
+        const accepted = await agent.sendMessage('Delete the three files.', {
+          resourceId: 'altflow:alice',
+          threadId: 'parallel-delete',
+          ifIdle: { streamOptions: { requestContext: runOptions('parallel-delete').requestContext, maxSteps: 5 } },
+        }).accepted;
+        assert.equal(accepted.action, 'wake');
+        await accepted.output.text;
+      }
+      assert.deepEqual(
+        (await f.store.list('alice')).map(f => f.path),
+        [],
+      );
+      const changes = await f.store.turnChanges('alice', 'parallel-delete');
+      assert.equal(changes.length, 3);
+      assert.ok(changes.every(c => c.kind === 'deleted'));
+    });
+
+for (const mode of ['generate', 'stream'])
+  for (const action of ['delete', 'save_project_document'])
+    test(mode + ': manual edits survive an unread agent ' + action, async t => {
+      const { ConversationFiles } = await import('../src/mastra/services/conversation-files.ts');
+      const { createSaveProjectDocumentTool } = await import('../src/mastra/tools/save-project-document.ts');
+      const f = await setup(t);
+      const storage = new LibSQLStore({ id: 'manual-edits', url: ':memory:' });
+      await storage.init();
+      t.after(() => storage.close());
+      const files = new ConversationFiles(f.store, storage);
+      const scope = { owner: 'alice', root: 'manual-edits-' + action };
+      const path = '/projects/story/00-原始设定.md';
+      await files.run(scope, () => files.write('alice', path, Buffer.from('# 原始设定\n用户手动编辑的世界观。')));
+      const edge = await modelServer(t);
+      const agent = new Agent({
+        id: 'manual-editor',
+        name: 'Editor',
+        model: edge.model,
+        instructions: 'Update the setting.',
+        memory: new Memory({
+          storage,
+          options: { generateTitle: false, semanticRecall: false, workingMemory: { enabled: false } },
+        }),
+        workspace: new Workspace({ filesystem: new UserFilesystem(files, 'alice') }),
+        tools: { save_project_document: createSaveProjectDocumentTool(files) },
+        inputProcessors: [files.processor(async () => scope)],
+      });
+      edge.responses.push(
+        { calls: [{ name: 'mastra_workspace_file_stat', args: { path } }] },
+        {
+          calls: [
+            {
+              name: action === 'delete' ? 'mastra_workspace_delete' : action,
+              args: action === 'delete' ? { path } : { path, purpose: 'document', content: '# 旧记忆中的空壳' },
+            },
+          ],
+        },
+        { text: 'Stopped.' },
+      );
+      await (
+        await agent[mode]('Update my setting.', { ...runOptions(scope.root), maxSteps: 4 })
+      ).text;
+      const saved = await files.run(scope, () => files.read('alice', path));
+      assert.match(saved.toString(), /用户手动编辑/);
+      assert.match(JSON.stringify(edge.requests.at(-1).messages), /read/i);
+    });
+
+for (const mode of ['generate', 'stream'])
+  for (const action of ['delete', 'save_project_document'])
+    test(mode + ': read-before-write survives a later turn and requires rereading manual edits: ' + action, async t => {
+      const { ConversationFiles } = await import('../src/mastra/services/conversation-files.ts');
+      const { createSaveProjectDocumentTool } = await import('../src/mastra/tools/save-project-document.ts');
+      const f = await setup(t);
+      const storage = new LibSQLStore({ id: 'read-versions', url: ':memory:' });
+      await storage.init();
+      t.after(() => storage.close());
+      const scope = { owner: 'alice', root: 'read-versions-' + action };
+      let files = new ConversationFiles(f.store, storage);
+      const path = '/projects/story/00-原始设定.md';
+      await files.run(scope, () => files.write('alice', path, Buffer.from('# 原始设定\n第一版。')));
+      const edge = await modelServer(t);
+      const build = () =>
+        new Agent({
+          id: 'version-editor',
+          name: 'Editor',
+          model: edge.model,
+          instructions: 'Update the setting.',
+          memory: new Memory({
+            storage,
+            options: { generateTitle: false, semanticRecall: false, workingMemory: { enabled: false } },
+          }),
+          workspace: new Workspace({ filesystem: new UserFilesystem(files, 'alice') }),
+          tools: { save_project_document: createSaveProjectDocumentTool(files) },
+          inputProcessors: [files.processor(async () => scope)],
+        });
+      let agent = build();
+      const options = { ...runOptions(scope.root), maxSteps: 4 };
+      edge.responses.push({ calls: [{ name: 'mastra_workspace_read_file', args: { path } }] }, { text: 'Read.' });
+      await (
+        await agent[mode]('Read it.', options)
+      ).text;
+      files = new ConversationFiles(f.store, storage);
+      agent = build();
+      await files.run(scope, () => files.write('alice', path, Buffer.from('# 原始设定\n手动新增人物。')));
+      const call = {
+        name: action === 'delete' ? 'mastra_workspace_delete' : action,
+        args: action === 'delete' ? { path } : { path, purpose: 'document', content: '# 原始设定\n保留手动新增人物。' },
+      };
+      edge.responses.push({ calls: [call] }, { text: 'Blocked.' });
+      await (
+        await agent[mode]('Change it.', options)
+      ).text;
+      assert.match((await files.run(scope, () => files.read('alice', path))).toString(), /手动新增人物/);
+      assert.match(JSON.stringify(edge.requests.at(-1).messages), /modified since last read/);
+      edge.responses.push(
+        { calls: [{ name: 'mastra_workspace_read_file', args: { path } }] },
+        { calls: [call] },
+        { text: 'Done.' },
+      );
+      await (
+        await agent[mode]('Read the latest content, then change it.', options)
+      ).text;
+      if (action === 'delete') await assert.rejects(() => files.run(scope, () => files.read('alice', path)));
+      else assert.match((await files.run(scope, () => files.read('alice', path))).toString(), /保留手动新增人物/);
+    });

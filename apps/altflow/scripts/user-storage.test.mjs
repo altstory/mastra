@@ -270,7 +270,7 @@ for (const mode of ['stream', 'generate']) {
     });
     let currentTree;
     const memory = await storage.getStore('memory');
-    let scoped = new ConversationFiles(f.store);
+    let scoped = new ConversationFiles(f.store, storage);
     const build = () => {
       const documents = createDocumentTools(new OfficeReader(scoped));
       const scope = scoped.processor((ctx, thread) => tree.runtime.actor(ctx, thread));
@@ -325,7 +325,9 @@ for (const mode of ['stream', 'generate']) {
     };
     const draft = '/projects/山猫轩/创意构思.md';
     const path = '/projects/山猫轩/00-创意构思.md';
-    await run('a', [{ name: 'save_project_document', args: { path: draft, content: 'ONLY_CONVERSATION_A' } }]);
+    await run('a', [
+      { name: 'save_project_document', args: { path: draft, content: 'ONLY_CONVERSATION_A', purpose: 'document' } },
+    ]);
     const own = await run('a', [
       { name: 'project_status', args: {} },
       { name: 'mastra_workspace_read_file', args: { path } },
@@ -350,9 +352,11 @@ for (const mode of ['stream', 'generate']) {
       assert.match(isolated, /"projects":\[\]/);
       assert.doesNotMatch(isolated, /downloadUrl/);
     }
-    await run('b', [{ name: 'save_project_document', args: { path: draft, content: 'ONLY_CONVERSATION_B' } }]);
+    await run('b', [
+      { name: 'save_project_document', args: { path: draft, content: 'ONLY_CONVERSATION_B', purpose: 'document' } },
+    ]);
     assert.equal((await f.store.list('alice')).filter(file => file.path.startsWith('/conversations/')).length, 2);
-    scoped = new ConversationFiles(await f.reopen());
+    scoped = new ConversationFiles(await f.reopen(), storage);
     agent = build();
     assert.match(await run('a', [{ name: 'mastra_workspace_read_file', args: { path } }]), /ONLY_CONVERSATION_A/);
     assert.match(await run('b', [{ name: 'mastra_workspace_read_file', args: { path } }]), /ONLY_CONVERSATION_B/);
@@ -512,4 +516,46 @@ test('turn diffs keep the initial text and change version on subsequent saves', 
   });
   await trackTurnFiles.run(scope, () => store.write('alice', '/draft.md', Buffer.from('initial')));
   assert.deepEqual(await store.turnChanges('alice', 'thread'), []);
+});
+
+test('a file read racing with a committed overwrite returns a complete current snapshot', async t => {
+  const fixture = await setup(t);
+  await fixture.store.write('alice', '/draft.md', Buffer.from('old'));
+  fixture.beforeRead(async () => {
+    fixture.beforeRead(undefined);
+    await fixture.store.write('alice', '/draft.md', Buffer.from('new'));
+  });
+  const snapshot = await fixture.store.snapshot('alice', '/draft.md');
+  assert.equal(snapshot.data.toString(), 'new');
+  assert.equal(snapshot.file.editId, (await fixture.store.info('alice', '/draft.md')).editId);
+});
+
+test('moving files rejects versions changed after the agent read either endpoint', async t => {
+  const { store } = await setup(t);
+  const source = await store.write('alice', '/move-source.md', Buffer.from('source'));
+  const target = await store.write('alice', '/move-target.md', Buffer.from('target'));
+  await store.write('alice', '/move-target.md', Buffer.from('manual target'));
+  await assert.rejects(
+    store.move('alice', source.path, target.path, true, {
+      source: new Date(source.updatedAt),
+      target: new Date(target.updatedAt),
+    }),
+    /文件已更新/,
+  );
+  assert.equal((await store.read('alice', target.path)).toString(), 'manual target');
+  await assert.rejects(
+    store.move('alice', source.path, target.path, true, {
+      source: new Date(source.updatedAt),
+      target: null,
+    }),
+    /文件已更新/,
+  );
+  await store.write('alice', '/move-source.md', Buffer.from('manual source'));
+  await assert.rejects(
+    store.move('alice', source.path, '/new-target.md', true, {
+      source: new Date(source.updatedAt),
+    }),
+    /文件已更新/,
+  );
+  assert.equal((await store.read('alice', source.path)).toString(), 'manual source');
 });

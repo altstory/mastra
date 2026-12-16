@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -14,17 +15,18 @@ import { createTool, TaskStateProcessor } from '@mastra/core/tools';
 import { createWorkspaceTools, createSkillTools } from '@mastra/core/workspace';
 import { LibSQLStore } from '@mastra/libsql';
 import { Memory } from '@mastra/memory';
+import { PostgresStore } from '@mastra/pg';
 import { z } from 'zod';
 import { executionPolicy } from '../src/mastra/agents/execution-policy.ts';
 import { HistoryMemory } from '../src/mastra/agents/history-memory.ts';
 import { SharedSkillSource } from '../src/mastra/services/shared-skills.ts';
+import { StoryLedgerStore } from '../src/mastra/services/story-ledger.ts';
 import { createAgentTree } from '../src/mastra/subagents/agents.ts';
 import { SubagentStore } from '../src/mastra/subagents/store.ts';
-import { StoryLedgerStore } from '../src/mastra/services/story-ledger.ts';
 import { createCreatorTools } from '../src/mastra/tools/index.ts';
 
 // Only the paid model edge is a fixture. Agent execution, suspension, memory,
-// tool schemas, filesystem authorization and SQLite persistence are real.
+// tool schemas, filesystem authorization and persistence are real.
 export async function modelServer(t) {
   let handler;
   const requests = [],
@@ -133,7 +135,14 @@ export async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'altflow-tools-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const url = `file:${join(dir, 'memory.db')}`;
-  const storage = new LibSQLStore({ id: 'runtime', url });
+  const storage = process.env.ALTFLOW_TEST_PG_URL
+    ? new PostgresStore({
+        id: 'runtime',
+        connectionString: process.env.ALTFLOW_TEST_PG_URL,
+        schemaName: 'memory_' + createHash('sha1').update(url).digest('hex').slice(0, 16),
+      })
+    : new LibSQLStore({ id: 'runtime', url });
+  t.after(() => storage.close?.());
   await storage.init();
   const client = createClient({ url });
   t.after(() => client.close());

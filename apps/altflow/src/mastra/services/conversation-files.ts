@@ -3,12 +3,18 @@ import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import type { Processor } from '@mastra/core/processors';
 import type { RequestContext } from '@mastra/core/request-context';
-import { displayFileReferences } from './document-paths';
-import { nextProjectDocumentNumber, projectDocumentPath, projectDocumentTitle } from './project-documents';
+import type { MastraStorage } from '@mastra/core/storage';
+import { ThreadStateFileReadTracker } from '@mastra/core/workspace';
+import type { FileReadTracker } from '@mastra/core/workspace';
+import { z } from 'zod';
 import { FileStorageError, filePath } from '../user-storage';
 import type { UserFile, UserStorage } from '../user-storage';
+import { displayFileReferences } from './document-paths';
+import { nextProjectDocumentNumber, projectDocumentPath, projectDocumentTitle } from './project-documents';
 
 export type FileScope = { owner: string; root: string };
+export const documentPurpose = z.enum(['document', 'outline', 'script']);
+type DocumentPurpose = z.infer<typeof documentPurpose>;
 export type WorkspaceFiles = Pick<
   UserStorage,
   'list' | 'info' | 'read' | 'write' | 'remove' | 'directories' | 'move' | 'mkdir' | 'rmdir'
@@ -17,8 +23,48 @@ export type WorkspaceFiles = Pick<
 /** Tools share a scope only within an authenticated conversation and its child agents. */
 export class ConversationFiles implements WorkspaceFiles {
   private context = new AsyncLocalStorage<FileScope>();
+  private agentReads = new AsyncLocalStorage<FileReadTracker>();
   private documentWrites = new Map<string, Promise<UserFile>>();
-  constructor(private readonly storage: UserStorage) {}
+  constructor(
+    private readonly storage: UserStorage,
+    private readonly mastraStorage?: MastraStorage,
+  ) {}
+
+  async setPurpose(owner: string, path: string, purpose: DocumentPurpose) {
+    const { root } = this.scope(owner);
+    const file = await this.info(owner, path);
+    const store = await this.mastraStorage?.getStore('threadState');
+    if (!store) return;
+    const key = 'altflow-file-purpose:' + file.id;
+    await store.setState({ threadId: root, type: key, value: documentPurpose.parse(purpose) });
+  }
+
+  private async purpose(owner: string, file: UserFile) {
+    const { root } = this.scope(owner);
+    const store = await this.mastraStorage?.getStore('threadState');
+    const stored = await store?.getState({ threadId: root, type: 'altflow-file-purpose:' + file.id });
+    return documentPurpose.safeParse(stored).data;
+  }
+
+  async listed(owner: string) {
+    const files = await this.list(owner);
+    return Promise.all(
+      files.map(async file => {
+        const purpose = await this.purpose(owner, file);
+        const category =
+          file.source === 'upload'
+            ? 'references'
+            : file.path.startsWith('/drafts/')
+              ? 'drafts'
+              : purpose === 'script' || purpose === 'outline'
+                ? 'scripts'
+                : purpose === 'document'
+                  ? 'documents'
+                  : 'unclassified';
+        return { ...file, category, purpose };
+      }),
+    );
+  }
 
   run<T>(scope: FileScope, action: () => T): T {
     return this.context.run(scope, action);
@@ -62,19 +108,35 @@ export class ConversationFiles implements WorkspaceFiles {
     }
     return [...files.values()];
   }
-  async copyUploads(owner: string, source: string, destination: string, paths: ReadonlySet<string>) {
-    const uploads = await this.run({ owner, root: source }, () => this.list(owner));
-    for (const file of uploads) {
-      if (file.source !== 'upload' || !paths.has(file.path)) continue;
-      const data = await this.run({ owner, root: source }, () => this.read(owner, file.path));
-      await this.run({ owner, root: destination }, async () => {
-        try {
-          await this.write(owner, file.path, data, { source: 'upload', overwrite: false });
-        } catch (error) {
-          if (!(error instanceof FileStorageError) || error.status !== 409) throw error;
-        }
-      });
+  async copyForBranch(owner: string, source: string, destination: string, attachmentPaths: ReadonlySet<string>) {
+    const entries = await this.run({ owner, root: source }, () => this.list(owner));
+    const created: string[] = [];
+    try {
+      for (const file of entries) {
+        if (file.source === 'upload' && !attachmentPaths.has(file.path)) continue;
+        const snapshot = await this.run({ owner, root: source }, () => this.snapshot(owner, file.path, file.id));
+        const purpose = await this.run({ owner, root: source }, () => this.purpose(owner, file));
+        await this.run({ owner, root: destination }, async () => {
+          await this.write(owner, file.path, snapshot.data, {
+            source: file.source,
+            mimeType: file.mimeType,
+            overwrite: false,
+          });
+          created.push(file.path);
+          if (purpose) await this.setPurpose(owner, file.path, purpose);
+        });
+      }
+    } catch (error) {
+      await this.discardBranchFiles(owner, destination, created);
+      throw error;
     }
+    return created;
+  }
+
+  async discardBranchFiles(owner: string, destination: string, paths: readonly string[]) {
+    await this.run({ owner, root: destination }, async () => {
+      for (const path of paths) await this.remove(owner, path);
+    });
   }
   async info(owner: string, path: string) {
     const scope = this.scope(owner);
@@ -89,7 +151,7 @@ export class ConversationFiles implements WorkspaceFiles {
     }
   }
   async resolveId(owner: string, id: string) {
-    const resolved = await this.storage.resolveId(owner, id);
+    const resolved = await this.storage.resolveId(owner, id, this.scope(owner).root);
     if (!resolved) return undefined;
     const allowed = (await this.list(owner)).find(
       file => (file.storagePath ?? file.path) === resolved.path && file.id === resolved.id,
@@ -108,6 +170,8 @@ export class ConversationFiles implements WorkspaceFiles {
   }
   async write(owner: string, path: string, data: Buffer, options: Parameters<UserStorage['write']>[3] = {}) {
     const physical = this.physical(owner, path);
+    const expectedMtime = await this.requireRead(owner, path);
+    if (expectedMtime && !options.expectedMtime) options = { ...options, expectedMtime };
     if (options.source !== 'upload' && /\.(?:md|txt)$/i.test(path)) {
       data = Buffer.from(displayFileReferences(data.toString('utf8')));
     }
@@ -117,7 +181,9 @@ export class ConversationFiles implements WorkspaceFiles {
         throw new FileStorageError('文件已更新，请重新读取后修改', 409);
       if (current.storagePath !== physical) options = { ...options, expectedMtime: undefined, overwrite: false };
     }
-    return this.project(await this.storage.write(owner, physical, data, options), this.logical(owner, path));
+    const saved = this.project(await this.storage.write(owner, physical, data, options), this.logical(owner, path));
+    await this.agentReads.getStore()?.recordRead(physical, new Date(saved.updatedAt), this.scope(owner).root);
+    return saved;
   }
   async saveProjectDocument(owner: string, input: string, data: Buffer) {
     const path = projectDocumentPath.parse(filePath(input));
@@ -162,7 +228,8 @@ export class ConversationFiles implements WorkspaceFiles {
     const current = await this.info(owner, path);
     // Linked uploads/legacy files are shared originals; editing creates a conversation copy.
     if (current.storagePath !== this.physical(owner, path)) throw new FileStorageError('请在文件管理中删除原始文件');
-    await this.storage.remove(owner, current.storagePath);
+    const expectedMtime = await this.requireRead(owner, path);
+    await this.storage.remove(owner, current.storagePath, expectedMtime);
   }
   async directories(owner: string) {
     if (!this.context.getStore()) return [];
@@ -174,13 +241,33 @@ export class ConversationFiles implements WorkspaceFiles {
   async move(owner: string, from: string, to: string, overwrite = true) {
     const source = await this.info(owner, from);
     if (source.storagePath !== this.physical(owner, from)) throw new FileStorageError('请先复制原始文件再移动');
-    return this.storage.move(owner, source.storagePath, this.physical(owner, to), overwrite);
+    const sourceVersion = await this.requireRead(owner, from);
+    const targetVersion = await this.requireRead(owner, to);
+    return this.storage.move(owner, source.storagePath, this.physical(owner, to), overwrite, {
+      source: sourceVersion,
+      target: targetVersion ?? (this.agentReads.getStore() ? null : undefined),
+    });
   }
   async mkdir(owner: string, path: string) {
     return this.storage.mkdir(owner, this.physical(owner, path));
   }
   async rmdir(owner: string, path: string) {
     return this.storage.rmdir(owner, this.physical(owner, path));
+  }
+  private async requireRead(owner: string, path: string) {
+    const tracker = this.agentReads.getStore();
+    if (!tracker) return;
+    let file: UserFile;
+    try {
+      file = await this.info(owner, path);
+    } catch (error) {
+      if (error instanceof FileStorageError && error.status === 404) return;
+      throw error;
+    }
+    const key = file.storagePath!;
+    const check = await tracker.needsReRead(key, new Date(file.updatedAt), this.scope(owner).root);
+    if (check.needsReRead) throw new FileStorageError(check.reason!, 409);
+    return (await tracker.getReadRecord(key))?.modifiedAtRead;
   }
   processor(resolve: (context: RequestContext | undefined, thread: string | undefined) => Promise<FileScope>) {
     return {
@@ -196,13 +283,32 @@ export class ConversationFiles implements WorkspaceFiles {
             if (path) await this.storage.linkConversationUpload(scope.owner, scope.root, path);
           }
         }
+        const state = await this.mastraStorage?.getStore('threadState');
+        if (!state) throw new Error('Conversation file tools require threadState storage');
+        const tracker = new ThreadStateFileReadTracker({ threadId: scope.root, store: state });
         const tools = { ...args.tools };
         for (const [name, tool] of Object.entries(tools)) {
           if (!tool || typeof tool !== 'object' || !('execute' in tool) || typeof tool.execute !== 'function') continue;
           const execute = tool.execute;
           tools[name] = {
             ...tool,
-            execute: (...input: unknown[]) => this.run(scope, () => execute.apply(tool, input)),
+            execute: (...input: unknown[]) =>
+              this.run(scope, () =>
+                this.agentReads.run(tracker, async () => {
+                  const read = /^(?:mastra_workspace_read_file|read_document)$/.test(name);
+                  const parsed = read ? z.object({ path: z.string() }).safeParse(input[0]) : undefined;
+                  const before = parsed?.success ? await this.info(scope.owner, parsed.data.path) : undefined;
+                  const result = await execute.apply(tool, input);
+                  if (
+                    before &&
+                    !(result instanceof Error) &&
+                    !(result && typeof result === 'object' && 'error' in result && result.error)
+                  ) {
+                    await tracker.recordRead(before.storagePath!, new Date(before.updatedAt), scope.root);
+                  }
+                  return result;
+                }),
+              ),
           };
         }
         return { tools };

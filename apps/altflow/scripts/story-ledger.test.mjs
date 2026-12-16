@@ -146,3 +146,36 @@ test('analyze_script_graph reports graph problems without a model', async () => 
   assert.ok(result.issues.some(issue => issue.rule === '虚假自由'));
   assert.equal(result.stats.endings, 1);
 });
+
+test('conflicted ledger batches return current revisions without partially saving and can be corrected', async t => {
+  const store = await ledger(t);
+  const tool = createStoryLedgerTools({ store }).story_ledger_save;
+  const run = input =>
+    tool.execute(input, {
+      requestContext: context('alice'),
+      agent: { agentId: 'creator-agent', threadId: 't', toolCallId: 'save' },
+    });
+  await run({ project: '雨夜', entries: [entry()] });
+  const conflict = await run({
+    project: '雨夜',
+    entries: [entry({ key: '新人物' }), entry({ content: '死于雨夜', revision: 0 })],
+  });
+  assert.equal(conflict.isError, true);
+  assert.equal(conflict.code, 'LEDGER_CONFLICT');
+  assert.deepEqual(
+    conflict.entries.map(item => [item.key, item.revision]),
+    [['林川', 1]],
+  );
+  assert.deepEqual(
+    (await store.read('alice', '雨夜')).map(item => item.key),
+    ['林川'],
+  );
+  const result = await run({
+    project: '雨夜',
+    entries: [entry({ key: '新人物' }), entry({ content: '死于雨夜', revision: conflict.entries[0].revision })],
+  });
+  assert.deepEqual(
+    result.saved.map(item => item.revision),
+    [1, 2],
+  );
+});

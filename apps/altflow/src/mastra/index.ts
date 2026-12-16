@@ -16,70 +16,70 @@ import { Observability, MastraStorageExporter } from '@mastra/observability';
 import { KNOWLEDGE_ROUTES } from '@mastra/server/server-adapter';
 import OSS from 'ali-oss';
 import { z } from 'zod';
+import { creativeMemoryProcessor } from './agents/creative-memory-processor';
+import { creatorCollaborationPolicy } from './agents/creator-collaboration';
+import { creatorLanguagePolicy } from './agents/creator-language';
+import { CreatorMemory } from './agents/creator-memory';
+import { creatorOutputLanguage } from './agents/creator-output-language';
 import { DisabledRecallMemory } from './agents/disabled-recall-memory';
 import { executionPolicy } from './agents/execution-policy';
-import { OutputRecovery } from './agents/output-recovery';
-import { ToolInputRecovery } from './agents/tool-input-recovery';
-import { StreamOrderLog } from './agents/stream-order-log';
-import { installProcessGuards } from './process-guards';
-import { sharedMessaging } from './shared-messaging';
-import { createThreadSubscriptionDrain } from './thread-subscriptions';
 import { HistoryMemory } from './agents/history-memory';
-import { CreatorMemory } from './agents/creator-memory';
-import { creativeMemoryProcessor } from './agents/creative-memory-processor';
 import { internalReferencePolicy } from './agents/internal-reference-policy';
-import { creatorCollaborationPolicy } from './agents/creator-collaboration';
+import { OutputRecovery } from './agents/output-recovery';
 import { createPrivateWorkspace } from './agents/private-workspace';
 import {
   creatorReferenceScopes,
   isolateConversationReferences,
   protectConversationResponses,
 } from './agents/reference-visibility';
+import { StreamOrderLog } from './agents/stream-order-log';
+import { taskFinalization } from './agents/task-finalization';
+import { ToolInputRecovery } from './agents/tool-input-recovery';
 import { createAltFlowAuth } from './altflow-auth';
 import { DiskAwareStorageExporter } from './backup/guard';
-import { backupConfig, startBackups } from './backup/service';
 import { ossBackupObjects } from './backup/objects';
+import { backupConfig, startBackups } from './backup/service';
 import { contentDatabaseUrl, createContentPostgres } from './content-storage';
-import { createSqlClient } from './sql-client';
 import { configureContextMemory } from './context-memory';
 import { createModelHubEmbedder, EMBEDDING_DIMENSION, embedTextBatch } from './embedding';
 import { defaultConversationModel, defaultReasoningLevel, defaultReasoningLevels } from './model-policy';
 import { ModelHubGateway } from './modelhub-gateway';
 import { createPreviewStore } from './preview-storage';
-import { scriptQualityScorer } from './scorers/script-quality-scorer';
+import { installProcessGuards } from './process-guards';
 import { accountPreferenceRoutes } from './routes/account-preferences';
-import { conversationProjectRoutes } from './routes/conversation-projects';
 import { conversationMetricsRoute } from './routes/conversation-metrics';
+import { conversationProjectRoutes } from './routes/conversation-projects';
 import { conversationStatusRoute } from './routes/conversation-status';
+import { creatorGatewayRoutes, creatorOperationCancellation } from './routes/creator-gateway';
+import { creatorMemoryRoutes } from './routes/creator-memory';
 import { subagentRoutes } from './routes/subagents';
 import { toolCatalogRoute } from './routes/tool-catalog';
+import { scriptQualityScorer } from './scorers/script-quality-scorer';
 import { accountMemory } from './services/account-memory';
 import { AccountPreferences } from './services/account-preferences';
-import { ConversationProjects } from './services/conversation-projects';
 import { ConversationFiles } from './services/conversation-files';
+import { ConversationProjects } from './services/conversation-projects';
 import { conversationTitleInstructions } from './services/conversation-title';
 import { CreativeMemoryStore } from './services/creative-memory';
 import { UserDeliveryService } from './services/delivery';
-import { StoryLedgerStore } from './services/story-ledger';
 import { OfficeReader } from './services/office';
 import { createPdfTextReader } from './services/pdf-text';
 import { creatorLocalSkillSource } from './services/shared-skills';
+import { StoryLedgerStore } from './services/story-ledger';
 import { turnFileChangesProcessor } from './services/turn-file-changes';
+import { sharedMessaging } from './shared-messaging';
+import { createSqlClient } from './sql-client';
 import { createAgentTree } from './subagents/agents';
 import { SubagentStore } from './subagents/store';
-import { interactiveScriptFormat, interactiveScriptInstructions } from './tools/deliver-interactive-script';
-import { finishSuggestedReplies } from './tools/suggest-replies';
+import { createThreadSubscriptionDrain } from './thread-subscriptions';
 import { createCreatorTools } from './tools';
 import { conversationToolPolicy } from './tools/conversation-policy';
+import { interactiveScriptFormat, interactiveScriptInstructions } from './tools/deliver-interactive-script';
 import { createDocumentTools } from './tools/read-document';
-import { creatorGatewayRoutes } from './routes/creator-gateway';
-import { creatorMemoryRoutes } from './routes/creator-memory';
-import { creatorLanguagePolicy } from './agents/creator-language';
-import { creatorOutputLanguage } from './agents/creator-output-language';
+import { startTraceCheckpoint, traceCheckpointMinutes } from './trace-checkpoint';
+import { createTracePayloadLimiter } from './trace-payload-limit';
 import { UserStorage } from './user-storage';
 import { userStorageRoutes } from './user-storage-routes';
-import { createTracePayloadLimiter } from './trace-payload-limit';
-import { startTraceCheckpoint, traceCheckpointMinutes } from './trace-checkpoint';
 
 async function createAltFlow() {
   const previewPath = (...parts: string[]) =>
@@ -276,7 +276,7 @@ async function createAltFlow() {
   const disabledRecallMemory = new DisabledRecallMemory({ storage, options: { generateTitle: titleGeneration } });
   const creativeMemoryStore = new CreativeMemoryStore(stateUrl('data/creative-memory.db'));
   await creativeMemoryStore.init();
-  const conversationFiles = new ConversationFiles(userFiles);
+  const conversationFiles = new ConversationFiles(userFiles, storage);
   const creativeMemory = creativeMemoryProcessor({
     store: creativeMemoryStore,
     memory: projectMemory,
@@ -348,7 +348,7 @@ async function createAltFlow() {
         ...contextMemory.processors,
       ],
       outputProcessors: [new OutputRecovery(), ...contextMemory.processors],
-      errorProcessors: contextMemory.processors,
+      errorProcessors: [new OutputRecovery(), ...contextMemory.processors],
       workspace: ({ user }) => (user?.id ? privateWorkspace(user) : undefined),
       knowledge,
       scopes: creatorReferenceScopes,
@@ -373,7 +373,7 @@ ${creatorCollaborationPolicy}
 ## 创作
 - 面向用户的回复、材料引用、成果卡片和生成文档只写文件名，不写上传目录、会话目录、服务器绝对路径或存储地址。真实路径仅用于内部工具调用；引用材料时使用其原始文件名，不能把工具返回的 path 原样写进正文。
 - 创作是持续协作：先做出一份能讨论的具体成果，及时拿给用户看，再扩展依赖它的内容。不能开头问完就连续写完构思、人物、互动、大纲，直到末尾才交文件。每份有实质内容的新创作文档与重要修订都要展示实际内容，包括需求、创意、人物、世界观、受众、架构、互动、大纲、剧本及迭代稿；相关成果可以合并展示，但不能遗漏。任务进度、文件名和“已完成”不算展示成果。
-- 按内容选 show_creative_work 的 kind：方向取舍用 directions，人物用 characters（含关系与矛盾），情节节奏用 outline，可试玩的无状态短样段用 script，文风试写用 excerpt，修订用 revision（真实 before/after 和 reason），其他文档用 document。确需提问时用 previewId 引用已展示的成果。不需要决定的中间成果展示后继续，不为展示额外索要批准；用户要求全程自主时仍在有意义的成果处展示进展。
+- 按内容选 show_creative_work 的 kind：方向取舍用 directions，人物用 characters（含关系与矛盾），情节节奏用 outline，可试玩的无状态短样段用 script，文风试写用 excerpt，修订用 revision（真实 before/after 和 reason），其他文档用 document。已保存的文档必须用 sourcePath 引用 save_project_document 返回的 path 展示同一份正文，不得另写摘要替代；未保存的方案才内联内容。确需提问时用 previewId 引用已展示的成果。不需要决定的中间成果展示后继续，不为展示额外索要批准；用户要求全程自主时仍在有意义的成果处展示进展。
 - 收到反馈先修订相关成果，说明具体改变，再据此继续。展示只选帮助理解和决定的重点，不用全文淹没问题。试玩点击不等于确认创作方向；revision 原稿必须来自实际已有版本，不编造差异；展示修改建议不等于用户已采纳。script 只用于无状态短样段，完整互动剧本仍须用原格式校验交付。
 - 用户回答后用 save_project_document 保存或更新当前项目的需求确认文档，已有文件沿用原路径。需求足够或关键要求变化时用 show_creative_brief 展示已确认、暂定假设和待定事项。后续创作复用这些决定。
 - 做互动剧项目时，读取 interactive-drama-workflow 了解可用方法，再根据已有材料和当前任务自主选择、组合技能。可以跳过、回退或并行处理创意、角色、世界观、互动和剧本，不把默认环节顺序当成执行门禁。
@@ -404,7 +404,7 @@ ${creatorLanguagePolicy}
     defaultOptions: {
       requireToolApproval: false,
       ...executionPolicy().loop,
-      onIterationComplete: finishSuggestedReplies,
+      onIterationComplete: taskFinalization(storage),
     },
     workspace: ({ user }) => (user?.id ? privateWorkspace(user) : undefined),
     knowledge,
@@ -426,7 +426,7 @@ ${creatorLanguagePolicy}
       ...contextMemory.processors,
     ],
     outputProcessors: [new StreamOrderLog(), new OutputRecovery(), creativeMemory, ...contextMemory.processors],
-    errorProcessors: contextMemory.processors,
+    errorProcessors: [new OutputRecovery(), ...contextMemory.processors],
     maxProcessorRetries: 2,
     tools: creatorTools,
     workflows: { textReview },
@@ -483,7 +483,11 @@ ${creatorLanguagePolicy}
       bodySizeLimit: process.env.ALTFLOW_CREATOR_SHARED_SECRET ? 20 * 1024 * 1024 : undefined,
       port: Number(process.env.STUDIO_PORT ?? 4111),
       auth: accounts.auth,
-      middleware: [threadSubscriptions.middleware, protectConversationResponses],
+      middleware: [
+        threadSubscriptions.middleware,
+        ...(creatorGatewayClient ? [creatorOperationCancellation(accounts, creatorGatewayClient)] : []),
+        protectConversationResponses,
+      ],
       apiRoutes: [
         ...accounts.apiRoutes,
         ...(creatorGatewayClient

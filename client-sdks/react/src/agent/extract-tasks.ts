@@ -89,7 +89,7 @@ const extractTasksFromSignalMessage = (message: MastraDBMessage): TaskItem[] | u
   return extractTasksFromSignalData(metadata.signal);
 };
 
-export const extractLatestTasksFromMessages = (messages: MastraDBMessage[]): TaskItem[] => {
+export const extractLatestTaskSnapshot = (messages: MastraDBMessage[]): TaskItem[] | undefined => {
   let latest: TaskItem[] | undefined;
 
   for (const message of messages) {
@@ -107,5 +107,8 @@ export const extractLatestTasksFromMessages = (messages: MastraDBMessage[]): Tas
     }
   }
 
-  return latest ?? [];
+  return latest;
 };
+
+export const extractLatestTasksFromMessages = (messages: MastraDBMessage[]): TaskItem[] =>
+  extractLatestTaskSnapshot(messages) ?? [];

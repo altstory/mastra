@@ -4,7 +4,7 @@ import type { Config } from '@mastra/core/mastra';
 import { FileService } from '@mastra/deployer/build';
 import { Bundler, IS_DEFAULT } from '@mastra/deployer/bundler';
 import { copy } from 'fs-extra';
-import { shouldSkipDotenvLoading } from '../utils.js';
+import { shouldSkipDotenvLoading } from '../../utils/dotenv.js';
 import { getWorkerEntry } from '../worker/WorkerBundler.js';
 
 export class BuildBundler extends Bundler {

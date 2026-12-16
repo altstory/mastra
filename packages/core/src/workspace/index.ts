@@ -202,3 +202,6 @@ export { LocalSkillSource } from './skills';
 // Versioned Skill Sources
 export { VersionedSkillSource } from './skills';
 export { CompositeVersionedSkillSource, type VersionedSkillEntry } from './skills';
+
+export { ThreadStateFileReadTracker } from './filesystem';
+export type { FileReadTracker } from './filesystem';

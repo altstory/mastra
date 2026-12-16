@@ -9,6 +9,7 @@ import {
   RequestContext,
 } from '@mastra/core/request-context';
 import { registerApiRoute } from '@mastra/core/server';
+import type { Middleware } from '@mastra/core/server';
 import type { MastraStorage } from '@mastra/core/storage';
 import { Memory } from '@mastra/memory';
 import { z } from 'zod';
@@ -59,6 +60,8 @@ function creatorFileEntry(file: UserFile) {
     size: file.size,
     updatedAt: new Date(file.updatedAt).getTime(),
     path: file.path,
+    ...('category' in file ? { category: file.category } : {}),
+    ...('purpose' in file ? { purpose: file.purpose } : {}),
     ...(uploadIdSchema.safeParse(uploadId).success ? { uploadId } : {}),
     editable: file.source === 'generated' && file.size <= editableFileLimit && editableFile.test(file.name),
   };
@@ -106,6 +109,33 @@ const HEARTBEAT_MS = 3000;
 const LEASE_MS = 15000;
 const ORPHAN_RECHECK_MS = [300, 700, 1500];
 
+export function creatorOperationCancellation(
+  accounts: ReturnType<typeof createAltFlowAuth>,
+  db: SqlClient,
+): Middleware {
+  return async (c, next) => {
+    if (c.req.method !== 'POST' || !c.req.path.endsWith('/agents/creator-agent/threads/abort')) return next();
+    const claims = await accounts.verifyCreatorGateway(c.req.raw);
+    if (!claims) return next();
+    const input = z
+      .object({ threadId: z.string(), resourceId: z.string(), expectedRunId: z.string() })
+      .safeParse(await c.req.raw.clone().json());
+    if (
+      !input.success ||
+      input.data.threadId !== creatorThreadId(claims.conversationId) ||
+      input.data.resourceId !== creatorResourceId(claims.userId)
+    )
+      return next();
+    await next();
+    if (!c.res.ok) return;
+    const cancelled = await db.execute({
+      sql: "UPDATE creator_gateway_receipts SET state='cancelling',updated_ms=? WHERE thread=? AND resource=? AND run_id=? AND state IN ('accepted','suspended')",
+      args: [Date.now(), input.data.threadId, input.data.resourceId, input.data.expectedRunId],
+    });
+    if (cancelled.rowsAffected) c.res = Response.json({ aborted: true });
+  };
+}
+
 export async function creatorGatewayRoutes({
   accounts,
   agent,
@@ -136,6 +166,9 @@ export async function creatorGatewayRoutes({
   )`);
 
   await createCreatorMeter(db);
+  await db.execute(`CREATE TABLE IF NOT EXISTS creator_gateway_branches (
+    destination TEXT PRIMARY KEY, source TEXT NOT NULL, resource TEXT NOT NULL, boundary TEXT NOT NULL
+  )`);
 
   /** Resolves uploaded-file ids for one conversation; shared by user messages and ask_user answers. */
   const resolveAttachments = (owner: string, thread: string, ids: string[]) =>
@@ -388,8 +421,15 @@ export async function creatorGatewayRoutes({
     const heartbeat = setInterval(() => {
       void db
         .execute({
-          sql: "UPDATE creator_gateway_receipts SET updated_ms=? WHERE id=? AND state='accepted'",
+          sql: "UPDATE creator_gateway_receipts SET updated_ms=? WHERE id=? AND state IN ('accepted','cancelling') RETURNING state",
           args: [Date.now(), id],
+        })
+        .then(async result => {
+          if (result.rows[0]?.state === 'cancelling') meters.get(id)?.controller?.abort();
+          if (result.rowsAffected) return;
+          const row = (await db.execute({ sql: 'SELECT state FROM creator_gateway_receipts WHERE id=?', args: [id] }))
+            .rows[0];
+          if (row?.state === 'cancelling' || row?.state === 'cancelled') meters.get(id)?.controller?.abort();
         })
         .catch(() => {});
     }, HEARTBEAT_MS);
@@ -401,7 +441,8 @@ export async function creatorGatewayRoutes({
         const meter = meters.get(id);
         if (reason === 'aborted') meter?.controller?.abort();
         while (meter?.background?.size) await Promise.allSettled([...meter.background]);
-        if (reason !== 'aborted') reason = meter?.rootFinishReason ?? reason;
+        if (meter?.controller?.signal.aborted) reason = 'aborted';
+        else if (reason !== 'aborted') reason = meter?.rootFinishReason ?? reason;
         if (outputWatchers.get(id) !== watcher) return;
         if (reason === 'suspended') {
           const row = (
@@ -434,7 +475,9 @@ export async function creatorGatewayRoutes({
         meter?.controller?.abort();
         while (meter?.background?.size) await Promise.allSettled([...meter.background]);
         if (outputWatchers.get(id) !== watcher) return;
-        await setState(id, 'interrupted');
+        const state = (await db.execute({ sql: 'SELECT state FROM creator_gateway_receipts WHERE id=?', args: [id] }))
+          .rows[0]?.state;
+        if (state !== 'cancelled') await setState(id, state === 'cancelling' ? 'cancelled' : 'interrupted');
         meters.delete(id);
         await settled?.();
       })
@@ -531,81 +574,141 @@ export async function creatorGatewayRoutes({
       const source = await memory.getThreadById({ threadId: thread });
       if (source?.resourceId !== resource || source.metadata?.creatorProjectId !== claims.projectId)
         return new Response(null, { status: 404 });
-      const existing = await memory.getThreadById({ threadId: destination });
-      if (existing) {
-        if (existing.resourceId !== resource || existing.metadata?.creatorBranchOf !== thread)
-          return new Response(null, { status: 409 });
-        return Response.json({ threadId: destination, title: existing.title });
-      }
-      const activeRunId = agent.getActiveThreadRunId({ threadId: thread, resourceId: resource });
-      if (activeRunId && !(await awaitingUser(thread, resource, activeRunId)))
-        return new Response(null, { status: 409 });
-
-      const ids: string[] = [];
-      const attachmentPaths = new Set<string>();
-      const boundary = input.data.throughMessageId;
-      let reached = false;
-      for (let page = 0; ; page++) {
-        const { messages, hasMore } = await memory.recall({
-          threadId: thread,
-          resourceId: resource,
-          page,
-          perPage: 100,
-          hideSignals: [],
-          orderBy: { field: 'createdAt', direction: 'ASC' },
-        });
-        for (const message of messages) {
-          ids.push(message.id);
-          for (const part of message.content.parts) {
-            // Uploads attached to ask_user answers live in the tool result, not in a user message.
-            if (part.type === 'tool-invocation' && part.toolInvocation.toolName === 'ask_user') {
-              const answered = part.toolInvocation.state === 'result' ? part.toolInvocation.result : undefined;
-              if (!answered || typeof answered !== 'object' || !('attachments' in answered)) continue;
-              for (const item of Array.isArray(answered.attachments) ? answered.attachments : []) {
-                if (typeof item?.path === 'string' && /^\/uploads\/[^/\r\n]+\/[^\r\n]+$/.test(item.path))
-                  attachmentPaths.add(item.path);
-              }
-              continue;
-            }
-            if (part.type !== 'text' || (message.role !== 'user' && message.role !== 'signal')) continue;
-            for (const marker of part.text.matchAll(
-              /<attachment>\s*(\/uploads\/[^/\r\n]+\/[^\r\n]+)\r?\n<\/attachment>/g,
-            ))
-              attachmentPaths.add(marker[1]!);
-          }
-          if (message.id === boundary) {
-            reached = true;
-            break;
-          }
-        }
-        if (reached || !hasMore || !messages.length) break;
-      }
-      if (boundary && !reached) return new Response(null, { status: 404 });
-      await files.copyUploads(claims.userId, thread, destination, attachmentPaths);
-      const { thread: cloned } = await memory.copyThread({
-        sourceThreadId: thread,
-        newThreadId: destination,
-        resourceId: resource,
-        title: source.title || undefined,
-        metadata: { creatorProjectId: claims.projectId, creatorBranchOf: thread },
-        options: { messageFilter: { messageIds: ids } },
-      });
+      const branchTransaction = await db.transaction('deferred');
+      const keepAlive = setInterval(() => {
+        void branchTransaction.execute('SELECT 1').catch(() => {});
+      }, 10_000);
       try {
-        await closeQuestions(
-          memory,
+        await branchTransaction.execute({
+          sql: 'INSERT OR IGNORE INTO creator_gateway_branches VALUES (?,?,?,?)',
+          args: [destination, thread, resource, input.data.throughMessageId],
+        });
+        const claimed = await branchTransaction.execute({
+          sql: 'UPDATE creator_gateway_branches SET boundary=boundary WHERE destination=? AND source=? AND resource=? AND boundary=?',
+          args: [destination, thread, resource, input.data.throughMessageId],
+        });
+        if (!claimed.rowsAffected) return new Response(null, { status: 409 });
+        const existing = await memory.getThreadById({ threadId: destination });
+        if (existing) {
+          if (
+            existing.resourceId !== resource ||
+            existing.metadata?.creatorBranchOf !== thread ||
+            existing.metadata?.creatorProjectId !== claims.projectId
+          )
+            return new Response(null, { status: 409 });
+          if (!existing.metadata?.creatorBranchPending) {
+            await branchTransaction.commit();
+            return Response.json({ threadId: destination, title: existing.title });
+          }
+          await memory.deleteThread(destination);
+        }
+        const activeRunId = agent.getActiveThreadRunId({ threadId: thread, resourceId: resource });
+        if (activeRunId && !(await awaitingUser(thread, resource, activeRunId)))
+          return new Response(null, { status: 409 });
+
+        const ids: string[] = [];
+        const attachmentPaths = new Set<string>();
+        const boundary = input.data.throughMessageId;
+        let reached = false;
+        for (let page = 0; ; page++) {
+          const { messages, hasMore } = await memory.recall({
+            threadId: thread,
+            resourceId: resource,
+            page,
+            perPage: 100,
+            hideSignals: [],
+            orderBy: { field: 'createdAt', direction: 'ASC' },
+          });
+          for (const message of messages) {
+            ids.push(message.id);
+            for (const part of message.content.parts) {
+              // Uploads attached to ask_user answers live in the tool result, not in a user message.
+              if (part.type === 'tool-invocation' && part.toolInvocation.toolName === 'ask_user') {
+                const answered = part.toolInvocation.state === 'result' ? part.toolInvocation.result : undefined;
+                if (!answered || typeof answered !== 'object' || !('attachments' in answered)) continue;
+                for (const item of Array.isArray(answered.attachments) ? answered.attachments : []) {
+                  if (typeof item?.path === 'string' && /^\/uploads\/[^/\r\n]+\/[^\r\n]+$/.test(item.path))
+                    attachmentPaths.add(item.path);
+                }
+                continue;
+              }
+              if (part.type !== 'text' || (message.role !== 'user' && message.role !== 'signal')) continue;
+              for (const marker of part.text.matchAll(
+                /<attachment>\s*(\/uploads\/[^/\r\n]+\/[^\r\n]+)\r?\n<\/attachment>/g,
+              ))
+                attachmentPaths.add(marker[1]!);
+            }
+            if (message.id === boundary) {
+              reached = true;
+              break;
+            }
+          }
+          if (reached || !hasMore || !messages.length) break;
+        }
+        if (boundary && !reached) return new Response(null, { status: 404 });
+        const leftovers = await files.run({ owner: claims.userId, root: destination }, () => files.list(claims.userId));
+        await files.discardBranchFiles(
+          claims.userId,
           destination,
-          resource,
-          call => questionTools.has(call.toolName),
-          Number.POSITIVE_INFINITY,
+          leftovers.map(file => file.path),
         );
+        const copiedPaths = await files.copyForBranch(claims.userId, thread, destination, attachmentPaths);
+        let title: string | undefined;
+        try {
+          const { thread: cloned } = await memory.copyThread({
+            sourceThreadId: thread,
+            newThreadId: destination,
+            resourceId: resource,
+            title: source.title || undefined,
+            metadata: { creatorProjectId: claims.projectId, creatorBranchOf: thread, creatorBranchPending: true },
+            options: { messageFilter: { messageIds: ids } },
+          });
+          title = cloned.title;
+          try {
+            await closeQuestions(
+              memory,
+              destination,
+              resource,
+              call => questionTools.has(call.toolName),
+              Number.POSITIVE_INFINITY,
+            );
+          } catch (error) {
+            await memory.deleteThread(destination);
+            throw error;
+          }
+          await memory.updateThread({ id: destination, metadata: { ...cloned.metadata, creatorBranchPending: false } });
+        } catch (error) {
+          await files.discardBranchFiles(claims.userId, destination, copiedPaths);
+          throw error;
+        }
+        await branchTransaction.commit();
+        return Response.json({ threadId: destination, title });
       } catch (error) {
-        await memory.deleteThread(destination);
+        if (error instanceof Error && 'code' in error && ['SQLITE_BUSY', '55P03'].includes(String(error.code)))
+          return new Response(null, { status: 409 });
         throw error;
+      } finally {
+        clearInterval(keepAlive);
+        if (!branchTransaction.closed) await branchTransaction.rollback();
+        branchTransaction.close();
       }
-      return Response.json({ threadId: destination, title: cloned.title });
     }),
     route('subagents', 'GET', async ({ request, claims, thread, resource }) => {
-      if (!subagents) return Response.json({ children: [], messages: [], hasMore: false, page: 0 });
+      const taskStore = await storage.getStore('threadState');
+      const tasks = (await taskStore?.getState({ threadId: thread, type: 'task' })) ?? [];
+      const operation = (
+        await db.execute({
+          sql: "SELECT state,run_id FROM creator_gateway_receipts WHERE thread=? AND resource=? AND state IN ('dispatching','accepted','suspended','cancelling') ORDER BY updated_ms DESC LIMIT 1",
+          args: [thread, resource],
+        })
+      ).rows[0];
+      const execution = operation
+        ? {
+            state: operation.state === 'cancelling' ? 'accepted' : String(operation.state),
+            runId: typeof operation.run_id === 'string' ? operation.run_id : undefined,
+          }
+        : null;
+      if (!subagents) return Response.json({ children: [], messages: [], hasMore: false, page: 0, tasks, execution });
       const url = new URL(request.url);
       const address = z
         .object({ child: z.string().min(1).max(500).optional(), page: z.coerce.number().int().min(0).max(10000) })
@@ -619,6 +722,8 @@ export async function creatorGatewayRoutes({
         const snapshot = await subagents.snapshot(actor, address.data.child, address.data.page);
         return Response.json(
           projectConversation({
+            tasks,
+            execution,
             children: snapshot.children.map(
               ({ id, name, description, state, startedAt, finishedAt, elapsedMs, totalTokens }) => ({
                 id,
@@ -708,7 +813,7 @@ export async function creatorGatewayRoutes({
       );
     }),
     route('files', 'GET', async ({ claims, thread }) => {
-      const entries = await files.run({ owner: claims.userId, root: thread }, () => files.list(claims.userId));
+      const entries = await files.run({ owner: claims.userId, root: thread }, () => files.listed(claims.userId));
       return Response.json(entries.map(creatorFileEntry));
     }),
     route('file', 'GET', async ({ request, claims, thread }) => {
@@ -849,6 +954,18 @@ export async function creatorGatewayRoutes({
           });
         }
         state = String((await lookup(claims.operationId, thread, resource))?.state ?? state);
+      }
+      if (state === 'cancelling') {
+        if (outputWatchers.has(claims.operationId) || Number(row.updated_ms) > Date.now() - LEASE_MS)
+          state = 'accepted';
+        else {
+          await db.execute({
+            sql: "UPDATE creator_gateway_receipts SET state='cancelled',updated_ms=? WHERE id=? AND state='cancelling' AND updated_ms=?",
+            args: [Date.now(), claims.operationId, row.updated_ms],
+          });
+          const current = await lookup(claims.operationId, thread, resource);
+          state = current?.state === 'cancelling' ? 'accepted' : String(current?.state ?? state);
+        }
       }
       if (['interrupted', 'cancelled', 'suspended'].includes(state))
         await closeOrphanQuestions(claims, thread, resource);

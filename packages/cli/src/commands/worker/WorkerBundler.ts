@@ -1,6 +1,6 @@
 import { FileService } from '@mastra/deployer/build';
 import { Bundler } from '@mastra/deployer/bundler';
-import { shouldSkipDotenvLoading } from '../utils.js';
+import { shouldSkipDotenvLoading } from '../../utils/dotenv.js';
 
 export function getWorkerEntry(): string {
   return `

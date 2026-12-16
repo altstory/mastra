@@ -1,7 +1,7 @@
 import { toolIdentity } from '@mastra/altflow-tools';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
-import { LEDGER_KINDS, ledgerSaveEntrySchema } from '../services/story-ledger';
+import { LEDGER_KINDS, ledgerSaveEntrySchema, StoryLedgerConflict } from '../services/story-ledger';
 import type { LedgerEntry, StoryLedgerStore } from '../services/story-ledger';
 
 const project = z
@@ -72,13 +72,34 @@ export function createStoryLedgerTools(options: { store: StoryLedgerStore }) {
       })
       .strict()
       .refine(input => (input.entries?.length ?? 0) + (input.remove?.length ?? 0) > 0, '没有要保存或删除的条目'),
-    outputSchema: z.object({ saved: z.array(entryOutput), removed: z.number() }),
+    outputSchema: z.union([
+      z.object({ saved: z.array(entryOutput), removed: z.number() }),
+      z.object({
+        isError: z.literal(true),
+        code: z.literal('LEDGER_CONFLICT'),
+        content: z.string(),
+        entries: z.array(entryOutput),
+      }),
+    ]),
     execute: async (input, context) => {
-      const saved = await options.store.apply(toolIdentity(context).userId, input.project, {
-        upserts: input.entries,
-        removals: input.remove,
-      });
-      return { saved, removed: input.remove?.length ?? 0 };
+      const owner = toolIdentity(context).userId;
+      try {
+        const saved = await options.store.apply(owner, input.project, {
+          upserts: input.entries,
+          removals: input.remove,
+        });
+        return { saved, removed: input.remove?.length ?? 0 };
+      } catch (error) {
+        if (!(error instanceof StoryLedgerConflict)) throw error;
+        return {
+          isError: true as const,
+          code: 'LEDGER_CONFLICT' as const,
+          content:
+            error.message +
+            '。本次整批未写入。下面是当前台账；逐条核对已有内容，保留其他已确认信息，用对应 revision 重建本批输入后单独重试。不得原样重发旧版本，不得覆盖其他已确认改动。',
+          entries: await options.store.read(owner, input.project),
+        };
+      }
     },
   });
 

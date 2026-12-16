@@ -1,11 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { posix } from 'node:path';
-import type { SqlTransaction } from '../sql-client';
 import { isUserAuthoredMessage } from '@mastra/core/agent';
 import type { ProcessInputStepArgs } from '@mastra/core/processors';
 import { MASTRA_NORMALIZED_USER_KEY } from '@mastra/core/request-context';
 import { z } from 'zod';
 import { creatorMeterContext } from '../creator-meter';
+import type { SqlTransaction } from '../sql-client';
 import { CHILD_ROOT } from '../subagents/runtime';
 
 type Scope = { owner: string; thread: string; turn: string };
@@ -70,7 +70,7 @@ export function turnFileChangesProcessor() {
           ? { thread: childRoot, turn: meter.operationId }
           : undefined;
       const thread = parentTurn?.thread ?? args.messageList.serialize().memoryInfo?.threadId;
-      const turn = parentTurn?.turn ?? [...args.messageList.get.input.db()].reverse().find(isUserAuthoredMessage)?.id;
+      const turn = parentTurn?.turn ?? args.messageList.get.all.db().findLast(isUserAuthoredMessage)?.id;
       if (!thread || !turn) return;
       const scope = { owner: user.data.id, thread, turn };
       const tools = { ...args.tools };

@@ -123,10 +123,21 @@ describe('ThreadStatePG', () => {
   it('round-trips values that are not objects', async () => {
     await threadState.setState({ threadId: 'thread-1', type: 'count', value: 42 });
     await threadState.setState({ threadId: 'thread-1', type: 'flag', value: false });
+    await threadState.setState({ threadId: 'thread-1', type: 'empty', value: null });
 
     expect(await threadState.getState({ threadId: 'thread-1', type: 'count' })).toBe(42);
     expect(await threadState.getState({ threadId: 'thread-1', type: 'flag' })).toBe(false);
+    expect(await threadState.getState({ threadId: 'thread-1', type: 'empty' })).toBeUndefined();
   });
+
+  it.each(['script', 'document', 'outline', '', 'null', '42', 'true', '{"kind":"script"}', '"quoted"'])(
+    'preserves the string state %j without parsing it a second time',
+    async value => {
+      await threadState.setState({ threadId: 'thread-1', type: 'file-purpose', value });
+      const reopened = new ThreadStatePG({ client: store.db });
+      expect(await reopened.getState({ threadId: 'thread-1', type: 'file-purpose' })).toBe(value);
+    },
+  );
 
   it('persists across store instances (durability across a process restart)', async () => {
     await threadState.setState({ threadId: 'thread-1', type: 'task', value: tasks() });

@@ -1,9 +1,9 @@
-import { questionRetryKey, recoveryEvent } from '../agents/tool-input-recovery';
 import { toolIdentity } from '@mastra/altflow-tools';
 import { askUserTool, createTool, validateToolInput } from '@mastra/core/tools';
 import { toStandardSchema } from '@mastra/schema-compat/schema';
 import { z } from 'zod/v4';
 import { creatorLanguagePolicy, internalCreativeIdentifier } from '../agents/creator-language';
+import { questionRetryKey, recoveryEvent } from '../agents/tool-input-recovery';
 
 import { creativeWorkSchema, normalizeCreativeWork } from './creative-work';
 import { decodeJsonText, withAdvertisedSchema, withInputNormalizer } from './encoded-json';
@@ -59,6 +59,13 @@ const questionSchema = questionFields.extend({ preview: creativeWorkSchema.optio
 const validatedQuestionSchema = toStandardSchema(
   questionSchema.superRefine((input, ctx) => {
     for (const field of ['question', 'title', 'context'] as const) {
+      if (/^\s*string\s*=\s*["'](?:true|false)["']\s*>/u.test(input[field] ?? '')) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [field],
+          message: '文字以序列化类型标记开头，请重新生成纯文本，不要把 string="true"> 作为正文',
+        });
+      }
       if (internalCreativeIdentifier.test(input[field] ?? '')) {
         ctx.addIssue({ code: 'custom', path: [field], message: creatorLanguagePolicy });
       }
@@ -187,7 +194,8 @@ export function createCreatorQuestionTool(files?: { read(owner: string, path: st
             suspend: async (payload, options) => {
               const suspended = await agent.suspend({ ...payload, title, context: reason, preview }, options);
               const retry = context.requestContext?.getRaw(questionRetryKey) as
-                { runId: string; failure: Parameters<typeof recoveryEvent>[1] } | undefined;
+                | { runId: string; failure: Parameters<typeof recoveryEvent>[1] }
+                | undefined;
               if (retry && retry.runId === agent.runId && context.writer) {
                 context.requestContext?.delete(questionRetryKey);
                 await context.writer.custom(recoveryEvent(retry.runId, retry.failure, 'recovered', agent.toolCallId));

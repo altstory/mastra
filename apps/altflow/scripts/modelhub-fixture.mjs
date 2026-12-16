@@ -125,6 +125,51 @@ export async function modelHubFixture() {
           : { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 });
       if (body.stream) {
         response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        const streamError = state.streamError?.(body);
+        if (streamError) {
+          const separator = String.fromCharCode(10, 10);
+          if (state.streamErrorToolCall)
+            response.write(
+              'data: ' +
+                JSON.stringify({
+                  id: 'failed-call',
+                  object: 'chat.completion.chunk',
+                  choices: [
+                    {
+                      index: 0,
+                      delta: {
+                        tool_calls: [
+                          {
+                            index: 0,
+                            id: 'do-not-execute',
+                            type: 'function',
+                            function: {
+                              name: 'task_write',
+                              arguments: JSON.stringify({ content: '失败轮次中的未确认工具调用' }),
+                            },
+                          },
+                        ],
+                      },
+                      finish_reason: null,
+                    },
+                  ],
+                }) +
+                separator,
+            );
+          response.write(
+            'data: ' +
+              JSON.stringify({
+                id: 'failed-stream',
+                object: 'chat.completion.chunk',
+                choices: [{ index: 0, delta: { role: 'assistant', content: '尚未保存的片段' }, finish_reason: null }],
+              }) +
+              separator,
+          );
+          response.end(
+            'event: error' + String.fromCharCode(10) + 'data: ' + JSON.stringify({ error: streamError }) + separator,
+          );
+          return;
+        }
         const chunk = delta => ({
           id: 'test-completion',
           object: 'chat.completion.chunk',

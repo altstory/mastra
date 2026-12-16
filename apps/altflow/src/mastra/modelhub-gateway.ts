@@ -3,13 +3,15 @@ import { MastraModelGateway } from '@mastra/core/llm';
 import type { ProviderConfig } from '@mastra/core/llm';
 import { resolveCurrentSpan, SpanType } from '@mastra/core/observability';
 import { z } from 'zod';
-import { markReferencePrompt, referenceOutputGuard, type GuardEvent } from './agents/reference-output';
-import { creatorMeterContext, fetchMeteredCreatorModel } from './creator-meter';
+import { markReferencePrompt, referenceOutputGuard } from './agents/reference-output';
+import type { GuardEvent } from './agents/reference-output';
 import { checkedToolCallInput } from './agents/tool-input-boundary';
 import { chatOutputLimit, contextPolicy } from './context-policy.ts';
+import { creatorMeterContext, fetchMeteredCreatorModel } from './creator-meter';
+import { fetchWithProgressTimeout } from './model-progress-timeout';
+import type { ModelProgressTimeouts } from './model-progress-timeout';
 import { fillToolCallReasoning } from './modelhub-reasoning';
 import { modelHubBaseURL } from './modelhub-url';
-import { fetchWithProgressTimeout, type ModelProgressTimeouts } from './model-progress-timeout';
 import { boundConversationForTitle } from './services/conversation-title';
 
 type ChatModel = ReturnType<ReturnType<typeof createOpenAICompatible>['chatModel']>;
@@ -569,7 +571,7 @@ export class ModelHubGateway extends MastraModelGateway {
                     result.response?.headers?.['x-modelhub-tool-mode'],
                   );
                   inputs.clear();
-                  if (part.finishReason.unified !== 'length') {
+                  if (part.finishReason.unified === 'stop' || part.finishReason.unified === 'tool-calls') {
                     for (const call of pending)
                       controller.enqueue(
                         call.type === 'tool-call'

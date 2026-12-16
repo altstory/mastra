@@ -46,6 +46,7 @@ export function executionPolicy(env: Env = process.env) {
   const loop = {
     onIterationComplete: continueOutputRecovery,
     maxSteps,
+    maxProcessorRetries: 2,
     modelSettings: { maxRetries },
     toolCallConcurrency: {
       limit: maxParallelToolCalls,

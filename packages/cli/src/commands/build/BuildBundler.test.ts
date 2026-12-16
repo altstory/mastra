@@ -36,10 +36,6 @@ vi.mock('@mastra/deployer/build', () => {
   };
 });
 
-vi.mock('../utils.js', () => ({
-  shouldSkipDotenvLoading: vi.fn().mockReturnValue(false),
-}));
-
 describe('BuildBundler', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -48,6 +44,7 @@ describe('BuildBundler', () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
   });
 
   describe('constructor', () => {
@@ -70,6 +67,13 @@ describe('BuildBundler', () => {
   });
 
   describe('getEnvFiles', () => {
+    it.each(['true', '1'])('skips dotenv loading when MASTRA_SKIP_DOTENV=%s', async value => {
+      vi.stubEnv('MASTRA_SKIP_DOTENV', value);
+      const { BuildBundler } = await import('./BuildBundler');
+
+      await expect(new BuildBundler().getEnvFiles()).resolves.toEqual([]);
+    });
+
     it('layers default dotenv files from base to production override', async () => {
       const { BuildBundler } = await import('./BuildBundler');
 

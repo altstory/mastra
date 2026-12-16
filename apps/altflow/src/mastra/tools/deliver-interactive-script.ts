@@ -57,7 +57,8 @@ export const interactiveScriptFormat = `## **EP01 雨夜来客**
 const scriptContent = z.string().trim().min(1).max(200_000);
 
 export function createDeliverInteractiveScriptTool(
-  files: Pick<ConversationFiles, 'saveProjectDocument' | 'read' | 'remove'>,
+  files: Pick<ConversationFiles, 'saveProjectDocument' | 'read' | 'remove'> &
+    Partial<Pick<ConversationFiles, 'setPurpose'>>,
 ) {
   return createTool({
     id: 'deliver_interactive_script',
@@ -117,6 +118,7 @@ export function createDeliverInteractiveScriptTool(
         };
       const graph = buildBranchGraph(script);
       const stored = await files.saveProjectDocument(userId, path, Buffer.from(script + '\n'));
+      await files.setPurpose?.(userId, stored.path, 'script');
       await consumeDraft(files, userId, sourcePath);
       const previous =
         'previousText' in stored && typeof stored.previousText === 'string' ? stored.previousText : undefined;

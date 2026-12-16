@@ -4,20 +4,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ALTFLOW_ACCOUNT_RESOURCE_KEY } from '@mastra/altflow-tools';
-import { MASTRA_RESOURCE_ID_KEY } from '@mastra/core/request-context';
 import { Agent, createSignal } from '@mastra/core/agent';
 import { Mastra } from '@mastra/core/mastra';
+import { MASTRA_RESOURCE_ID_KEY } from '@mastra/core/request-context';
 import { LibSQLStore, LibSQLVector } from '@mastra/libsql';
+import { creativeMemoryProcessor } from '../src/mastra/agents/creative-memory-processor.ts';
 import { CreatorMemory } from '../src/mastra/agents/creator-memory.ts';
 import { DisabledRecallMemory } from '../src/mastra/agents/disabled-recall-memory.ts';
-import { creativeMemoryProcessor } from '../src/mastra/agents/creative-memory-processor.ts';
-import { AccountPreferences } from '../src/mastra/services/account-preferences.ts';
+import { CREATOR_MEMORY_OPTIONS } from '../src/mastra/context-memory.ts';
 import { accountMemory } from '../src/mastra/services/account-memory.ts';
+import { AccountPreferences } from '../src/mastra/services/account-preferences.ts';
 import { ConversationProjects } from '../src/mastra/services/conversation-projects.ts';
 import { CreativeMemoryStore } from '../src/mastra/services/creative-memory.ts';
-import { CREATOR_MEMORY_OPTIONS } from '../src/mastra/context-memory.ts';
-import { context, modelServer } from './tool-fixture.mjs';
 import { setup as fileStorage } from './storage-fixture.mjs';
+import { context, modelServer } from './tool-fixture.mjs';
 
 const embedder = {
   specificationVersion: 'v2',
@@ -143,7 +143,16 @@ for (const mode of ['stream', 'generate']) {
           memory,
           new DisabledRecallMemory({ storage, options: { generateTitle: false } }),
         ),
-        inputProcessors: [creativeMemory],
+        inputProcessors: [
+          {
+            id: 'persist-before-creative-memory',
+            processInputStep: async ({ messageList }) => {
+              const pending = messageList.drainUnsavedMessages();
+              if (pending.length) await messages.saveMessages({ messages: pending });
+            },
+          },
+          creativeMemory,
+        ],
         outputProcessors: [creativeMemory],
       });
       new Mastra({ agents: { creator: agent }, storage });
@@ -352,6 +361,108 @@ for (const mode of ['stream', 'generate']) {
       await result.text;
       return JSON.stringify(edge.requests.slice(start));
     };
+    const { creatorQuestionTool } = await import('../src/mastra/tools/creator-question.ts');
+    const sourceAgent = agent;
+    const askMemory = new CreatorMemory({
+      storage,
+      options: { ...CREATOR_MEMORY_OPTIONS, semanticRecall: false, generateTitle: false },
+    });
+    const answerMemory = creativeMemoryProcessor({
+      store,
+      memory: messages,
+      projects,
+      preferences,
+      files: files.store,
+    });
+    const questionAgent = new Agent({
+      id: 'creator-agent',
+      name: 'Creator',
+      instructions: 'Remember the answer.',
+      model: edge.model,
+      memory: askMemory,
+      tools: { ask_user: creatorQuestionTool },
+      inputProcessors: [answerMemory],
+    });
+    new Mastra({ agents: { creator: questionAgent }, storage });
+    edge.responses.push({ calls: [{ name: 'ask_user', args: { question: '以后按什么规则？' } }] });
+    const paused = await questionAgent[mode]('询问我的长期偏好。', {
+      memory: { thread: 'a', resource: 'altflow:alice' },
+      requestContext: context('alice'),
+      maxSteps: 3,
+    });
+    await paused.text;
+    edge.responses.push(
+      {
+        calls: [
+          remember({
+            kind: 'author_preference',
+            key: 'answered-preference',
+            content: '不代写原始设定',
+            evidence: '原始设定只写我的原话',
+          }),
+        ],
+      },
+      { text: 'Saved.' },
+    );
+    const resumed = await questionAgent.resumeStream('原始设定只写我的原话', {
+      runId: paused.runId,
+      toolCallId: (await paused.toolCalls)[0].toolCallId,
+      memory: { thread: 'a', resource: 'altflow:alice' },
+      requestContext: context('alice'),
+    });
+    await resumed.text;
+    assert.equal(
+      (await store.read('alice')).find(entry => entry.key === 'answered-preference')?.content,
+      '不代写原始设定',
+    );
+    edge.responses.push(
+      {
+        calls: [
+          remember({
+            kind: 'author_preference',
+            key: 'stale-answer',
+            content: '不代写原始设定',
+            evidence: '原始设定只写我的原话',
+          }),
+        ],
+      },
+      { text: 'Not saved.' },
+    );
+    await (
+      await questionAgent[mode]('现在说别的。', {
+        memory: { thread: 'a', resource: 'altflow:alice' },
+        requestContext: context('alice'),
+        maxSteps: 3,
+      })
+    ).text;
+    assert.equal(
+      (await store.read('alice')).find(entry => entry.key === 'stale-answer'),
+      undefined,
+    );
+
+    await store.write('alice', undefined, 1, {
+      kind: 'author_preference',
+      key: 'answered-preference',
+      status: 'deleted',
+      source: { threadId: 'a', messageId: 'cleanup', quote: 'forget' },
+    });
+    agent = sourceAgent;
+    const multiline = '文件名增加版本号。\n更新记录对应文件名。\n这些作为长期记忆。';
+    await webRun('alice', 'free:multiline', multiline, [
+      remember({
+        kind: 'author_preference',
+        key: 'multiline-rule',
+        content: '文件名带版本号并维护更新记录',
+        evidence: multiline.replaceAll('\n', '\\n'),
+      }),
+    ]);
+    assert.equal((await store.read('alice')).find(entry => entry.key === 'multiline-rule')?.source.quote, multiline);
+    await store.write('alice', undefined, 1, {
+      kind: 'author_preference',
+      key: 'multiline-rule',
+      status: 'deleted',
+      source: { threadId: 'free:multiline', messageId: 'cleanup', quote: 'forget' },
+    });
     const declaredName = '我叫青榆';
     await webRun('alice', 'free:one', declaredName, [
       remember({ kind: 'author_preference', key: 'user-name', content: '青榆', evidence: declaredName }),

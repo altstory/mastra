@@ -21,9 +21,8 @@ const COMPOSITE_PRIMARY_KEY = ['threadId', 'type'];
  * PostgreSQL implementation of {@link ThreadStateStorage}.
  *
  * Stores per-thread, per-type state in `mastra_thread_state`, keyed by the
- * composite primary key `(threadId, type)`. The `value` column is `jsonb`, so
- * payloads (the task list for `type = 'task'`, the goal objective for
- * `type = 'goal'`) come back already parsed.
+ * composite primary key `(threadId, type)`. Values are stored as `jsonb` and
+ * selected as text so primitives and objects are decoded exactly once.
  */
 export class ThreadStatePG extends ThreadStateStorage {
   #db: PgDB;
@@ -121,14 +120,13 @@ export class ThreadStatePG extends ThreadStateStorage {
 
   async getState<T = unknown>({ threadId, type }: { threadId: string; type: string }): Promise<T | undefined> {
     try {
-      const row = await this.#db.client.oneOrNone<{ value: unknown }>(
-        `SELECT "value" FROM ${this.#table} WHERE "threadId" = $1 AND "type" = $2 LIMIT 1`,
+      const row = await this.#db.client.oneOrNone<{ value: string }>(
+        `SELECT "value"::text AS "value" FROM ${this.#table} WHERE "threadId" = $1 AND "type" = $2 LIMIT 1`,
         [threadId, type],
       );
       if (!row || row.value === null || row.value === undefined) return undefined;
-      // jsonb comes back parsed; a string column (or a driver that hands back
-      // raw text) still needs a parse.
-      return (typeof row.value === 'string' ? JSON.parse(row.value) : row.value) as T;
+      const value = JSON.parse(row.value);
+      return (value === null ? undefined : value) as T;
     } catch (error) {
       throw new MastraError(
         {

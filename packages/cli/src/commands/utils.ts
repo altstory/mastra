@@ -10,6 +10,8 @@ import { selectMatchingDistTag } from './create/command';
 import { EDITOR, isValidEditor } from './init/mcp-docs-server-install';
 import { areValidComponents, COMPONENTS, isValidLLMProvider, LLMProvider } from './init/utils';
 
+export { shouldSkipDotenvLoading } from '../utils/dotenv.js';
+
 export function getPackageManager(): PackageManager {
   const userAgent = process.env.npm_config_user_agent || '';
   const execPath = process.env.npm_execpath || '';
@@ -96,10 +98,6 @@ export function parseLlmProvider(value: string) {
     throw new InvalidArgumentError(`Choose a valid provider: ${LLMProvider.join(', ')}`);
   }
   return value;
-}
-
-export function shouldSkipDotenvLoading(): boolean {
-  return process.env.MASTRA_SKIP_DOTENV === 'true' || process.env.MASTRA_SKIP_DOTENV === '1';
 }
 
 /**

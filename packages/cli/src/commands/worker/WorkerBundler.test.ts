@@ -29,10 +29,6 @@ vi.mock('@mastra/deployer/build', () => {
   };
 });
 
-vi.mock('../utils.js', () => ({
-  shouldSkipDotenvLoading: vi.fn().mockReturnValue(false),
-}));
-
 async function getAvailablePort(): Promise<number> {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
@@ -186,6 +182,13 @@ describe('WorkerBundler', () => {
     }
 
     expect(stderr).toBe('');
+  });
+
+  it.each(['true', '1'])('skips dotenv loading when MASTRA_SKIP_DOTENV=%s', async value => {
+    vi.stubEnv('MASTRA_SKIP_DOTENV', value);
+    const { WorkerBundler } = await import('./WorkerBundler');
+
+    await expect(new WorkerBundler().getEnvFiles()).resolves.toEqual([]);
   });
 
   it('layers default dotenv files from base to production override', async () => {

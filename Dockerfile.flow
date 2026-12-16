@@ -95,6 +95,8 @@ RUN --mount=type=cache,id=altflow-flow-pnpm-store,target=/root/.local/share/pnpm
     node --test apps/altflow/scripts/agent-build.test.mjs \
     && pnpm --filter @internal/altflow build:deps
 
+RUN node packages/cli/dist-agent/agent-build.js --check
+
 FROM workspace-build AS build
 
 COPY --from=pruner /opt/mastra/out/altflow-app/ ./apps/altflow/

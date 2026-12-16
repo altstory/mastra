@@ -1,36 +1,36 @@
-import { creatorBillingFixture } from './creator-billing-fixture.mjs';
-import { creatorOutputLanguage } from '../src/mastra/agents/creator-output-language.ts';
 import assert from 'node:assert/strict';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
-import { readFile } from 'node:fs/promises';
-import { createClient } from '@libsql/client';
 import { Agent } from '@mastra/core/agent';
-import { MASTRA_RESOURCE_ID_KEY } from '@mastra/core/request-context';
-import { createCreatorQuestionTool } from '../src/mastra/tools/creator-question.ts';
 import { Mastra } from '@mastra/core/mastra';
-import { Hono } from 'hono';
+import { MASTRA_RESOURCE_ID_KEY } from '@mastra/core/request-context';
 import { MastraServer } from '@mastra/hono';
+import { Hono } from 'hono';
 import { CreatorMemory } from '../src/mastra/agents/creator-memory.ts';
-import { CREATOR_MEMORY_OPTIONS } from '../src/mastra/context-memory.ts';
-import { createAltFlowAuth } from '../src/mastra/altflow-auth.ts';
+import { creatorOutputLanguage } from '../src/mastra/agents/creator-output-language.ts';
 import { internalReferencePolicy } from '../src/mastra/agents/internal-reference-policy.ts';
 import { protectConversationResponses } from '../src/mastra/agents/reference-visibility.ts';
-import { ModelHubGateway } from '../src/mastra/modelhub-gateway.ts';
+import { createAltFlowAuth } from '../src/mastra/altflow-auth.ts';
+import { CREATOR_MEMORY_OPTIONS } from '../src/mastra/context-memory.ts';
 import { creatorAllowance } from '../src/mastra/creator-meter.ts';
-import { creatorGatewayRoutes } from '../src/mastra/routes/creator-gateway.ts';
+import { ModelHubGateway } from '../src/mastra/modelhub-gateway.ts';
+import { creatorGatewayRoutes, creatorOperationCancellation } from '../src/mastra/routes/creator-gateway.ts';
+import { ConversationFiles } from '../src/mastra/services/conversation-files.ts';
+import { turnFileChangesProcessor } from '../src/mastra/services/turn-file-changes.ts';
+import { createSqlClient } from '../src/mastra/sql-client.ts';
+import { createAgentTree } from '../src/mastra/subagents/agents.ts';
+import { createCreatorQuestionTool } from '../src/mastra/tools/creator-question.ts';
 import {
   createDeliverInteractiveScriptTool,
   interactiveScriptFormat,
 } from '../src/mastra/tools/deliver-interactive-script.ts';
 import { createSaveProjectDocumentTool } from '../src/mastra/tools/save-project-document.ts';
-import { ConversationFiles } from '../src/mastra/services/conversation-files.ts';
-import { turnFileChangesProcessor } from '../src/mastra/services/turn-file-changes.ts';
+import { creatorBillingFixture } from './creator-billing-fixture.mjs';
 import { modelHubFixture } from './modelhub-fixture.mjs';
 import { setup } from './storage-fixture.mjs';
 import { fixture, context } from './tool-fixture.mjs';
-import { createAgentTree } from '../src/mastra/subagents/agents.ts';
 
 const secret = 'test-only-creator-gateway-secret';
 const account = 'alice';
@@ -60,7 +60,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
   hub.state.beforeReplyFinish = () => finishReply.promise;
   const fileStore = await setup(t, 4096);
   const { store } = fileStore;
-  const files = new ConversationFiles(store);
+  const files = new ConversationFiles(store, f.storage);
   const catalog = new ModelHubGateway({ apiKey: 'fixture', baseURL: hub.baseURL });
   hub.state.catalog.free_chat_models.push({
     id: 'qwen3.8-flash',
@@ -143,7 +143,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
     secureCookies: false,
     creatorGatewaySecret: secret,
   });
-  const db = createClient({ url: `file:${f.dir}/creator.db` });
+  const db = createSqlClient({ url: `file:${f.dir}/creator.db` });
   t.after(() => db.close());
   const routes = await creatorGatewayRoutes({
     billing,
@@ -160,7 +160,11 @@ test('signed creator admission, native thread delivery and billed model usage sh
     agents: { 'creator-agent': agent },
     storage: f.storage,
     gateways: { altflow: catalog },
-    server: { auth: accounts.auth, apiRoutes: routes, middleware: protectConversationResponses },
+    server: {
+      auth: accounts.auth,
+      apiRoutes: routes,
+      middleware: [creatorOperationCancellation(accounts, db), protectConversationResponses],
+    },
   });
   await new MastraServer({ mastra, app, prefix: '/api', customApiRoutes: routes }).init();
   const conversationId = 'fc_' + randomUUID();
@@ -263,6 +267,11 @@ test('signed creator admission, native thread delivery and billed model usage sh
   await assertStatus(await request('/creator-gateway/thread', { method: 'POST' }), 200);
   await assertStatus(await request('/creator-gateway/thread', { method: 'POST', conversation: other }), 200);
   await assertStatus(await request('/creator-gateway/thread', { method: 'POST', user: 'bob' }), 404);
+  const taskStore = await f.storage.getStore('threadState');
+  const completedTasks = [{ id: 'verified', content: '核对保存正文', activeForm: '核对保存正文', status: 'completed' }];
+  await taskStore.setState({ threadId, type: 'task', value: completedTasks });
+  assert.deepEqual((await (await request('/creator-gateway/subagents')).json()).tasks, completedTasks);
+  assert.deepEqual((await (await request('/creator-gateway/subagents', { conversation: other })).json()).tasks, []);
   await memory.updateWorkingMemory({ threadId, resourceId, workingMemory: 'Only A working memory marker' });
   const native = '/agents/creator-agent/threads/subscribe';
   const subscribe = new AbortController();
@@ -689,11 +698,68 @@ test('signed creator admission, native thread delivery and billed model usage sh
 
   const plain = await askQuestion('Plain string answer');
   await t.test('copies a conversation waiting for an answer without inheriting or consuming its question', async () => {
+    const sourceFile = await files.run({ owner: account, root: threadId }, async () => {
+      const saved = await files.saveProjectDocument(account, '/projects/雨夜/新稿.md', Buffer.from('原稿正文'));
+      await files.setPurpose(account, saved.path, 'script');
+      return saved;
+    });
+    for (let iteration = 0; iteration < 20; iteration++) {
+      const target = 'fc_' + randomUUID();
+      const responses = await Promise.all(
+        [0, 1].map(() =>
+          request('/creator-gateway/branch', {
+            method: 'POST',
+            body: { destination: target, throughMessageId: '' },
+          }),
+        ),
+      );
+      assert.ok(responses.every(response => [200, 409].includes(response.status)));
+      assert.ok(responses.some(response => response.status === 200));
+      const inherited = await (await request('/creator-gateway/files', { conversation: target })).json();
+      assert.ok(inherited.some(file => file.path === sourceFile.path && file.purpose === 'script'));
+    }
     const destination = 'fc_' + randomUUID();
     const branchInput = { destination, throughMessageId: '' };
+    await memory.createThread({
+      threadId: 'free:' + destination,
+      resourceId,
+      metadata: { creatorProjectId: 'project-a', creatorBranchOf: threadId, creatorBranchPending: true },
+    });
+    await files.run({ owner: account, root: 'free:' + destination }, () =>
+      files.write(account, '/drafts/interrupted.md', Buffer.from('partial copy')),
+    );
     const copy = () => request('/creator-gateway/branch', { method: 'POST', body: branchInput });
-    const receipt = await copy();
-    await assertStatus(receipt, 200);
+    const simultaneous = await Promise.all([copy(), copy()]);
+    assert.ok(simultaneous.every(response => [200, 409].includes(response.status)));
+    const receipt = simultaneous.find(response => response.status === 200);
+    assert.ok(receipt);
+    const inherited = await (await request('/creator-gateway/files', { conversation: destination })).json();
+    assert.ok(inherited.some(file => file.path === sourceFile.path && file.purpose === 'script'));
+    assert.ok(inherited.every(file => file.path !== '/drafts/interrupted.md'));
+    for (const route of ['purpose', 'category']) {
+      await assertStatus(
+        await request('/creator-gateway/file/' + route, {
+          method: 'POST',
+          conversation: destination,
+          body: {
+            id: inherited.find(file => file.path === sourceFile.path).id,
+            purpose: 'document',
+            category: 'documents',
+          },
+        }),
+        404,
+      );
+    }
+    const originals = await (await request('/creator-gateway/files')).json();
+    assert.equal(originals.find(file => file.path === sourceFile.path).purpose, 'script');
+
+    await files.run({ owner: account, root: 'free:' + destination }, () =>
+      files.write(account, sourceFile.path, Buffer.from('分支改稿')),
+    );
+    assert.equal(
+      (await files.run({ owner: account, root: threadId }, () => files.read(account, sourceFile.path))).toString(),
+      '原稿正文',
+    );
     assert.deepEqual(await (await copy()).json(), await receipt.json());
     assert.equal((await agent.listSuspendedRuns({ threadId, resourceId })).runs.length, 1);
     const history = await request('/memory/threads/free:' + destination + '/messages?agentId=creator-agent', {
@@ -969,7 +1035,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
       return {
         id: 'save-' + document,
         name: 'save_project_document',
-        args: { path: 'projects/测试/' + fileNames[document], content: 'Document: ' + document },
+        args: { path: 'projects/测试/' + fileNames[document], content: 'Document: ' + document, purpose: 'document' },
       };
     }
     const path = 'projects/测试/剧本.md';
@@ -1047,6 +1113,17 @@ test('signed creator admission, native thread delivery and billed model usage sh
   assert.notEqual(newVersion.editId, script.editId);
   await assertStatus(await edit({ body: 'stale' }), 409);
   assert.equal(await (await request('/creator-gateway/file?id=' + newVersion.id)).text(), editedText);
+  for (let revision = 0; revision < 20; revision++) {
+    const text = editedText + revision;
+    await files.run({ owner: account, root: threadId }, () => files.write(account, script.path, Buffer.from(text)));
+    const cachedRead = await request('/creator-gateway/file?id=' + script.id);
+    await assertStatus(cachedRead, 200);
+    assert.equal(await cachedRead.text(), text);
+    const oldVersionRead = await request('/creator-gateway/file?id=' + script.editId);
+    await assertStatus(oldVersionRead, 200);
+    assert.equal(await oldVersionRead.text(), text);
+  }
+  await assertStatus(await request('/creator-gateway/file?id=' + script.id, { conversation: other }), 404);
   const updated = await request('/memory/threads/' + threadId + '/messages?agentId=creator-agent');
   assert.match(await updated.text(), /"delivered":true.*"pathCount":2/);
   const actorContext = context(account);
@@ -1100,7 +1177,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
       if (directChildSteps === 1)
         return {
           name: 'save_project_document',
-          args: { path: 'projects/测试/child.md', content: 'Child draft' },
+          args: { path: 'projects/测试/child.md', content: 'Child draft', purpose: 'document' },
         };
       return undefined;
     }
@@ -1169,6 +1246,53 @@ test('signed creator admission, native thread delivery and billed model usage sh
       ).state === 'completed',
   );
 
+  await t.test('stopping an idle lead also cancels its still-running collaborators', async () => {
+    const conversation = 'fc_' + randomUUID();
+    const operation = randomUUID();
+    const gate = Promise.withResolvers();
+    t.after(() => gate.resolve());
+    let childStarted = false,
+      leadSteps = 0;
+    await request('/creator-gateway/thread', { method: 'POST', conversation });
+    hub.state.onRequest = async body => {
+      if (JSON.stringify(body.messages).includes('Your name is cancel_worker.')) {
+        childStarted = true;
+        await gate.promise;
+      }
+    };
+    hub.state.nextToolCall = body => {
+      if (!body.tools?.length || JSON.stringify(body.messages).includes('Your name is cancel_worker.'))
+        return undefined;
+      if (++leadSteps === 1)
+        return { name: 'subagent', args: { name: 'cancel_worker', description: 'Wait', prompt: 'Wait for input.' } };
+    };
+    const accepted = await request('/creator-gateway/send', {
+      method: 'POST',
+      conversation,
+      operation,
+      body: { ...body, threadId: 'free:' + conversation, message: { contents: 'Delegate then wait.' } },
+    });
+    const receipt = await accepted.json();
+    await until(
+      () =>
+        childStarted && leadSteps >= 2 && !agent.getActiveThreadRunId({ threadId: 'free:' + conversation, resourceId }),
+    );
+    const stopped = await request('/agents/creator-agent/threads/abort', {
+      method: 'POST',
+      conversation,
+      body: { threadId: 'free:' + conversation, resourceId, expectedRunId: receipt.runId },
+    });
+    await assertStatus(stopped, 200);
+    assert.equal((await stopped.json()).aborted, true);
+    await until(
+      async () => (await f.treeStore.read(account, 'free:' + conversation)).children[0]?.state === 'interrupted',
+    );
+    await until(
+      async () =>
+        (await (await request('/creator-gateway/operation', { conversation, operation })).json()).state === 'cancelled',
+    );
+    gate.resolve();
+  });
   const backgroundConversation = 'fc_' + randomUUID();
   await request('/creator-gateway/thread', { method: 'POST', conversation: backgroundConversation });
   const backgroundOperation = randomUUID();
@@ -1238,6 +1362,10 @@ test('signed creator admission, native thread delivery and billed model usage sh
     (await backgroundReceipt()).state,
     'accepted',
     'background work must retain its reservation after the lead replies',
+  );
+  assert.deepEqual(
+    (await (await request('/creator-gateway/subagents', { conversation: backgroundConversation })).json()).execution,
+    { state: 'accepted', runId: originalRun },
   );
   releaseChild();
   await until(

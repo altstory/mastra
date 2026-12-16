@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Mastra } from '@mastra/core/mastra';
 import { Agent } from '@mastra/core/agent';
+import { Mastra } from '@mastra/core/mastra';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
+import { OutputRecovery } from '../src/mastra/agents/output-recovery.ts';
 import { ToolInputRecovery } from '../src/mastra/agents/tool-input-recovery.ts';
 import { ModelHubGateway } from '../src/mastra/modelhub-gateway.ts';
-import { modelHubFixture } from './modelhub-fixture.mjs';
-import { createCreatorQuestionTool } from '../src/mastra/tools/creator-question.ts';
 import { creativeWorkTool } from '../src/mastra/tools/creative-work.ts';
+import { createCreatorQuestionTool } from '../src/mastra/tools/creator-question.ts';
+import { modelHubFixture } from './modelhub-fixture.mjs';
 import { context, fixture } from './tool-fixture.mjs';
 
 test('invalid input retries are bounded, never execute a guessed reference, and preserve streamed text', async t => {
@@ -56,7 +57,7 @@ test('invalid input retries are bounded, never execute a guessed reference, and 
   assert.equal(executed, 0);
   assert.equal(
     hub.state.requests[0].body.tools.find(t => t.function.name === 'ask_user').function.parameters.properties.previewId,
-    false,
+    undefined,
   );
   assert.equal(hub.state.requests.filter(r => r.body.tools?.some(t => t.function.name === 'ask_user')).length, 3);
   assert.ok(hub.state.requests.length <= 4);
@@ -124,92 +125,101 @@ test('text is observable before the final tool-argument fragment arrives', async
   );
 });
 
-test(
-  'a corrected reference can create and resume a real persisted question without replaying successful work',
-  { timeout: 10000 },
-  async t => {
-    const f = await fixture(t);
-    const hub = await modelHubFixture();
-    t.after(hub.close);
-    const gateway = new ModelHubGateway({ apiKey: 'fixture', baseURL: hub.baseURL });
-    let calls = 0;
-    hub.state.nextToolCall = body => {
-      calls++;
-      if (calls === 1)
-        return {
-          id: 'show-once',
-          name: 'show_creative_work',
-          args: { work: { kind: 'excerpt', title: '方案', text: '甲走进雨中。' } },
-        };
-      const shown = body.messages
-        .filter(m => m.role === 'tool')
-        .map(m => {
-          try {
-            return JSON.parse(m.content);
-          } catch {
-            return null;
-          }
-        })
-        .find(r => r?.id);
-      if (calls === 2)
-        return {
-          id: 'invalid-reference',
-          name: 'ask_user',
-          args: { question: '采用吗？', previewId: 'work-' + 'f'.repeat(32) },
-        };
-      if (calls === 3)
-        return { id: 'valid-question', name: 'ask_user', args: { question: '采用吗？', previewId: shown.id } };
-    };
-    const agent = new Agent({
-      id: 'corrected-question',
-      name: 'Creator',
-      instructions: 'Show a work and ask.',
-      model: await gateway.resolveLanguageModel({ modelId: 'deepseek-v4-pro' }),
-      memory: f.memory,
-      inputProcessors: [new ToolInputRecovery()],
-      tools: { show_creative_work: creativeWorkTool, ask_user: createCreatorQuestionTool() },
-    });
-    new Mastra({ agents: { creator: agent }, storage: f.storage, logger: false });
-    const options = {
-      requestContext: context('alice'),
-      memory: { thread: 'corrected-question', resource: 'altflow:alice' },
-      maxSteps: 8,
-    };
-    const output = await agent.stream('看看方案', options);
-    const events = [];
-    for await (const event of output.fullStream) events.push(event);
-    assert.equal(output.status, 'suspended');
-    const question = events.find(e => e.type === 'tool-call-suspended');
-    assert.equal(question.payload.toolCallId, 'valid-question');
-    assert.ok(
-      events.some(
-        e =>
-          e.type === 'data-creator-tool-input-recovery' &&
-          e.data.status === 'recovered' &&
-          e.data.replacement === 'valid-question',
-      ),
-    );
-    assert.equal(question.payload.suspendPayload.preview.text, '甲走进雨中。');
-    const advertised = hub.state.requests[2].body.tools.find(t => t.function.name === 'ask_user').function.parameters
-      .properties.previewId;
-    assert.equal(advertised.enum.length, 1);
-    assert.equal(advertised.enum[0], 'work-showonce');
-    hub.state.replyParts = ['已收到，继续创作。'];
-    const resumed = await agent.resumeGenerate('采用', {
-      ...options,
-      runId: output.runId,
-      toolCallId: question.payload.toolCallId,
-    });
-    assert.match(resumed.text, /已收到/);
-    const saved = await f.memory.recall({ threadId: 'corrected-question', resourceId: 'altflow:alice', perPage: 100 });
-    assert.equal(
-      saved.messages
-        .flatMap(m => m.content.parts)
-        .filter(p => p.type === 'tool-invocation' && p.toolInvocation.toolName === 'show_creative_work').length,
-      1,
-    );
-  },
-);
+for (const malformed of ['reference', 'serialized-text'])
+  test(
+    `a corrected ${malformed} can create and resume a real persisted question without replaying successful work`,
+    { timeout: 10000 },
+    async t => {
+      const f = await fixture(t);
+      const hub = await modelHubFixture();
+      t.after(hub.close);
+      const gateway = new ModelHubGateway({ apiKey: 'fixture', baseURL: hub.baseURL });
+      let calls = 0;
+      hub.state.nextToolCall = body => {
+        calls++;
+        if (calls === 1)
+          return {
+            id: 'show-once',
+            name: 'show_creative_work',
+            args: { work: { kind: 'excerpt', title: '方案', text: '甲走进雨中。' } },
+          };
+        const shown = body.messages
+          .filter(m => m.role === 'tool')
+          .map(m => {
+            try {
+              return JSON.parse(m.content);
+            } catch {
+              return null;
+            }
+          })
+          .find(r => r?.id);
+        if (calls === 2)
+          return {
+            id: 'invalid-reference',
+            name: 'ask_user',
+            args:
+              malformed === 'reference'
+                ? { question: '采用吗？', previewId: 'work-' + 'f'.repeat(32) }
+                : { question: 'string="true">采用吗？', previewId: shown.id },
+          };
+        if (calls === 3)
+          return { id: 'valid-question', name: 'ask_user', args: { question: '采用吗？', previewId: shown.id } };
+      };
+      const agent = new Agent({
+        id: 'corrected-question',
+        name: 'Creator',
+        instructions: 'Show a work and ask.',
+        model: await gateway.resolveLanguageModel({ modelId: 'deepseek-v4-pro' }),
+        memory: f.memory,
+        inputProcessors: [new ToolInputRecovery()],
+        tools: { show_creative_work: creativeWorkTool, ask_user: createCreatorQuestionTool() },
+      });
+      new Mastra({ agents: { creator: agent }, storage: f.storage, logger: false });
+      const options = {
+        requestContext: context('alice'),
+        memory: { thread: 'corrected-question', resource: 'altflow:alice' },
+        maxSteps: 8,
+      };
+      const output = await agent.stream('看看方案', options);
+      const events = [];
+      for await (const event of output.fullStream) events.push(event);
+      assert.equal(output.status, 'suspended');
+      const question = events.find(e => e.type === 'tool-call-suspended');
+      assert.equal(question.payload.toolCallId, 'valid-question');
+      assert.equal(question.payload.suspendPayload.question, '采用吗？');
+      assert.ok(
+        events.some(
+          e =>
+            e.type === 'data-creator-tool-input-recovery' &&
+            e.data.status === 'recovered' &&
+            e.data.replacement === 'valid-question',
+        ),
+      );
+      assert.equal(question.payload.suspendPayload.preview.text, '甲走进雨中。');
+      const advertised = hub.state.requests[2].body.tools.find(t => t.function.name === 'ask_user').function.parameters
+        .properties.previewId;
+      assert.equal(advertised.enum.length, 1);
+      assert.equal(advertised.enum[0], 'work-showonce');
+      hub.state.replyParts = ['已收到，继续创作。'];
+      const resumed = await agent.resumeGenerate('采用', {
+        ...options,
+        runId: output.runId,
+        toolCallId: question.payload.toolCallId,
+      });
+      assert.match(resumed.text, /已收到/);
+      const saved = await f.memory.recall({
+        threadId: 'corrected-question',
+        resourceId: 'altflow:alice',
+        perPage: 100,
+      });
+      assert.equal(
+        saved.messages
+          .flatMap(m => m.content.parts)
+          .filter(p => p.type === 'tool-invocation' && p.toolInvocation.toolName === 'show_creative_work').length,
+        1,
+      );
+    },
+  );
 
 async function runWrite(t, rawArguments, retry, result = { ok: true }) {
   const f = await fixture(t);
@@ -244,12 +254,66 @@ async function runWrite(t, rawArguments, retry, result = { ok: true }) {
   return { writes, events, requests: hub.state.requests };
 }
 
+for (const recover of [true, false]) {
+  test(
+    'upstream idle stream failures ' +
+      (recover ? 'retry without replaying successful writes' : 'stop after two native retries'),
+    async t => {
+      const f = await fixture(t);
+      const hub = await modelHubFixture();
+      t.after(hub.close);
+      const gateway = new ModelHubGateway({ apiKey: 'fixture', baseURL: hub.baseURL });
+      let writes = 0;
+      let failures = 0;
+      hub.state.streamErrorToolCall = true;
+      hub.state.nextToolCall = () =>
+        writes === 0 ? { id: 'save-once', name: 'task_write', args: { content: '已保存的第一节' } } : undefined;
+      hub.state.streamError = () =>
+        writes && (!recover || failures < 1)
+          ? (++failures,
+            { code: 'UPSTREAM_IDLE_TIMEOUT', type: 'gateway_error', message: 'upstream stream idle deadline exceeded' })
+          : undefined;
+      const recovery = new OutputRecovery();
+      const agent = new Agent({
+        id: 'stream-recovery',
+        name: 'Stream recovery',
+        instructions: 'Save once, then answer.',
+        model: await gateway.resolveLanguageModel({ modelId: 'deepseek-v4-pro' }),
+        memory: f.memory,
+        inputProcessors: [recovery],
+        outputProcessors: [recovery],
+        errorProcessors: [recovery],
+        tools: {
+          task_write: createTool({
+            id: 'task_write',
+            description: 'Save',
+            inputSchema: z.object({ content: z.string() }),
+            execute: async () => ({ ok: ++writes === 1 }),
+          }),
+        },
+      });
+      const output = await agent.stream('继续', {
+        memory: { thread: 'stream-recovery', resource: 'alice' },
+        maxSteps: 6,
+        maxProcessorRetries: 2,
+      });
+      const events = [];
+      for await (const chunk of output.fullStream)
+        if (chunk.type === 'data-creator-output-recovery') events.push(chunk.data.status);
+      assert.equal(writes, 1);
+      assert.equal(failures, recover ? 1 : 3);
+      assert.deepEqual(events, recover ? ['retrying', 'recovered'] : ['retrying', 'retrying', 'exhausted']);
+      if (recover) assert.equal(await output.text, 'verified');
+    },
+  );
+}
+
 test('a streamed call containing literal JSON executes once without a model correction', async t => {
   const { writes, events, requests } = await runWrite(t, '{"content":"台词 {"结局":"重逢"}"}');
   assert.deepEqual(writes, ['台词 {"结局":"重逢"}']);
   assert.deepEqual(events, []);
   assert.equal(requests.length, 2);
-  assert.doesNotMatch(JSON.stringify(requests[1].body.messages), /Tool argument failures/);
+  assert.doesNotMatch(JSON.stringify(requests[1].body.messages), /Failed tool calls/);
 });
 
 test('a valid retry that reports an unsuccessful delivery cannot mark the original operation recovered', async t => {
@@ -285,6 +349,75 @@ test('only the next isolated retry can recover a failed call and is recorded onc
   );
   assert.doesNotMatch(
     JSON.stringify(requests.at(-1).body.messages.filter(m => m.role === 'system')),
-    /Tool argument failures/,
+    /Failed tool calls/,
   );
 });
+
+for (const corrected of [true, false]) {
+  test(`ledger conflicts ${corrected ? 'recover using the returned revision' : 'stop after two retries without overwriting confirmed facts'}`, async t => {
+    const f = await fixture(t);
+    const hub = await modelHubFixture();
+    t.after(hub.close);
+    const gateway = new ModelHubGateway({ apiKey: 'fixture', baseURL: hub.baseURL });
+    const tools = { story_ledger_save: f.bundle.tools.story_ledger_save };
+    const entry = { kind: 'character', key: '林川', episode: 1, content: '持有账本', revision: 0 };
+    await tools.story_ledger_save.execute(
+      { project: '雨夜', entries: [entry] },
+      {
+        requestContext: context('alice'),
+        agent: { agentId: 'ledger-recovery', threadId: 'ledger', toolCallId: 'initial' },
+      },
+    );
+    let attempts = 0;
+    hub.state.nextToolCall = body => {
+      if (!body.tools?.some(tool => tool.function.name === 'story_ledger_save')) return;
+      const results = body.messages
+        .filter(message => message.role === 'tool')
+        .map(message => JSON.parse(message.content));
+      if (results.some(result => result.saved)) return;
+      const conflict = results.findLast(result => result.code === 'LEDGER_CONFLICT');
+      return {
+        id: 'ledger-' + ++attempts,
+        name: 'story_ledger_save',
+        args: {
+          project: '雨夜',
+          entries: [
+            {
+              ...entry,
+              content: '持有账本，找到缺页',
+              revision: corrected && conflict ? conflict.entries[0].revision : 0,
+            },
+          ],
+        },
+      };
+    };
+    const agent = new Agent({
+      id: 'ledger-recovery',
+      name: 'Ledger recovery',
+      instructions: 'Save the confirmed ledger update.',
+      model: await gateway.resolveLanguageModel({ modelId: 'deepseek-v4-pro' }),
+      memory: f.memory,
+      inputProcessors: [new ToolInputRecovery()],
+      tools,
+    });
+    const output = await agent.stream('补充找到缺页的信息', {
+      memory: { thread: 'ledger', resource: 'altflow:alice' },
+      requestContext: context('alice'),
+      maxSteps: 6,
+    });
+    const events = [];
+    for await (const chunk of output.fullStream)
+      if (chunk.type === 'data-creator-tool-input-recovery') events.push(chunk.data.status);
+    assert.deepEqual(events, corrected ? ['retrying', 'recovered'] : ['retrying', 'retrying', 'exhausted']);
+    assert.equal(attempts, corrected ? 2 : 3);
+    const read = await f.bundle.tools.story_ledger_read.execute(
+      { project: '雨夜' },
+      {
+        requestContext: context('alice'),
+        agent: { agentId: 'ledger-recovery', threadId: 'ledger', toolCallId: 'read' },
+      },
+    );
+    assert.equal(read.entries[0].content, corrected ? '持有账本，找到缺页' : '持有账本');
+    assert.equal(read.entries[0].revision, corrected ? 2 : 1);
+  });
+}

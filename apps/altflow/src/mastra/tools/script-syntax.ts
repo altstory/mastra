@@ -21,6 +21,7 @@ export function scriptLineText(text: string) {
     .replace(/\\([-.*])/g, '$1')
     .replace(/^#+\s*/, '')
     .replace(/^\*\*(.*?)\*\*$/, '$1')
+    .replace(/^场\s*(\d+)-(\d+)(?=\s)/, '$1-$2')
     .trim();
 }
 

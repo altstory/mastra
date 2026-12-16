@@ -15,26 +15,28 @@ import {
   taskCheckTool,
 } from '@mastra/core/tools';
 import type { ToolAction } from '@mastra/core/tools';
-import type { StoryLedgerStore } from '../services/story-ledger';
-import { createCreatorQuestionTool } from './creator-question';
-import { suggestRepliesTool } from './suggest-replies';
-import { creativeBriefTool } from './creative-brief';
-import { creativeWorkTool } from './creative-work';
 import type { ConversationFiles } from '../services/conversation-files';
-import { createDeliverInteractiveScriptTool } from './deliver-interactive-script';
+import type { StoryLedgerStore } from '../services/story-ledger';
 import { createBranchGraphTool } from './branch-graph';
+import { creativeBriefTool } from './creative-brief';
+import { createCreativeWorkTool } from './creative-work';
+import { createCreatorQuestionTool } from './creator-question';
+import { createDeliverInteractiveScriptTool } from './deliver-interactive-script';
 import { createProjectStatusTool } from './project-status';
 import type { ProjectFiles } from './project-status';
 import { createSaveProjectDocumentTool } from './save-project-document';
 import { createScriptGraphTool } from './script-analysis';
 import { createStoryLedgerTools } from './story-ledger';
+import { suggestRepliesTool } from './suggest-replies';
 import { createValidateScriptFormatTool } from './validate-script-format';
 
 export function createCreatorTools(options: {
   countText: ToolAction<any, any>;
   sessionSearch: SessionSearchService;
   delivery: DeliveryService;
-  projectFiles: ProjectFiles & Pick<ConversationFiles, 'saveProjectDocument' | 'read' | 'remove'>;
+  projectFiles: ProjectFiles &
+    Pick<ConversationFiles, 'saveProjectDocument' | 'read' | 'remove'> &
+    Partial<Pick<ConversationFiles, 'setPurpose'>>;
   storyLedger: StoryLedgerStore;
   env?: Record<string, string | undefined>;
 }) {
@@ -52,7 +54,7 @@ export function createCreatorTools(options: {
     ask_user: createCreatorQuestionTool(options.projectFiles),
     suggest_replies: suggestRepliesTool,
     show_creative_brief: creativeBriefTool,
-    show_creative_work: creativeWorkTool,
+    show_creative_work: createCreativeWorkTool(options.projectFiles),
     submit_plan: submitPlanTool,
     task_write: taskWriteTool,
     task_update: taskUpdateTool,

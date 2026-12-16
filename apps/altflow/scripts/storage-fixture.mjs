@@ -34,7 +34,10 @@ export async function setup(t, quota = 512 * 1024 * 1024) {
       res.end();
     } else if (objects.has(key)) {
       await beforeRead?.(key);
-      res.end(objects.get(key));
+      if (!objects.has(key)) {
+        res.writeHead(404);
+        res.end('<Error><Code>NoSuchKey</Code></Error>');
+      } else res.end(objects.get(key));
     } else {
       res.writeHead(404);
       res.end('<Error><Code>NoSuchKey</Code></Error>');
