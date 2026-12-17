@@ -11,7 +11,9 @@ export const suggestedRepliesSchema = z.object({
         .trim()
         .min(1)
         .max(80)
-        .describe('用户点击后原样发送的文字，必须是字符串，不是含 label/description 的对象'),
+        .describe(
+          '用户点击后填入输入框的文字，用户可以修改或补充后手动发送，必须是字符串，不是含 label/description 的对象',
+        ),
     )
     .min(1)
     .max(3)
@@ -27,7 +29,7 @@ export const suggestedRepliesSchema = z.object({
 export const suggestRepliesTool = createTool({
   id: 'suggest_replies',
   description:
-    '当前请求已完成、成果已展示且没有等待的任务时，可选地给出 1–3 条下一步建议，通常 2 条。每条都是用户点击后原样发送的普通消息，简短、具体、互不重复；不用隐藏指令，不重复正文，不充当确认或授权。不要每轮强行给建议。先输出完整正文并完成所有工具工作，最后单独调用本工具；不要和其他工具同批调用。调用成功即结束当前回复，不挂起、不等待用户、不再追加总结。',
+    '当前请求已完成、成果已展示且没有等待的任务时，可选地给出 1–3 条下一步建议，通常 2 条。每条是可填入输入框的普通消息草稿，用户可修改、补充后手动发送，简短、具体、互不重复；不用隐藏指令，不重复正文，不充当确认或授权。不要每轮强行给建议。先输出完整正文并完成所有工具工作，最后单独调用本工具；不要和其他工具同批调用。调用成功即结束当前回复，不挂起、不等待用户、不再追加总结。',
   inputSchema: suggestedRepliesSchema,
   outputSchema: suggestedRepliesSchema,
   execute: async input => input,

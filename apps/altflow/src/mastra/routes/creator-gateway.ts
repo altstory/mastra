@@ -105,6 +105,11 @@ const messageSchema = z
     );
   });
 
+function operationReceipt(value: unknown) {
+  const { clockStart, ...receipt } = JSON.parse(String(value ?? '{}'));
+  return { receipt, start: Number(clockStart) };
+}
+
 const HEARTBEAT_MS = 3000;
 const LEASE_MS = 15000;
 const ORPHAN_RECHECK_MS = [300, 700, 1500];
@@ -538,19 +543,28 @@ export async function creatorGatewayRoutes({
       const memory = await agent.getMemory({ requestContext: scopedContext(claims, resource) });
       if (!memory) return Response.json({ error: 'Thread memory unavailable' }, { status: 503 });
       const existing = await memory.getThreadById({ threadId: thread });
-      if (existing && existing.resourceId !== resource)
+      if (
+        existing &&
+        (existing.resourceId !== resource ||
+          (existing.metadata?.creatorProjectId && existing.metadata.creatorProjectId !== claims.projectId))
+      )
         return Response.json({ error: 'Thread unavailable' }, { status: 404 });
       if (existing) await closeOrphanQuestions(claims, thread, resource);
-      if (!existing) {
+      let current = existing;
+      if (!current) {
         try {
-          await memory.createThread({
+          current = await memory.createThread({
             threadId: thread,
             resourceId: resource,
             metadata: { creatorProjectId: claims.projectId },
           });
         } catch (error) {
-          if ((await memory.getThreadById({ threadId: thread }))?.resourceId !== resource) throw error;
+          current = await memory.getThreadById({ threadId: thread });
+          if (current?.resourceId !== resource || current.metadata?.creatorProjectId !== claims.projectId) throw error;
         }
+      }
+      if (current.metadata?.creatorProjectId === claims.projectId && !current.metadata.creatorBranchOf) {
+        await files.restoreProjectReferences(memory, claims.userId, resource, claims.projectId, thread);
       }
       return Response.json({
         agentId: 'creator-agent',
@@ -698,13 +712,16 @@ export async function creatorGatewayRoutes({
       const tasks = (await taskStore?.getState({ threadId: thread, type: 'task' })) ?? [];
       const operation = (
         await db.execute({
-          sql: "SELECT state,run_id FROM creator_gateway_receipts WHERE thread=? AND resource=? AND state IN ('dispatching','accepted','suspended','cancelling') ORDER BY updated_ms DESC LIMIT 1",
+          sql: "SELECT state,run_id,receipt,updated_ms FROM creator_gateway_receipts WHERE thread=? AND resource=? AND state IN ('dispatching','accepted','suspended','cancelling') ORDER BY updated_ms DESC LIMIT 1",
           args: [thread, resource],
         })
       ).rows[0];
+      const { start } = operationReceipt(operation?.receipt);
+      const end = operation?.state === 'suspended' ? Number(operation.updated_ms) : Date.now();
       const execution = operation
         ? {
             state: operation.state === 'cancelling' ? 'accepted' : String(operation.state),
+            elapsedMs: start > 0 ? Math.max(0, end - start) : undefined,
             runId: typeof operation.run_id === 'string' ? operation.run_id : undefined,
           }
         : null;
@@ -983,7 +1000,7 @@ export async function creatorGatewayRoutes({
         state,
         title,
         requiredTokenAllowance: Number((await creatorAllowance(db, claims.operationId))?.requested ?? 0),
-        receipt: row.receipt ? JSON.parse(String(row.receipt)) : null,
+        receipt: row.receipt ? operationReceipt(row.receipt).receipt : null,
         usages: ['completed', 'cancelled', 'interrupted'].includes(state)
           ? await creatorUsage(db, claims.operationId, Date.now(), false, Number(row.updated_ms))
           : await creatorUsage(db, claims.operationId, Date.now(), true),
@@ -1085,9 +1102,12 @@ export async function creatorGatewayRoutes({
       });
       if (claim.rowsAffected !== 1) return new Response(null, { status: 409 });
       if (row.state === 'suspended') {
+        const now = Date.now();
+        const { start, receipt } = operationReceipt(row.receipt);
+        const elapsed = start > 0 ? Math.max(0, Number(row.updated_ms) - start) : 0;
         const resumed = await db.execute({
-          sql: "UPDATE creator_gateway_receipts SET state='accepted',updated_ms=? WHERE id=? AND state='suspended'",
-          args: [Date.now(), operationId],
+          sql: "UPDATE creator_gateway_receipts SET state='accepted',receipt=?,updated_ms=? WHERE id=? AND state='suspended' AND updated_ms=?",
+          args: [JSON.stringify({ ...receipt, clockStart: now - elapsed }), now, operationId, row.updated_ms],
         });
         if (resumed.rowsAffected !== 1) {
           await db.execute({
@@ -1119,8 +1139,8 @@ export async function creatorGatewayRoutes({
           if (stillPending) {
             if (row.state === 'suspended')
               await db.execute({
-                sql: "UPDATE creator_gateway_receipts SET state='suspended',updated_ms=? WHERE id=? AND state='accepted'",
-                args: [Date.now(), operationId],
+                sql: "UPDATE creator_gateway_receipts SET state='suspended',receipt=?,updated_ms=? WHERE id=? AND state='accepted' AND run_id=?",
+                args: [row.receipt, row.updated_ms, operationId, runId],
               });
             await db.execute({
               sql: 'DELETE FROM creator_gateway_approvals WHERE operation_id=? AND tool_call_id=? AND answer_hash=? AND receipt IS NULL',
@@ -1179,9 +1199,10 @@ export async function creatorGatewayRoutes({
         if (row?.state === 'rejected') return Response.json({ error: 'Operation rejected' }, { status: 409 });
         if (row && row.request_hash !== claims.sha256)
           return Response.json({ error: 'Operation conflict' }, { status: 503 });
-        if (row?.receipt) return Response.json(JSON.parse(String(row.receipt)));
+        if (row?.receipt) return Response.json(operationReceipt(row.receipt).receipt);
         return Response.json({ error: 'Operation pending' }, { status: 503 });
       };
+      const clockStart = Date.now();
       const existing = await lookup(operationId, thread, resource);
       const { message, ifIdle, attachment, attachments, expectedRunId, steerId } = parsed.data;
       const ids = [...(attachment ? [attachment] : []), ...(attachments ?? [])];
@@ -1364,7 +1385,7 @@ export async function creatorGatewayRoutes({
       const receipt = { accepted: true, runId: admission.runId, signal: { id: operationId } };
       await db.execute({
         sql: "UPDATE creator_gateway_receipts SET state='accepted',run_id=?,receipt=?,updated_ms=? WHERE id=?",
-        args: [admission.runId, JSON.stringify(receipt), Date.now(), operationId],
+        args: [admission.runId, JSON.stringify({ ...receipt, clockStart }), Date.now(), operationId],
       });
       watchOutput(operationId, admission.output, () => closeOrphanQuestions(claims, thread, resource));
       return Response.json(receipt);

@@ -173,7 +173,16 @@ test('signed creator admission, native thread delivery and billed model usage sh
   const operationId = randomUUID();
   const request = (
     path,
-    { method = 'GET', body, operation, conversation = conversationId, user = account, signed = true, signal } = {},
+    {
+      method = 'GET',
+      body,
+      operation,
+      conversation = conversationId,
+      user = account,
+      signed = true,
+      signal,
+      projectId = 'project-a',
+    } = {},
   ) => {
     const target = path.startsWith('/creator-gateway/') ? path : '/api' + path;
     const binary = Buffer.isBuffer(body) || typeof body === 'string';
@@ -183,7 +192,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
       userId: user,
       username: user,
       role: 'user',
-      projectId: 'project-a',
+      projectId,
       conversationId: conversation,
       method,
       target,
@@ -623,6 +632,42 @@ test('signed creator admission, native thread delivery and billed model usage sh
     }),
   );
   assert.equal(attached.state, 'completed');
+  await t.test(
+    'new project conversations open sent references but not private uploads or generated files',
+    async () => {
+      const conversation = 'fc_' + randomUUID();
+      const scope = { conversation };
+      await assertStatus(await request('/creator-gateway/thread', { ...scope, method: 'POST' }), 200);
+      const references = await (await request('/creator-gateway/files', scope)).json();
+      assert.deepEqual(references.map(file => file.name).sort(), ['notes.txt', 'reference.png']);
+      const notes = references.find(file => file.name === 'notes.txt');
+      assert.equal(notes.category, 'references');
+      assert.equal(await (await request('/creator-gateway/file?id=' + notes.id, scope)).text(), 'Private notes');
+      assert.equal(
+        (
+          await files.run({ owner: account, root: 'free:' + conversation }, () => files.read(account, notes.path))
+        ).toString(),
+        'Private notes',
+      );
+      await assertStatus(await request('/creator-gateway/file?id=' + docxId, scope), 404);
+      assert.match(notes.path, /^\/uploads\//);
+      await assertStatus(
+        await request('/creator-gateway/thread', { ...scope, method: 'POST', projectId: 'project-b' }),
+        404,
+      );
+      await assertStatus(await request('/creator-gateway/thread', { conversation: other, method: 'POST' }), 200);
+      assert.equal(
+        await (await request('/creator-gateway/file?id=' + id, { conversation: other })).text(),
+        'Private notes',
+      );
+      await assertStatus(await request('/creator-gateway/thread', { conversation: branch, method: 'POST' }), 200);
+      await assertStatus(await request('/creator-gateway/file?id=' + id, { conversation: branch }), 404);
+      const separate = { conversation: 'fc_' + randomUUID(), projectId: 'project-b' };
+      await assertStatus(await request('/creator-gateway/thread', { ...separate, method: 'POST' }), 200);
+      assert.deepEqual(await (await request('/creator-gateway/files', separate)).json(), []);
+      await assertStatus(await request('/creator-gateway/file?id=' + notes.id, separate), 404);
+    },
+  );
   const attachedParts = hub.state.requests
     .at(-1)
     .body.messages.filter(item => item.role === 'user')
@@ -955,6 +1000,31 @@ test('signed creator admission, native thread delivery and billed model usage sh
   assert.ok(branchFiles.some(file => file.name === 'only-in-answer.txt'));
   assert.ok(branchFiles.some(file => file.name === 'answer.png'));
 
+  await t.test('reopened conversations receive answer uploads, then pass project references to forks', async () => {
+    const scope = { conversation: other };
+    await assertStatus(await request('/creator-gateway/thread', { ...scope, method: 'POST' }), 200);
+    const list = async conversation => (await request('/creator-gateway/files', { conversation })).json();
+    const resources = await list(other);
+    assert.equal(resources.filter(item => item.name === 'notes.txt').length, 1);
+    assert.ok(resources.some(item => item.id === answerDoc));
+    assert.ok(!resources.some(item => item.id === docxId || item.source === 'generated'));
+    const destination = 'fc_' + randomUUID();
+    await assertStatus(
+      await request('/creator-gateway/branch', {
+        ...scope,
+        method: 'POST',
+        body: { destination, throughMessageId: '' },
+      }),
+      200,
+    );
+    const inherited = await list(destination);
+    const copy = inherited.find(item => item.name === 'only-in-answer.txt');
+    assert.notEqual(copy.id, answerDoc);
+    assert.equal(
+      await (await request('/creator-gateway/file?id=' + copy.id, { conversation: destination })).text(),
+      'Answer-only notes',
+    );
+  });
   hub.state.nextToolCall = undefined;
   const steeringOperation = randomUUID();
   const startIndex = hub.state.requests.length;
@@ -1363,11 +1433,13 @@ test('signed creator admission, native thread delivery and billed model usage sh
     'accepted',
     'background work must retain its reservation after the lead replies',
   );
-  assert.deepEqual(
-    (await (await request('/creator-gateway/subagents', { conversation: backgroundConversation })).json()).execution,
-    { state: 'accepted', runId: originalRun },
-  );
+  const readExecution = async () =>
+    (await (await request('/creator-gateway/subagents', { conversation: backgroundConversation })).json()).execution;
+  const active = await readExecution();
   releaseChild();
+  assert.equal(active.state, 'accepted');
+  assert.equal(active.runId, originalRun);
+  assert.ok(active.elapsedMs >= 0, 'running child must expose the elapsed operation time');
   await until(
     async () => (await agent.listSuspendedRuns({ threadId: backgroundBody.threadId, resourceId })).runs.length > 0,
   );
@@ -1376,7 +1448,14 @@ test('signed creator admission, native thread delivery and billed model usage sh
     return value.receipt.runId !== originalRun && value;
   });
   assert.ok(['accepted', 'suspended'].includes(resumed.state));
+  const waiting = await until(async () => {
+    const execution = await readExecution();
+    return execution?.state === 'suspended' && execution;
+  });
+  assert.ok(waiting.elapsedMs >= active.elapsedMs);
   await memory.updateThread({ id: backgroundBody.threadId, title: '' });
+  assert.equal((await readExecution()).elapsedMs, waiting.elapsedMs);
+  const resumedAt = Date.now();
   let runningThread;
   try {
     await assertStatus(
@@ -1395,6 +1474,9 @@ test('signed creator admission, native thread delivery and billed model usage sh
       200,
     );
     await until(() => approvalResumed);
+    const continued = await readExecution();
+    assert.ok(continued.elapsedMs >= waiting.elapsedMs);
+    assert.ok(continued.elapsedMs <= waiting.elapsedMs + Date.now() - resumedAt);
     runningThread = await request('/creator-gateway/thread', {
       method: 'POST',
       conversation: backgroundConversation,

@@ -21,6 +21,20 @@ test('an uploaded document survives reopening and is readable through the agent 
   assert.equal((await store.summary('alice')).usedBytes, Buffer.byteLength('小说正文# 大纲'));
 });
 
+test('reusing a deleted project upload path cannot grant an old conversation access to the replacement', async t => {
+  const { store } = await setup(t);
+  const path = '/conversations/' + 'a'.repeat(64) + '/uploads/one/book.txt';
+  const upload = text => store.write('alice', path, Buffer.from(text), { source: 'upload' });
+  const original = await upload('sent');
+  await store.linkProjectUpload('alice', 'B', path, original.id);
+  assert.equal((await store.conversationLinks('alice', 'B')).length, 1);
+  await store.remove('alice', path);
+  const replacement = await upload('private');
+  await store.linkProjectUpload('alice', 'B', path, original.id);
+  assert.deepEqual(await store.conversationLinks('alice', 'B'), []);
+  assert.equal(await store.resolveId('alice', replacement.id, 'B'), undefined);
+});
+
 test('concurrent uploads cannot overrun quota and failed OSS writes release their reservations', async t => {
   const { store, failWrites } = await setup(t, 10);
   const results = await Promise.allSettled([

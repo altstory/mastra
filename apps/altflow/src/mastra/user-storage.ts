@@ -245,6 +245,12 @@ export class UserStorage {
     });
     return result.rows.map(toFile);
   }
+  async linkProjectUpload(owner: string, thread: string, path: string, identity: string) {
+    await this.db.execute({
+      sql: `INSERT OR IGNORE INTO conversation_files SELECT f.owner,?,f.path FROM user_files f JOIN user_file_identities i ON i.owner=f.owner AND i.path=f.path WHERE f.owner=? AND f.path=? AND f.source='upload' AND i.identity=?`,
+      args: [thread, owner, path, identity],
+    });
+  }
   async linkConversationUpload(owner: string, thread: string, path: string) {
     await this.db.execute({
       sql: `INSERT OR IGNORE INTO conversation_files SELECT owner,?,path FROM user_files
@@ -371,6 +377,8 @@ export class UserStorage {
           sql: 'INSERT INTO user_files VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(owner, path) DO UPDATE SET object_key=excluded.object_key, size=excluded.size, mime=excluded.mime, source=excluded.source, digest=excluded.digest, updated=excluded.updated',
           args: [owner, path, objectKey, data.length, mime, options.source ?? 'generated', digest, updated],
         });
+        if (previous.oldRow?.source === 'upload' && options.source !== 'upload')
+          await tx.execute({ sql: 'DELETE FROM conversation_files WHERE owner=? AND path=?', args: [owner, path] });
         if (previous.oldKey)
           await tx.execute({
             sql: 'INSERT OR IGNORE INTO file_garbage VALUES (?,?,?)',
@@ -448,6 +456,7 @@ export class UserStorage {
         sql: 'DELETE FROM user_files WHERE owner=? AND path=?',
         args: [owner, path],
       });
+      await tx.execute({ sql: 'DELETE FROM conversation_files WHERE owner=? AND path=?', args: [owner, path] });
       await tx.execute({ sql: 'DELETE FROM user_file_identities WHERE owner=? AND path=?', args: [owner, path] });
       await recordTurnFile(tx, owner, path, before, null);
       await tx.execute({ sql: 'DELETE FROM file_operations WHERE id=?', args: [id] });
@@ -513,6 +522,10 @@ export class UserStorage {
       await tx.execute({
         sql: 'DELETE FROM user_files WHERE owner=? AND path=?',
         args: [owner, dest],
+      });
+      await tx.execute({
+        sql: 'DELETE FROM conversation_files WHERE owner=? AND path IN (?,?)',
+        args: [owner, src, dest],
       });
       await this.recordIdentity(tx, owner, src, field(source, 'updated'));
       await tx.execute({ sql: 'DELETE FROM user_file_identities WHERE owner=? AND path=?', args: [owner, dest] });
@@ -616,6 +629,10 @@ export class UserStorage {
         await this.client.delete(field(row, 'object_key'));
         await this.transaction(async tx => {
           if (row.kind === 'delete') {
+            await tx.execute({
+              sql: 'DELETE FROM conversation_files WHERE owner=? AND path=?',
+              args: [field(row, 'owner'), field(row, 'path')],
+            });
             await tx.execute({
               sql: 'DELETE FROM user_file_identities WHERE owner=? AND path=?',
               args: [field(row, 'owner'), field(row, 'path')],

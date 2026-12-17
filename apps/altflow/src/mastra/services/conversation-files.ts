@@ -1,16 +1,25 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
+import type { MastraMemory } from '@mastra/core/memory';
 import type { Processor } from '@mastra/core/processors';
 import type { RequestContext } from '@mastra/core/request-context';
 import type { MastraStorage } from '@mastra/core/storage';
 import { ThreadStateFileReadTracker } from '@mastra/core/workspace';
 import type { FileReadTracker } from '@mastra/core/workspace';
 import { z } from 'zod';
+import { creatorFileId } from '../creator-file-id';
 import { FileStorageError, filePath } from '../user-storage';
 import type { UserFile, UserStorage } from '../user-storage';
 import { displayFileReferences } from './document-paths';
 import { nextProjectDocumentNumber, projectDocumentPath, projectDocumentTitle } from './project-documents';
+
+const sentFiles = z.array(z.object({ id: z.string() }));
+const sentSignal = z.object({
+  type: z.enum(['user', 'user-message']),
+  metadata: z.object({ creatorAttachments: sentFiles }),
+});
+const sentAnswer = z.object({ attachments: sentFiles, isError: z.literal(false).optional() });
 
 export type FileScope = { owner: string; root: string };
 export const documentPurpose = z.enum(['document', 'outline', 'script']);
@@ -96,10 +105,100 @@ export class ConversationFiles implements WorkspaceFiles {
     const { root } = this.scope(owner);
     return this.storage.turnDiff(owner, root, turn, this.physical(owner, path));
   }
+  private async sentUploads(memory: MastraMemory, resourceId: string, threadId: string, updatedAt: Date) {
+    const state = await this.mastraStorage?.getStore('threadState');
+    const key = { threadId, type: 'altflow-sent-uploads' };
+    const version = updatedAt.getTime();
+    const cached = await state?.getState<{ version: number; ids: string[] }>(key);
+    if (cached?.version === version) return new Set(cached.ids);
+    const sent = new Set<string>();
+
+    for (let page = 0; ; page++) {
+      const { messages, hasMore } = await memory.recall({
+        threadId,
+        resourceId,
+        page,
+        perPage: 50,
+        hideSignals: [],
+        includeTotal: false,
+        orderBy: { field: 'createdAt', direction: 'ASC' },
+      });
+      for (const message of messages) {
+        if (message.role === 'signal') {
+          const signal = sentSignal.safeParse(message.content.metadata?.signal);
+          if (signal.success) for (const item of signal.data.metadata.creatorAttachments) sent.add(item.id);
+        }
+        if (message.role !== 'assistant') continue;
+        for (const part of message.content.parts) {
+          if (
+            part.type !== 'tool-invocation' ||
+            part.toolInvocation.toolName !== 'ask_user' ||
+            part.toolInvocation.state !== 'result'
+          )
+            continue;
+          const result = sentAnswer.safeParse(part.toolInvocation.result);
+          if (result.success) for (const item of result.data.attachments) sent.add(item.id);
+        }
+      }
+      if (!hasMore || !messages.length) break;
+    }
+    await state?.setState({ ...key, value: { version, ids: [...sent] } });
+    return sent;
+  }
+  async restoreProjectReferences(
+    memory: MastraMemory,
+    owner: string,
+    resourceId: string,
+    projectId: string,
+    thread: string,
+  ) {
+    const { threads } = await memory.listThreads({
+      filter: { resourceId, metadata: { creatorProjectId: projectId } },
+      perPage: false,
+    });
+    const sources = threads.filter(
+      item =>
+        item.id !== thread &&
+        item.resourceId === resourceId &&
+        item.metadata?.creatorProjectId === projectId &&
+        !item.metadata?.creatorBranchPending,
+    );
+    if (!sources.length) return;
+    const uploads = new Map<string, UserFile[]>();
+    const visible = new Set((await this.links(owner, thread)).map(file => file.path));
+    const targetPrefix = this.run({ owner, root: thread }, () => this.scope(owner).prefix);
+    for (const file of await this.storage.list(owner)) {
+      if (file.path.startsWith(targetPrefix + '/')) visible.add(file.path.slice(targetPrefix.length));
+      if (file.source !== 'upload' || !file.id) continue;
+      const match = /^(\/conversations\/[a-f0-9]{64})(\/uploads\/[^/]+\/[^/]+)$/.exec(file.path);
+      if (!match) continue;
+      const entries = uploads.get(match[1]!) ?? [];
+      entries.push(this.project(file, match[2]!));
+      uploads.set(match[1]!, entries);
+    }
+
+    for (const source of sources) {
+      const prefix = this.run({ owner, root: source.id }, () => this.scope(owner).prefix);
+      const candidates = uploads.get(prefix)?.filter(file => !visible.has(file.path));
+      if (!candidates?.length) continue;
+      const sent = await this.sentUploads(memory, resourceId, source.id, source.updatedAt);
+      for (const file of candidates) {
+        if (!sent.has(file.id!) && !sent.has(creatorFileId(file.path, file.updatedAt))) continue;
+        await this.storage.linkProjectUpload(owner, thread, file.storagePath!, file.id!);
+        visible.add(file.path);
+      }
+    }
+  }
+  private async links(owner: string, root: string) {
+    const links = await this.storage.conversationLinks(owner, root);
+    return links.map(file =>
+      this.project(file, file.path.replace(/^\/conversations\/[a-f0-9]{64}(?=\/uploads\/)/, '')),
+    );
+  }
   async list(owner: string) {
     if (!this.context.getStore()) return [];
     const scope = this.scope(owner);
-    const files = new Map((await this.storage.conversationLinks(owner, scope.root)).map(file => [file.path, file]));
+    const files = new Map((await this.links(owner, scope.root)).map(file => [file.path, file]));
     for (const file of await this.storage.list(owner)) {
       if (file.path.startsWith(scope.prefix + '/')) {
         const path = file.path.slice(scope.prefix.length);
@@ -110,10 +209,13 @@ export class ConversationFiles implements WorkspaceFiles {
   }
   async copyForBranch(owner: string, source: string, destination: string, attachmentPaths: ReadonlySet<string>) {
     const entries = await this.run({ owner, root: source }, () => this.list(owner));
+    const ownPrefix = this.run({ owner, root: source }, () => this.scope(owner).prefix) + '/';
     const created: string[] = [];
     try {
       for (const file of entries) {
-        if (file.source === 'upload' && !attachmentPaths.has(file.path)) continue;
+        if (file.source === 'upload' && !attachmentPaths.has(file.path)) {
+          if (!file.storagePath?.startsWith('/conversations/') || file.storagePath.startsWith(ownPrefix)) continue;
+        }
         const snapshot = await this.run({ owner, root: source }, () => this.snapshot(owner, file.path, file.id));
         const purpose = await this.run({ owner, root: source }, () => this.purpose(owner, file));
         await this.run({ owner, root: destination }, async () => {
@@ -145,9 +247,9 @@ export class ConversationFiles implements WorkspaceFiles {
       return this.project(await this.storage.info(owner, this.physical(owner, path)), path);
     } catch (error) {
       if (!(error instanceof FileStorageError) || error.status !== 404) throw error;
-      const linked = (await this.storage.conversationLinks(owner, scope.root)).find(file => file.path === path);
+      const linked = (await this.links(owner, scope.root)).find(file => file.path === path);
       if (!linked) throw error;
-      return this.project(linked, path);
+      return linked;
     }
   }
   async resolveId(owner: string, id: string) {
