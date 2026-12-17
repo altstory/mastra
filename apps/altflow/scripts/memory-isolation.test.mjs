@@ -503,6 +503,36 @@ for (const mode of ['stream', 'generate']) {
       remember({ kind: 'project_agreement', key: 'work-name', content: '松岚', evidence: '这个项目暂定叫松岚。' }),
     ]);
     assert.doesNotMatch(await webRun('alice', 'free:two', '还记得我在做什么吗？'), /松岚/);
+    const outputRule = '每次回复以独立一行「青山」结尾';
+    await store.write('alice', undefined, 0, {
+      kind: 'author_preference',
+      key: 'output-rule',
+      status: 'confirmed',
+      content: outputRule,
+      source: { threadId: 'settings', messageId: 'output-settings', quote: outputRule },
+    });
+    let firstQuestionSystem;
+    edge.setHandler(body => {
+      const system = body.messages
+        .filter(message => message.role === 'system')
+        .map(message => message.content)
+        .join('\n');
+      firstQuestionSystem = system;
+      return { text: '接下来你想往哪个方向走？\n青山' };
+    });
+    await webRun('alice', 'free:first-question', '请先阅读我上传的剧本，然后问我需要做什么。');
+    edge.setHandler(undefined);
+    assert.match(
+      firstQuestionSystem,
+      /已确认的账户沟通偏好适用于每次面向用户的回复，包括新建项目首轮、提问和等待用户选择/,
+    );
+    assert.ok(firstQuestionSystem.includes(outputRule));
+    const firstQuestion = await messages.listMessages({
+      threadId: 'free:first-question',
+      resourceId: 'altflow-creator:alice',
+    });
+    const questionReply = firstQuestion.messages.findLast(message => message.role === 'assistant');
+    assert.ok(questionReply?.content.parts.findLast(part => part.type === eventType)?.data.includes(outputRule));
 
     await preferences.write('alice', 'altflow:alice', {
       kind: 'memory',

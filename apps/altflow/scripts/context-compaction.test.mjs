@@ -16,8 +16,8 @@ import { Memory } from '@mastra/memory';
 import { Observability } from '@mastra/observability';
 import { z } from 'zod';
 import { DisabledRecallMemory } from '../src/mastra/agents/disabled-recall-memory.ts';
-import { OutputRecovery, continueOutputRecovery } from '../src/mastra/agents/output-recovery.ts';
 import { HistoryMemory } from '../src/mastra/agents/history-memory.ts';
+import { OutputRecovery, continueOutputRecovery } from '../src/mastra/agents/output-recovery.ts';
 import { configureContextMemory } from '../src/mastra/context-memory.ts';
 import { contextPolicy } from '../src/mastra/context-policy.ts';
 import { ModelHubGateway } from '../src/mastra/modelhub-gateway.ts';
@@ -178,7 +178,10 @@ for (const prelude of ['', 'Here is the report summary.']) {
     assert.ok(
       messages.some(message =>
         message.content.parts?.some(
-          part => part.type === 'data-creator-output-recovery' && part.data.status === 'exhausted',
+          part =>
+            part.type === 'data-creator-output-recovery' &&
+            part.data.status === 'exhausted' &&
+            part.data.reason === 'output-limit',
         ),
       ),
     );
@@ -186,6 +189,111 @@ for (const prelude of ['', 'Here is the report summary.']) {
     assert.ok(!parts.some(part => part.type === 'error'));
   });
 }
+
+test('rate-limited model requests keep their cause through recovery exhaustion', async () => {
+  const recovery = new OutputRecovery();
+  const state = { runId: 'rate-limited-run' };
+  const events = [];
+  const error = {
+    name: 'AI_APICallError',
+    message: 'account cooldown active',
+    statusCode: 429,
+    codes: ['RATE_LIMITED', 'rate_limit_error'],
+  };
+  const fail = retryCount =>
+    recovery.processAPIError({
+      error,
+      state,
+      retryCount,
+      stepNumber: 0,
+      steps: [],
+      writer: { custom: async event => events.push(event.data) },
+    });
+
+  assert.deepEqual(await fail(0), { retry: true });
+  assert.deepEqual(await fail(1), { retry: true });
+  assert.equal(await fail(2), undefined);
+  assert.deepEqual(
+    events.map(({ attempt, reason, status }) => ({ attempt, reason, status })),
+    [
+      { attempt: 1, reason: 'rate-limit', status: 'retrying' },
+      { attempt: 2, reason: 'rate-limit', status: 'retrying' },
+      { attempt: 2, reason: 'rate-limit', status: 'exhausted' },
+    ],
+  );
+});
+
+test('the latest retry cause replaces an earlier rate-limit cause', async () => {
+  const recovery = new OutputRecovery();
+  const state = { runId: 'mixed-recovery-run' };
+  const events = [];
+  const fail = (retryCount, error) =>
+    recovery.processAPIError({
+      error,
+      state,
+      retryCount,
+      stepNumber: 0,
+      steps: [],
+      writer: { custom: async event => events.push(event.data) },
+    });
+
+  await fail(0, {
+    name: 'AI_APICallError',
+    message: 'account cooldown active',
+    statusCode: 429,
+    codes: ['RATE_LIMITED'],
+  });
+  const transport = {
+    name: 'Error',
+    code: 'UPSTREAM_STREAM_ERROR',
+    message: 'upstream stream closed',
+  };
+  await fail(1, transport);
+  assert.equal(await fail(2, transport), undefined);
+  assert.deepEqual(
+    events.map(({ attempt, reason, status }) => ({ attempt, reason, status })),
+    [
+      { attempt: 1, reason: 'rate-limit', status: 'retrying' },
+      { attempt: 2, reason: 'transport', status: 'retrying' },
+      { attempt: 2, reason: 'transport', status: 'exhausted' },
+    ],
+  );
+});
+
+test('a terminal provider error is not relabeled as rate-limit exhaustion', async () => {
+  const recovery = new OutputRecovery();
+  const state = { runId: 'terminal-recovery-run' };
+  const events = [];
+  const fail = (retryCount, error) =>
+    recovery.processAPIError({
+      error,
+      state,
+      retryCount,
+      stepNumber: 0,
+      steps: [],
+      writer: { custom: async event => events.push(event.data) },
+    });
+
+  await fail(0, {
+    name: 'AI_APICallError',
+    message: 'account cooldown active',
+    statusCode: 429,
+    codes: ['RATE_LIMITED'],
+  });
+  assert.equal(
+    await fail(1, {
+      name: 'AI_APICallError',
+      message: 'invalid api key',
+      statusCode: 401,
+      codes: ['AUTHENTICATION_FAILED'],
+    }),
+    undefined,
+  );
+  assert.deepEqual(
+    events.map(({ attempt, reason, status }) => ({ attempt, reason, status })),
+    [{ attempt: 1, reason: 'rate-limit', status: 'retrying' }],
+  );
+});
 
 for (const mode of ['stream', 'generate']) {
   test(`${mode}: a truncated save recovers in the same run and writes only the repaired content`, async t => {

@@ -1,5 +1,5 @@
-import { createSqlClient } from '../sql-client';
 import { z } from 'zod';
+import { createSqlClient } from '../sql-client';
 
 const childSchema = z.object({
   id: z.string(),
@@ -14,6 +14,7 @@ const childSchema = z.object({
   error: z.string().optional(),
   model: z.string().optional(),
   reasoningLevel: z.string().optional(),
+  locale: z.enum(['zh', 'en']).optional(),
   forked: z.boolean(),
   startedAt: z.number().optional(),
   finishedAt: z.number().optional(),

@@ -8,9 +8,10 @@ import { TeamBoard } from './team';
 const text = z.string().trim().min(1).max(32000);
 const name = z
   .string()
+  .trim()
   .min(1)
   .max(128)
-  .regex(/^[a-zA-Z0-9_-]+$/);
+  .regex(/^[\p{L}\p{N}_-]+$/u);
 const scopes = z
   .array(
     z
@@ -20,7 +21,7 @@ const scopes = z
       .refine(path => !path.startsWith('/') && !path.split('/').includes('..'), 'Use workspace-relative scopes'),
   )
   .max(100);
-export function createSubagentTools(runtime: SubagentRuntime) {
+export function createSubagentTools(runtime: SubagentRuntime, locale?: 'zh' | 'en') {
   const actor = (context?: ToolExecutionContext) => runtime.actor(context?.requestContext, context?.agent?.threadId);
   const board = new TeamBoard(runtime);
   const taskView = taskSchema.extend({
@@ -29,8 +30,21 @@ export function createSubagentTools(runtime: SubagentRuntime) {
   });
   const startSchema = z
     .object({
-      name: name.optional(),
-      description: z.string().min(1).max(1000),
+      name:
+        locale === 'zh'
+          ? name
+              .regex(/[\p{Script=Han}]/u, 'Use a Chinese collaborator name')
+              .describe('面向用户的中文名称，例如：钩子审查员；不要使用英文代号。')
+          : name.optional().describe('User-facing collaborator name in the selected output language.'),
+      description: (locale === 'zh'
+        ? z
+            .string()
+            .trim()
+            .min(1)
+            .max(1000)
+            .regex(/[\p{Script=Han}]/u, 'Describe the task in Chinese')
+        : z.string().trim().min(1).max(1000)
+      ).describe('User-facing task description in the selected output language. 中文界面使用中文任务描述。'),
       prompt: text,
     })
     .strict();
@@ -63,7 +77,7 @@ export function createSubagentTools(runtime: SubagentRuntime) {
             break;
           }
         }
-        return runtime.spawn(self, input, fork && current >= 0 ? history.slice(0, current) : []);
+        return runtime.spawn(self, input, fork && current >= 0 ? history.slice(0, current) : [], undefined, locale);
       },
     });
   return {

@@ -308,6 +308,104 @@ for (const recover of [true, false]) {
   );
 }
 
+test('rate-limited model streams keep the rate-limit cause through native retries', async t => {
+  const f = await fixture(t);
+  const hub = await modelHubFixture();
+  t.after(hub.close);
+  const gateway = new ModelHubGateway({ apiKey: 'fixture', baseURL: hub.baseURL });
+  let failures = 0;
+  hub.state.streamError = () =>
+    failures < 3
+      ? (++failures,
+        {
+          code: 'RATE_LIMITED',
+          type: 'rate_limit_error',
+          message: 'account cooldown active',
+        })
+      : undefined;
+  const recovery = new OutputRecovery();
+  const agent = new Agent({
+    id: 'rate-limit-recovery',
+    name: 'Rate limit recovery',
+    instructions: 'Answer when the model is available.',
+    model: await gateway.resolveLanguageModel({ modelId: 'deepseek-v4-pro' }),
+    memory: f.memory,
+    inputProcessors: [recovery],
+    outputProcessors: [recovery],
+    errorProcessors: [recovery],
+  });
+  const output = await agent.stream('继续', {
+    memory: { thread: 'rate-limit-recovery', resource: 'alice' },
+    maxSteps: 3,
+    maxProcessorRetries: 2,
+  });
+  const events = [];
+  for await (const chunk of output.fullStream)
+    if (chunk.type === 'data-creator-output-recovery') events.push(chunk.data);
+  assert.equal(failures, 3);
+  assert.deepEqual(
+    events.map(({ attempt, reason, status }) => ({ attempt, reason, status })),
+    [
+      { attempt: 1, reason: 'rate-limit', status: 'retrying' },
+      { attempt: 2, reason: 'rate-limit', status: 'retrying' },
+      { attempt: 2, reason: 'rate-limit', status: 'exhausted' },
+    ],
+  );
+});
+
+test('rate-limit recovery ends before tools run and the next model step', async t => {
+  const f = await fixture(t);
+  const hub = await modelHubFixture();
+  t.after(hub.close);
+  const gateway = new ModelHubGateway({ apiKey: 'fixture', baseURL: hub.baseURL });
+  let failures = 0;
+  let writes = 0;
+  hub.state.streamError = () => {
+    if (failures >= 1) return;
+    failures += 1;
+    return {
+      code: 'RATE_LIMITED',
+      type: 'rate_limit_error',
+      message: 'account cooldown active',
+    };
+  };
+  hub.state.nextToolCall = () =>
+    writes === 0 ? { id: 'save-after-limit', name: 'task_write', args: { content: '限流恢复后保存' } } : undefined;
+  const recovery = new OutputRecovery();
+  const agent = new Agent({
+    id: 'rate-limit-tool-step',
+    name: 'Rate limit tool step',
+    instructions: 'Save once, then answer.',
+    model: await gateway.resolveLanguageModel({ modelId: 'deepseek-v4-pro' }),
+    memory: f.memory,
+    inputProcessors: [recovery],
+    outputProcessors: [recovery],
+    errorProcessors: [recovery],
+    tools: {
+      task_write: createTool({
+        id: 'task_write',
+        description: 'Save',
+        inputSchema: z.object({ content: z.string() }),
+        execute: async () => ({ ok: ++writes === 1 }),
+      }),
+    },
+  });
+  const output = await agent.stream('继续', {
+    memory: { thread: 'rate-limit-tool-step', resource: 'alice' },
+    maxSteps: 4,
+    maxProcessorRetries: 2,
+  });
+  const events = [];
+  for await (const chunk of output.fullStream)
+    if (chunk.type === 'data-creator-output-recovery') events.push(chunk.data.status);
+  assert.equal(failures, 1);
+  assert.equal(writes, 1);
+  assert.deepEqual(events, ['retrying', 'recovered']);
+  assert.equal(hub.state.requests.length, 3);
+  assert.match(JSON.stringify(hub.state.requests[1].body.messages), /temporarily rate limited/);
+  assert.doesNotMatch(JSON.stringify(hub.state.requests[2].body.messages), /temporarily rate limited/);
+});
+
 test('a streamed call containing literal JSON executes once without a model correction', async t => {
   const { writes, events, requests } = await runWrite(t, '{"content":"台词 {"结局":"重逢"}"}');
   assert.deepEqual(writes, ['台词 {"结局":"重逢"}']);

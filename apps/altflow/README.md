@@ -185,7 +185,15 @@ switch. Disabling it sends an invocation override that disables those channels;
 saved conversations are retained. Retired per-feature browser preferences no longer
 override the server policy.
 
+## 协作与恢复展示
+
+中文界面创建协作任务时，名称和任务描述必须包含中文；子代理继承本轮语言，并在后台任务重启恢复后继续使用。已有协作历史不自动翻译。
+
+模型限流、传输中断和输出长度限制使用不同的恢复原因，复用 Mastra 的流错误重试处理器，最多自动重试两次。Web 底部依据整轮运行状态展示；单次工具失败保留在执行过程详情，不代表整轮失败。恢复耗尽仍保留明确提示。
+
 ## 创作记忆的内容与范围
+
+已确认的账户沟通偏好在每次面向用户的回复前加载，包含新建项目首轮和提问。它们不能覆盖系统安全规则、当前用户明确要求或工具参数结构。加载与引用可通过测试验证，实际语言模型是否遵守仍需真实模型验收。
 
 记忆写入仍由 Agent 在对话中调用工具完成，内容按用途分层：
 

@@ -17,6 +17,7 @@ import { LibSQLStore } from '@mastra/libsql';
 import { Memory } from '@mastra/memory';
 import { PostgresStore } from '@mastra/pg';
 import { z } from 'zod';
+import { creatorOutputLanguage } from '../src/mastra/agents/creator-output-language.ts';
 import { executionPolicy } from '../src/mastra/agents/execution-policy.ts';
 import { HistoryMemory } from '../src/mastra/agents/history-memory.ts';
 import { SharedSkillSource } from '../src/mastra/services/shared-skills.ts';
@@ -181,6 +182,7 @@ export async function fixture(t) {
     store: treeStore,
     memory: memoryStore,
     childMemory: memory,
+    childConfig: { inputProcessors: [creatorOutputLanguage] },
     model: edge.model,
     tools: bundle.tools,
     teamEnabled: async () => teamEnabled,
@@ -198,7 +200,7 @@ export async function fixture(t) {
     model: edge.model,
     tools: { ...bundle.tools, ...tree.tools },
     memory,
-    inputProcessors: [new TaskStateProcessor(), tree.processor],
+    inputProcessors: [new TaskStateProcessor(), tree.processor, creatorOutputLanguage],
     defaultOptions: { maxSteps: 4 },
   });
   const mastra = new Mastra({ agents: { agent }, storage, logger: false });

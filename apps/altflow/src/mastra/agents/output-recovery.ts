@@ -1,4 +1,5 @@
 import type { IterationCompleteContext, MastraDBMessage } from '@mastra/core/agent';
+import { classifyProviderError } from '@mastra/core/error';
 import type {
   Processor,
   ProcessInputStepArgs,
@@ -10,11 +11,20 @@ import { z } from 'zod';
 
 const tag = 'altflow-output-recovery';
 const eventType = 'data-creator-output-recovery';
+const maxRecoveryRetries = 2;
+const terminalProviderFailures = new Set([
+  'auth',
+  'quota',
+  'invalid_request',
+  'model_rejected',
+  'context_overflow',
+  'tool_history_rejected',
+]);
 const recoverySchema = z.object({
   runId: z.string(),
   attempt: z.number().int().nonnegative(),
   status: z.enum(['retrying', 'summarizing', 'recovered', 'exhausted']),
-  reason: z.enum(['output-limit', 'transport']).optional(),
+  reason: z.enum(['output-limit', 'rate-limit', 'transport']).optional(),
 });
 type Recovery = z.infer<typeof recoverySchema>;
 
@@ -45,22 +55,22 @@ type LowerReasoning = (modelId: string, level: string | undefined, notches: numb
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+function isTransportFailure(error: unknown) {
+  if (!isRecord(error)) return false;
+  return (
+    ['UPSTREAM_IDLE_TIMEOUT', 'UPSTREAM_STREAM_ERROR', 'INCOMPLETE_STREAM'].includes(String(error.code)) ||
+    (typeof error.message === 'string' &&
+      /upstream stream idle deadline exceeded|upstream closed without terminal event/.test(error.message))
+  );
+}
+
 export class OutputRecovery implements Processor {
   readonly id = tag;
   #lowerReasoning?: LowerReasoning;
   #streamRetry = new StreamErrorRetryProcessor({
-    maxRetries: 2,
+    maxRetries: maxRecoveryRetries,
     delayMs: 1000,
-    matchers: [
-      error => {
-        if (!isRecord(error)) return false;
-        return (
-          ['UPSTREAM_IDLE_TIMEOUT', 'UPSTREAM_STREAM_ERROR', 'INCOMPLETE_STREAM'].includes(String(error.code)) ||
-          (typeof error.message === 'string' &&
-            /upstream stream idle deadline exceeded|upstream closed without terminal event/.test(error.message))
-        );
-      },
-    ],
+    matchers: [error => classifyProviderError(error) === 'rate_limited', isTransportFailure],
   });
 
   /** `lowerReasoning` lets repair attempts think less, since a truncated step often spent its whole output budget on hidden reasoning. */
@@ -94,9 +104,11 @@ export class OutputRecovery implements Processor {
         : latestRecovery(args.messageList.get.all.db(), args.runId);
     args.state.recovery = recovery;
     if (!recovery || recovery.status === 'recovered' || recovery.status === 'exhausted') return;
-    if (recovery.reason === 'transport') {
+    if (recovery.reason === 'transport' || recovery.reason === 'rate-limit') {
       args.messageList.addSystem(
-        'The previous model stream was interrupted before its pending tool calls were executed. Retry only this unfinished model step. Earlier successful tool actions remain committed: do not replay them. Read existing files before editing, and write long documents in small sections rather than one large tool call. Prioritize any newer user instruction.',
+        recovery.reason === 'rate-limit'
+          ? 'The previous model request was rejected because the model service was temporarily rate limited, before its pending tool calls were executed. Retry only this unfinished model step. Earlier successful tool actions remain committed: do not replay them. Prioritize any newer user instruction.'
+          : 'The previous model stream was interrupted before its pending tool calls were executed. Retry only this unfinished model step. Earlier successful tool actions remain committed: do not replay them. Read existing files before editing, and write long documents in small sections rather than one large tool call. Prioritize any newer user instruction.',
         tag,
       );
       return this.#lowerReasoning ? this.#lowered(args, recovery.attempt) : undefined;
@@ -120,17 +132,25 @@ If a presentation or question was too long, make a concise preview or reference 
   async processAPIError(args: ProcessAPIErrorArgs) {
     if (args.abortSignal?.aborted || typeof args.state.runId !== 'string') return;
     const retry = await this.#streamRetry.processAPIError(args);
+    const knownReason =
+      classifyProviderError(args.error) === 'rate_limited'
+        ? 'rate-limit'
+        : isTransportFailure(args.error)
+          ? 'transport'
+          : undefined;
     const previous = recoverySchema.safeParse(args.state.recovery);
+    const previousReason = previous.success && previous.data.status === 'retrying' ? previous.data.reason : undefined;
     if (
       !retry?.retry &&
-      !(previous.success && previous.data.reason === 'transport' && previous.data.status === 'retrying')
+      (args.retryCount < maxRecoveryRetries ||
+        (!knownReason && (!previousReason || terminalProviderFailures.has(classifyProviderError(args.error)))))
     )
       return;
     const next: Recovery = {
       runId: args.state.runId,
-      attempt: Math.min(args.retryCount + 1, 2),
+      attempt: Math.min(args.retryCount + 1, maxRecoveryRetries),
       status: retry?.retry ? 'retrying' : 'exhausted',
-      reason: 'transport',
+      reason: knownReason ?? previousReason ?? 'transport',
     };
     args.state.recovery = next;
     await args.writer?.custom({ type: eventType, data: next });
@@ -149,8 +169,16 @@ If a presentation or question was too long, make a concise preview or reference 
       next = { ...recovery, status: 'exhausted' };
     } else if (args.finishReason === 'length') {
       const attempt = recovery?.attempt ?? 0;
-      next = { runId, attempt: Math.min(attempt + 1, 2), status: attempt < 2 ? 'retrying' : 'summarizing' };
-    } else if (recovery?.status === 'retrying' && args.finishReason === 'stop' && !args.toolCalls?.length) {
+      next = {
+        runId,
+        attempt: Math.min(attempt + 1, maxRecoveryRetries),
+        status: attempt < maxRecoveryRetries ? 'retrying' : 'summarizing',
+        reason: 'output-limit',
+      };
+    } else if (
+      recovery?.status === 'retrying' &&
+      ((args.finishReason === 'stop' && !args.toolCalls?.length) || args.finishReason === 'tool-calls')
+    ) {
       next = { ...recovery, status: 'recovered' };
     }
     if (next) {

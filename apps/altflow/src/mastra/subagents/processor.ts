@@ -1,6 +1,8 @@
 import type { Agent } from '@mastra/core/agent';
 import type { ProcessInputStepArgs } from '@mastra/core/processors';
+import { resolveCreatorLocale } from '../agents/creator-output-language';
 import type { SubagentRuntime } from './runtime';
+import { createSubagentTools } from './tools';
 
 const teamTool = (name: string) => name.startsWith('team_task_');
 
@@ -27,6 +29,8 @@ export function subagentProcessor(runtime: SubagentRuntime, getAgent?: () => Age
         await runtime.attach(actor, agent, model, typeof reasoning === 'string' ? reasoning : undefined, args.runId);
       const enabled = await runtime.teamEnabled(actor);
       const tools = Object.fromEntries(Object.entries(args.tools ?? {}).filter(([name]) => enabled || !teamTool(name)));
+      const localized = createSubagentTools(runtime, resolveCreatorLocale(args));
+      for (const name of ['subagent', 'subagent_fork'] as const) if (tools[name]) tools[name] = localized[name];
       const inbox = await runtime.inbox(actor);
       const existing = new Set(args.messages.map(message => message.id));
       for (const mail of inbox)

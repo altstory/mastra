@@ -11,8 +11,9 @@ import {
 } from '@mastra/core/request-context';
 import type { MemoryStorage } from '@mastra/core/storage';
 import { z } from 'zod';
-import type { SubagentStore, Child, Mail, Tree } from './store';
+import { creatorLocaleKey } from '../agents/creator-output-language';
 import { creatorMeterContext, trackCreatorBackground } from '../creator-meter';
+import type { SubagentStore, Child, Mail, Tree } from './store';
 
 export const CHILD_ROOT = 'mastra__altflowSubagentRoot';
 const userSchema = z.object({
@@ -38,12 +39,13 @@ export class SubagentError extends Error {
 export function childResource(actor: Actor) {
   return `altflow-subagent:${JSON.stringify([actor.owner, actor.root])}`;
 }
-export function childContext(actor: Actor) {
+export function childContext(actor: Actor, locale?: 'zh' | 'en') {
   const context = new RequestContext();
   const user = userSchema.parse(actor.context.getRaw(MASTRA_NORMALIZED_USER_KEY));
   context.setRaw(MASTRA_NORMALIZED_USER_KEY, user);
   context.setRaw(ALTFLOW_ACCOUNT_RESOURCE_KEY, actor.resourceId);
   context.setRaw(CHILD_ROOT, actor.root);
+  if (locale) context.set(creatorLocaleKey, locale);
   context.set(MASTRA_RESOURCE_ID_KEY, childResource(actor));
   context.set(MASTRA_SCOPES_KEY, [
     `resource:${childResource(actor)}`,
@@ -147,6 +149,7 @@ export class SubagentRuntime {
     input: { name?: string; description: string; prompt: string },
     fork: readonly MastraDBMessage[] = [],
     model?: string,
+    locale?: 'zh' | 'en',
   ) {
     if (actor.self !== actor.root) throw new SubagentError('MAX_DEPTH_REACHED', 'Maximum subagent depth is 1.');
     const child = await this.store.edit(actor.owner, actor.root, tree => {
@@ -166,6 +169,7 @@ export class SubagentRuntime {
         forked: fork.length > 0,
         model: model ?? this.roots.get(this.key(actor))?.model,
         reasoningLevel: this.roots.get(this.key(actor))?.reasoningLevel,
+        locale,
       };
       tree.children.push(child);
       return child;
@@ -449,7 +453,7 @@ export class SubagentRuntime {
           ? child.prompt
           : `Original task: ${child.prompt}\nContinue from the saved conversation. Check completed work before repeating actions. Read new messages from your collaborators.`;
       const stream = await agent.stream(prompt, {
-        requestContext: childContext(actor),
+        requestContext: childContext(actor, child.locale),
         // The child view reads stored messages while the agent is still running.
         savePerStep: true,
         memory: { thread: id, resource: childResource(actor) },

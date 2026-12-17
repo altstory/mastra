@@ -32,6 +32,56 @@ async function until(check, timeout = 5000) {
 const childRequest = body =>
   body.messages.some(m => m.role === 'system' && JSON.stringify(m.content).includes('Your name is worker.'));
 
+test('Chinese interface stores Chinese collaborator names and descriptions and carries the locale into children', async t => {
+  const f = await fixture(t);
+  const options = runOptions();
+  options.requestContext.set('altflow.creatorLocale', 'zh');
+  f.setHandler(body => {
+    if (JSON.stringify(body.messages).includes('Your name is 钩子审查员.')) return { text: '逐集审查完成。' };
+    if (!body.messages.some(m => m.role === 'tool'))
+      return {
+        calls: [
+          {
+            name: 'subagent',
+            args: { name: '钩子审查员', description: '逐集核对悬念与重复信息', prompt: '核对每集悬念。' },
+          },
+        ],
+      };
+    return { text: '已安排审查。' };
+  });
+  await f.agent.generate('请安排协作审查。', options);
+  await until(async () => (await f.treeStore.read('alice', 'alice-thread')).children[0]?.state === 'completed');
+  const child = (await f.treeStore.read('alice', 'alice-thread')).children[0];
+  assert.equal(child.name, '钩子审查员');
+  assert.equal(child.description, '逐集核对悬念与重复信息');
+  const request = f.requests.find(body => JSON.stringify(body.messages).includes('Your name is 钩子审查员.'));
+  assert.match(JSON.stringify(request.messages), /Output language: Simplified Chinese/);
+});
+
+for (const input of [
+  { name: 'hook-auditor', description: '逐集审查' },
+  { name: '钩子审查员', description: 'Review episode hooks' },
+])
+  test(`Chinese interface rejects untranslated collaborator fields: ${input.name}`, async t => {
+    const f = await fixture(t);
+    const options = runOptions();
+    options.requestContext.set('altflow.creatorLocale', 'zh');
+    f.responses.push(
+      { calls: [{ name: 'subagent', args: { ...input, prompt: '核对每集悬念。' } }] },
+      { text: '请使用中文协作信息。' },
+    );
+    await f.agent.generate('请安排协作审查。', options);
+    assert.equal((await f.treeStore.read('alice', 'alice-thread')).children.length, 0);
+    assert.ok(
+      f.requests.some(body =>
+        body.messages.some(
+          message =>
+            message.role === 'tool' && JSON.stringify(message.content).includes('Tool input validation failed'),
+        ),
+      ),
+    );
+  });
+
 test('a child finishing after parent deletion does not recreate the deleted conversation', async t => {
   const f = await fixture(t);
   const { context } = await import('./tool-fixture.mjs');
@@ -294,6 +344,7 @@ test('cold restoration recovers expired work with a fresh authenticated owner', 
       name: 'worker',
       parent: actor.root,
       description: 'Recover',
+      locale: 'en',
       prompt: 'Original',
       state: 'running',
       generation: 1,
@@ -305,6 +356,9 @@ test('cold restoration recovers expired work with a fresh authenticated owner', 
     store: f.treeStore,
     memory: f.memoryStore,
     childMemory: f.memory,
+    childConfig: {
+      inputProcessors: [(await import('../src/mastra/agents/creator-output-language.ts')).creatorOutputLanguage],
+    },
     model: f.model,
     tools: f.bundle.tools,
     teamEnabled: async () => false,
@@ -315,6 +369,9 @@ test('cold restoration recovers expired work with a fresh authenticated owner', 
   await restored.runtime.attach(actor, f.agent);
   await until(async () => (await f.treeStore.read('alice', 'alice-thread')).children[0]?.state === 'completed');
   assert.equal((await f.treeStore.read('alice', 'alice-thread')).children[0].result, 'RECOVERED-AFTER-RESTART');
+  assert.ok(
+    f.requests.filter(childRequest).some(body => JSON.stringify(body.messages).includes('Output language: English')),
+  );
 });
 
 test('capacity admission is atomic at eight children and cancellation frees a slot', async t => {
