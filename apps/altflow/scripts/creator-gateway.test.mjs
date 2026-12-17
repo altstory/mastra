@@ -342,6 +342,16 @@ test('signed creator admission, native thread delivery and billed model usage sh
     return ['completed', 'interrupted'].includes(data.state) ? data : undefined;
   });
   assert.equal(settled.state, 'completed');
+  const readProgress = async (conversation = conversationId) =>
+    (await request('/creator-gateway/subagents', { conversation })).json();
+  const progress = await readProgress();
+  assert.equal(progress.execution, null);
+  assert.equal(progress.lastExecution?.signalId, operationId);
+  assert.equal(progress.lastExecution.runId, receipt.runId);
+  assert.equal(progress.lastExecution.state, 'completed');
+  assert.ok(progress.lastExecution.elapsedMs > 0);
+  assert.deepEqual((await readProgress()).lastExecution, progress.lastExecution);
+  assert.equal((await readProgress(other)).lastExecution, undefined);
   const titled = await until(async () => {
     const current = await (await request('/creator-gateway/operation', { operation: operationId })).json();
     return current.title && current;
@@ -1514,6 +1524,10 @@ test('signed creator admission, native thread delivery and billed model usage sh
     return value.state === 'completed' && value;
   });
   assert.ok(finished.usages.length >= 6, 'child steps and the awakened lead must all be billed');
+  const settledBackground = (await readProgress(backgroundConversation)).lastExecution;
+  assert.equal(settledBackground.signalId, backgroundOperation);
+  assert.equal(settledBackground.runId, finished.receipt.runId);
+  assert.ok(settledBackground.elapsedMs >= waiting.elapsedMs);
   assert.equal(childSteps, 2);
   await assertStatus(runningThread, 200);
   assert.equal((await runningThread.json()).title, 'Plan the opening.');

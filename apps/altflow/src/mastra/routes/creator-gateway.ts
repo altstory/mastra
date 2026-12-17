@@ -712,20 +712,28 @@ export async function creatorGatewayRoutes({
       const tasks = (await taskStore?.getState({ threadId: thread, type: 'task' })) ?? [];
       const operation = (
         await db.execute({
-          sql: "SELECT state,run_id,receipt,updated_ms FROM creator_gateway_receipts WHERE thread=? AND resource=? AND state IN ('dispatching','accepted','suspended','cancelling') ORDER BY updated_ms DESC LIMIT 1",
+          sql: `SELECT id,state,run_id,receipt,updated_ms FROM creator_gateway_receipts
+                WHERE thread=? AND resource=? AND (state IN ('dispatching','accepted','suspended','cancelling')
+                  OR (state IN ('completed','cancelled','interrupted') AND run_id IS NOT NULL))
+                ORDER BY CASE WHEN state IN ('completed','cancelled','interrupted') THEN 1 ELSE 0 END, updated_ms DESC LIMIT 1`,
           args: [thread, resource],
         })
       ).rows[0];
+      const state = operation?.state === 'cancelling' ? 'accepted' : String(operation?.state);
       const { start } = operationReceipt(operation?.receipt);
-      const end = operation?.state === 'suspended' ? Number(operation.updated_ms) : Date.now();
-      const execution = operation
-        ? {
-            state: operation.state === 'cancelling' ? 'accepted' : String(operation.state),
-            elapsedMs: start > 0 ? Math.max(0, end - start) : undefined,
-            runId: typeof operation.run_id === 'string' ? operation.run_id : undefined,
-          }
-        : null;
-      if (!subagents) return Response.json({ children: [], messages: [], hasMore: false, page: 0, tasks, execution });
+      const end = state === 'accepted' || state === 'dispatching' ? Date.now() : Number(operation?.updated_ms);
+      const timing = operation && {
+        state,
+        signalId: String(operation.id),
+        runId: typeof operation.run_id === 'string' ? operation.run_id : undefined,
+        elapsedMs: start > 0 ? Math.max(0, end - start) : undefined,
+      };
+      const progress = {
+        tasks,
+        execution: settledStates.has(state) ? null : (timing ?? null),
+        lastExecution: settledStates.has(state) ? timing : undefined,
+      };
+      if (!subagents) return Response.json({ children: [], messages: [], hasMore: false, page: 0, ...progress });
       const url = new URL(request.url);
       const address = z
         .object({ child: z.string().min(1).max(500).optional(), page: z.coerce.number().int().min(0).max(10000) })
@@ -739,8 +747,7 @@ export async function creatorGatewayRoutes({
         const snapshot = await subagents.snapshot(actor, address.data.child, address.data.page);
         return Response.json(
           projectConversation({
-            tasks,
-            execution,
+            ...progress,
             children: snapshot.children.map(
               ({ id, name, description, state, startedAt, finishedAt, elapsedMs, totalTokens }) => ({
                 id,
