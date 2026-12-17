@@ -153,3 +153,7 @@ location ^~ /studio/ {
 修改前备份，`nginx -t` 通过后 `systemctl reload nginx`。出口 IP 变化时只改 `allow` 一行。
 
 Studio 里 admin 可以只读打开创作会话详情（`altflow-auth.ts` 对 admin 的 GET/HEAD 放行 `free:fc_` 路径，并跳过资源归属绑定）；其他角色和写操作仍被拒绝。该规则随 Agent 发布生效。
+
+## 数据库变更
+
+AltFlow 自有业务表的 PostgreSQL 脚本统一位于根目录 `migrations/`。部署前按该目录 README 核对目标连接与 schema，人工执行缺失增量并读回验证。Mastra 存储适配器的内置迁移继续使用原有机制。
