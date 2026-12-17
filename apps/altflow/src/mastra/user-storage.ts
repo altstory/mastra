@@ -230,10 +230,13 @@ export class UserStorage {
     });
     return result.rows[0];
   }
-  async list(owner: string): Promise<UserFile[]> {
+  async list(owner: string, prefix?: string): Promise<UserFile[]> {
     const result = await this.db.execute({
-      sql: 'SELECT f.*,i.identity FROM user_files f LEFT JOIN user_file_identities i ON i.owner=f.owner AND i.path=f.path WHERE f.owner=? ORDER BY f.updated DESC, f.path',
-      args: [owner],
+      sql:
+        'SELECT f.*,i.identity FROM user_files f LEFT JOIN user_file_identities i ON i.owner=f.owner AND i.path=f.path WHERE f.owner=?' +
+        (prefix ? ' AND substr(f.path,1,?)=?' : '') +
+        ' ORDER BY f.updated DESC, f.path',
+      args: prefix ? [owner, prefix.length, prefix] : [owner],
     });
     return result.rows.map(toFile);
   }

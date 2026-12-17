@@ -59,7 +59,7 @@ export class ConversationFiles implements WorkspaceFiles {
     const files = await this.list(owner);
     return Promise.all(
       files.map(async file => {
-        const purpose = await this.purpose(owner, file);
+        const purpose = file.source === 'upload' ? undefined : await this.purpose(owner, file);
         const category =
           file.source === 'upload'
             ? 'references'
@@ -199,7 +199,7 @@ export class ConversationFiles implements WorkspaceFiles {
     if (!this.context.getStore()) return [];
     const scope = this.scope(owner);
     const files = new Map((await this.links(owner, scope.root)).map(file => [file.path, file]));
-    for (const file of await this.storage.list(owner)) {
+    for (const file of await this.storage.list(owner, scope.prefix + '/')) {
       if (file.path.startsWith(scope.prefix + '/')) {
         const path = file.path.slice(scope.prefix.length);
         files.set(path, this.project(file, path));
@@ -210,24 +210,35 @@ export class ConversationFiles implements WorkspaceFiles {
   async copyForBranch(owner: string, source: string, destination: string, attachmentPaths: ReadonlySet<string>) {
     const entries = await this.run({ owner, root: source }, () => this.list(owner));
     const ownPrefix = this.run({ owner, root: source }, () => this.scope(owner).prefix) + '/';
+    const state = await this.mastraStorage?.getStore('threadState');
+    const type = 'altflow-inherited-references';
+    const inherited = new Set(await state?.getState<string[]>({ threadId: source, type }));
+    const copiedReferences: string[] = [];
     const created: string[] = [];
     try {
       for (const file of entries) {
-        if (file.source === 'upload' && !attachmentPaths.has(file.path)) {
-          if (!file.storagePath?.startsWith('/conversations/') || file.storagePath.startsWith(ownPrefix)) continue;
-        }
+        const shared =
+          file.source === 'upload' &&
+          ((file.storagePath?.startsWith('/conversations/') && !file.storagePath.startsWith(ownPrefix)) ||
+            (file.id && inherited.has(file.id)));
+        if (file.source === 'upload' && !shared && !attachmentPaths.has(file.path)) continue;
         const snapshot = await this.run({ owner, root: source }, () => this.snapshot(owner, file.path, file.id));
-        const purpose = await this.run({ owner, root: source }, () => this.purpose(owner, file));
+        const purpose =
+          file.source === 'upload'
+            ? undefined
+            : await this.run({ owner, root: source }, () => this.purpose(owner, file));
         await this.run({ owner, root: destination }, async () => {
-          await this.write(owner, file.path, snapshot.data, {
+          const copy = await this.write(owner, file.path, snapshot.data, {
             source: file.source,
             mimeType: file.mimeType,
             overwrite: false,
           });
           created.push(file.path);
+          if (shared && copy.id) copiedReferences.push(copy.id);
           if (purpose) await this.setPurpose(owner, file.path, purpose);
         });
       }
+      if (copiedReferences.length) await state?.setState({ threadId: destination, type, value: copiedReferences });
     } catch (error) {
       await this.discardBranchFiles(owner, destination, created);
       throw error;

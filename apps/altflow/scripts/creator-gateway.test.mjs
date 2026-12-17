@@ -1024,6 +1024,31 @@ test('signed creator admission, native thread delivery and billed model usage sh
       await (await request('/creator-gateway/file?id=' + copy.id, { conversation: destination })).text(),
       'Answer-only notes',
     );
+    const secondFork = 'fc_' + randomUUID();
+    await assertStatus(
+      await request('/creator-gateway/file?id=' + randomUUID() + '&name=unsent.txt', {
+        conversation: destination,
+        method: 'POST',
+        body: 'private draft',
+      }),
+      200,
+    );
+    await assertStatus(
+      await request('/creator-gateway/branch', {
+        conversation: destination,
+        method: 'POST',
+        body: { destination: secondFork, throughMessageId: '' },
+      }),
+      200,
+    );
+    const inheritedAgain = await list(secondFork);
+    assert.deepEqual(inheritedAgain.map(item => item.name).sort(), inherited.map(item => item.name).sort());
+    const nextCopy = inheritedAgain.find(item => item.name === 'only-in-answer.txt');
+    assert.notEqual(nextCopy.id, copy.id);
+    assert.equal(
+      await (await request('/creator-gateway/file?id=' + nextCopy.id, { conversation: secondFork })).text(),
+      'Answer-only notes',
+    );
   });
   hub.state.nextToolCall = undefined;
   const steeringOperation = randomUUID();
