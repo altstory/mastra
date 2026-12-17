@@ -2,6 +2,7 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { MastraModelGateway } from '@mastra/core/llm';
 import type { ProviderConfig } from '@mastra/core/llm';
 import { resolveCurrentSpan, SpanType } from '@mastra/core/observability';
+import { wrapLanguageModel } from 'ai';
 import { z } from 'zod';
 import { markReferencePrompt, referenceOutputGuard } from './agents/reference-output';
 import type { GuardEvent } from './agents/reference-output';
@@ -13,6 +14,7 @@ import type { ModelProgressTimeouts } from './model-progress-timeout';
 import { fillToolCallReasoning } from './modelhub-reasoning';
 import { modelHubBaseURL } from './modelhub-url';
 import { boundConversationForTitle } from './services/conversation-title';
+import { taggedReasoning } from './tagged-reasoning';
 
 type ChatModel = ReturnType<ReturnType<typeof createOpenAICompatible>['chatModel']>;
 type ChatPrompt = Parameters<ChatModel['doGenerate']>[0]['prompt'];
@@ -460,7 +462,8 @@ export class ModelHubGateway extends MastraModelGateway {
         );
       },
     });
-    const model = provider.chatModel(modelId);
+    const rawModel = provider.chatModel(modelId);
+    const model = purpose === 'chat' ? wrapLanguageModel({ model: rawModel, middleware: taggedReasoning }) : rawModel;
     const finishLogger = () => {
       const operationId = creatorMeterContext.getStore()?.operationId;
       const traceId = resolveCurrentSpan()?.traceId;

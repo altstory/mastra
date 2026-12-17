@@ -36,6 +36,7 @@
     "@mastra/schema-compat": "workspace:*",
     "@mastra/server": "workspace:*",
     "@streamparser/json": "^0.0.26",
+    "ai": "6.0.322",
     "ali-oss": "^6.23.0",
     "ioredis": "^6.0.0",
     "jsonrepair": "3.15.0",

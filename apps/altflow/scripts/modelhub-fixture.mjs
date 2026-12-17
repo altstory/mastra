@@ -110,6 +110,7 @@ export async function modelHubFixture() {
             ],
           }
         : { role: 'assistant', content: summarizing ? state.summaryText : (state.replyParts?.join('') ?? 'verified') };
+      if (!summarizing && state.reasoningText) message.reasoning_content = state.reasoningText;
       const finishReason = summarizing
         ? state.summaryFinish
         : (state.finishReason ?? (callTool ? 'tool_calls' : 'stop'));
@@ -177,6 +178,8 @@ export async function modelHubFixture() {
           model: 'test',
           choices: [{ index: 0, delta, finish_reason: null }],
         });
+        if (!summarizing && state.reasoningText)
+          response.write('data: ' + JSON.stringify(chunk({ reasoning_content: state.reasoningText })) + '\n\n');
         if (callTool && state.toolPrelude) {
           response.write('data: ' + JSON.stringify(chunk({ role: 'assistant', content: state.toolPrelude })) + '\n\n');
         }
@@ -185,7 +188,7 @@ export async function modelHubFixture() {
               role: 'assistant',
               tool_calls: message.tool_calls.map(tool => ({ index: 0, ...tool })),
             }
-          : message;
+          : { ...message, reasoning_content: undefined };
         for (const part of callTool && state.toolArgumentParts
           ? state.toolArgumentParts.map((argumentsPart, index) => ({
               tool_calls: [

@@ -11,6 +11,7 @@ import { taskFinalization } from '../src/mastra/agents/task-finalization.ts';
 import { turnFileChangesProcessor } from '../src/mastra/services/turn-file-changes.ts';
 import { conversationToolPolicy } from '../src/mastra/tools/conversation-policy.ts';
 import { suggestRepliesTool, finishSuggestedReplies } from '../src/mastra/tools/suggest-replies.ts';
+import { createValidateScriptFormatTool } from '../src/mastra/tools/validate-script-format.ts';
 import { UserFilesystem } from '../src/mastra/user-filesystem.ts';
 import { setup } from './storage-fixture.mjs';
 import { modelServer, runOptions, toolResults } from './tool-fixture.mjs';
@@ -484,6 +485,80 @@ test('suggestions do not skip task reconciliation after saving the requested fil
   assert.equal((await store.getState({ threadId: 'suggest-finalize', type: 'task' }))[0].status, 'completed');
   assert.equal(edge.requests.length, 5);
 });
+
+for (const mode of ['generate', 'stream']) {
+  test(`${mode}: authorized unfinished checks execute before delivery`, async t => {
+    const edge = await modelServer(t);
+    const storage = new LibSQLStore({ id: 'unfinished-work', url: ':memory:' });
+    await storage.init();
+    t.after(() => storage.close());
+    const tasks = ['format', 'links', 'deliver'].map(id => ({ id, content: id, activeForm: id, status: 'pending' }));
+    const files = await setup(t);
+    const manuscript = '第1集 雨夜\n1-1 门口（夜）\n△林川推开门。\n林川：回来了。\n本集结束\n';
+    const validator = createValidateScriptFormatTool();
+    const executed = [];
+    let announced = 0;
+    const agent = new Agent({
+      id: 'unfinished-work',
+      name: 'Validation',
+      model: edge.model,
+      instructions: 'Perform the requested checks and deliver the script.',
+      memory: new Memory({ storage, options: { generateTitle: false, semanticRecall: false } }),
+      inputProcessors: [new TaskStateProcessor()],
+      tools: {
+        task_write: taskWriteTool,
+        task_complete: taskCompleteTool,
+        validate: createTool({
+          id: 'validate',
+          description: 'Validate one requested aspect',
+          inputSchema: z.object({ aspect: z.string() }),
+          execute: async ({ aspect }) => {
+            const checked = await validator.execute({ script: manuscript }, {});
+            assert.equal(checked.valid, true);
+            if (aspect === 'deliver') await files.store.write('alice', '/checked-script.md', Buffer.from(manuscript));
+            executed.push(aspect);
+            return checked;
+          },
+        }),
+      },
+      defaultOptions: { maxSteps: 30, onIterationComplete: taskFinalization(storage) },
+    });
+    new Mastra({ agents: { validate: agent }, storage });
+    edge.setHandler(body => {
+      if (edge.requests.length === 1) return { calls: [{ name: 'task_write', args: { tasks } }] };
+      const completions = body.messages
+        .filter(m => m.role === 'tool')
+        .filter(m => {
+          try {
+            const r = JSON.parse(m.content);
+            return r.tasks?.some(t => t.status === 'completed');
+          } catch {
+            return false;
+          }
+        });
+      const remaining = tasks[executed.length];
+      if (completions.length > announced) {
+        announced = completions.length;
+        return { text: 'Finished this check.' };
+      }
+      const feedback = JSON.stringify(body.messages);
+      if (!feedback.includes('Execute the remaining authorized work')) return { text: 'Draft ready.' };
+      if (executed.length > completions.length)
+        return { calls: [{ name: 'task_complete', args: { id: tasks[executed.length - 1].id } }] };
+      if (remaining) return { calls: [{ name: 'validate', args: { aspect: remaining.id } }] };
+      return { text: 'Validated and delivered.' };
+    });
+    const options = runOptions('unfinished-' + mode);
+    const result = await agent[mode]('Validate format and links, then deliver.', options);
+    if (mode === 'stream') await result.consumeStream();
+    assert.deepEqual(executed, ['format', 'links', 'deliver']);
+    assert.equal((await files.store.read('alice', '/checked-script.md')).toString(), manuscript);
+    const stored = await (
+      await storage.getStore('threadState')
+    ).getState({ threadId: options.memory.thread, type: 'task' });
+    assert.ok(stored.every(task => task.status === 'completed'));
+  });
+}
 
 for (const delivery of ['generate', 'sendMessage'])
   for (const parallel of [true, false])

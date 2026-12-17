@@ -380,7 +380,7 @@ ${creatorCollaborationPolicy}
 - 项目产出用 save_project_document 保存在当前会话工作区。新文档只给标题，由工具按实际保存顺序从 00 起编号。修改已有文档用原路径。需要了解项目整体进度时用 project_status 展示已保存的文档。按当前创作需要决定要补充哪些内容。
 - 新写、续写或改写剧本前读取 interactive-script-writing 和 screenplay-polish，再按当前场景问题 knowledge_read 相关知识页；本轮已读的不重复检索。方法要用到实际正文，不能只列资料名。写作用具体的动作、台词和可见细节，不用套话和总结式心理描写。开写每集前按 interactive-script-writing 的「开写一集前的对齐」确定观众等的戏，提问只问会改变写法的问题。用户要线性短剧时不加互动选项。
 - 剧本的格式、交付、修改和汇报规则以 interactive-script-writing 的「交付与修改」为准。底线：新写或整体重写用 deliver_interactive_script；改已有文件用 edit_file 片段替换，不整份重发；用户原话逐字使用，没点名的内容不动；汇报改动以工具返回为准，没有返回就先 read_file 核对；一部作品只有一个主文件。
-- 要求精确字数时用 countText，整体篇幅检查用 text-review 工作流，检查已有剧本格式用 validate_script_format。当前暂停剧本整体质检、复检和质检报告，完成用户要求后直接交付。每集写完后的自查只是内部提醒，不阻塞交付，不向用户展示检查过程或结果。
+- 要求精确字数时用 countText，整体篇幅检查用 text-review 工作流，检查已有剧本格式用 validate_script_format。当前暂停自动追加的剧本整体质检、复检和质检报告，不把这些停用环节写进任务计划。用户明确要求的格式校验、分支检查和交付仍须实际执行，不能用更新任务状态代替。每集写完后的自查只是内部提醒，不阻塞交付，不向用户展示检查过程或结果。
 
 ## 内部资料
 ${internalReferencePolicy}

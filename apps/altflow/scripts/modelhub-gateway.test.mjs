@@ -1,20 +1,120 @@
-import { creatorBillingFixture } from './creator-billing-fixture.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createClient } from '@libsql/client';
 import { Agent } from '@mastra/core/agent';
 import { Mastra } from '@mastra/core/mastra';
 import { SpanType } from '@mastra/core/observability';
+import { RequestContext } from '@mastra/core/request-context';
 import { MastraCompositeStore } from '@mastra/core/storage';
 import { DuckDBStore } from '@mastra/duckdb';
 import { LibSQLStore } from '@mastra/libsql';
 import { MastraStorageExporter, Observability } from '@mastra/observability';
-import { createClient } from '@libsql/client';
-import { createCreatorMeter, creatorMeterContext } from '../src/mastra/creator-meter.ts';
-import { ModelHubGateway } from '../src/mastra/modelhub-gateway.ts';
+import { creatorOutputLanguage, creatorLocaleKey } from '../src/mastra/agents/creator-output-language.ts';
 import { HistoryMemory } from '../src/mastra/agents/history-memory.ts';
 import { internalReferencePolicy, referenceRedirect } from '../src/mastra/agents/internal-reference-policy.ts';
 import { projectConversation } from '../src/mastra/agents/reference-visibility.ts';
+import { createCreatorMeter, creatorMeterContext } from '../src/mastra/creator-meter.ts';
+import { ModelHubGateway } from '../src/mastra/modelhub-gateway.ts';
+import { creatorBillingFixture } from './creator-billing-fixture.mjs';
 import { modelHubFixture } from './modelhub-fixture.mjs';
+
+for (const tagged of [false, true])
+  for (const mode of ['generate', 'stream']) {
+    test(`${mode}: private reasoning stays separate from Chinese reply content and stored history`, async t => {
+      const hub = await modelHubFixture();
+      t.after(hub.close);
+      hub.state.reasoningText = 'The user wants the full script. I should write all episodes.';
+      const reply = '已保存完整剧本。原文引语：Keep consistent.';
+      hub.state.replyParts = tagged
+        ? ['<thi', 'nk>', 'Let me write the draft file first.', '</th', 'ink>', reply]
+        : [reply];
+      const storage = new LibSQLStore({ id: 'reasoning-language', url: ':memory:' });
+      await storage.init();
+      t.after(() => storage.close());
+      const gateway = new ModelHubGateway({ apiKey: 'test', baseURL: hub.baseURL });
+      const agent = new Agent({
+        id: 'reasoning-language',
+        name: 'Creator',
+        instructions: 'Write the requested script.',
+        model: await gateway.resolveLanguageModel({ modelId: 'deepseek-v4-pro' }),
+        memory: new HistoryMemory({ storage }),
+        inputProcessors: [creatorOutputLanguage],
+      });
+      new Mastra({ agents: { creator: agent }, storage });
+      const context = new RequestContext();
+      context.set(creatorLocaleKey, 'zh');
+      const result = await agent[mode]('写完整剧本，保留英文引语。', {
+        requestContext: context,
+        memory: { thread: 'language-thread', resource: 'reader' },
+      });
+      if (mode === 'stream') await result.consumeStream();
+      assert.equal(await result.text, reply);
+      const history = await (
+        await storage.getStore('memory')
+      ).listMessages({ threadId: 'language-thread', perPage: false });
+      const parts = history.messages.filter(m => m.role === 'assistant').flatMap(m => m.content.parts);
+      assert.equal(
+        parts
+          .filter(p => p.type === 'text')
+          .map(p => p.text)
+          .join(''),
+        reply,
+      );
+      assert.ok(parts.some(p => p.type === 'reasoning' && p.reasoning.includes('The user wants')));
+      if (tagged)
+        assert.ok(
+          parts.some(p => p.type === 'reasoning' && p.reasoning.includes('Let me write the draft file first.')),
+        );
+      const systems = JSON.stringify(hub.state.requests[0].body.messages.filter(m => m.role === 'system'));
+      assert.match(systems, /Keep private reasoning/);
+      assert.match(systems, /Output language: Simplified Chinese/);
+    });
+  }
+
+for (const mode of ['doGenerate', 'doStream']) {
+  test(`${mode}: literal think tags and unfinished tag prefixes remain in the reply`, async t => {
+    const hub = await modelHubFixture();
+    t.after(hub.close);
+    const gateway = new ModelHubGateway({ apiKey: 'test', baseURL: hub.baseURL });
+    const model = await gateway.resolveLanguageModel({ modelId: 'deepseek-v4-pro' });
+    const options = { prompt: [{ role: 'user', content: [{ type: 'text', text: '解释标签语法。' }] }] };
+    for (const prefix of ['', '<think>Private plan.</think>', '<think>One.<think>Two.</think>Three.</think>']) {
+      for (const reply of [
+        '示例：`<think>literal</think>`',
+        '```xml\n<think>literal</think>\n```',
+        '比较：a <',
+        '正文 <thi',
+      ]) {
+        hub.state.replyParts = [...(prefix + reply)];
+        const result = await model[mode](options);
+        let text;
+        if (mode === 'doGenerate')
+          text = result.content
+            .filter(p => p.type === 'text')
+            .map(p => p.text)
+            .join('');
+        else {
+          const parts = [];
+          for await (const part of result.stream) parts.push(part);
+          text = parts
+            .filter(p => p.type === 'text-delta')
+            .map(p => p.delta)
+            .join('');
+        }
+        assert.equal(text, reply);
+      }
+    }
+    hub.state.replyParts = ['<think>', 'Unfinished plan <thi'];
+    const result = await model[mode](options);
+    if (mode === 'doGenerate') assert.ok(result.content.every(part => part.type !== 'text'));
+    else {
+      const parts = [];
+      for await (const part of result.stream) parts.push(part);
+      assert.ok(parts.every(part => part.type !== 'text-delta'));
+      assert.ok(parts.some(part => part.type === 'reasoning-end'));
+    }
+  });
+}
 
 test('long conversations generate titles with bounded input and room for the answer', async t => {
   const hub = await modelHubFixture();
