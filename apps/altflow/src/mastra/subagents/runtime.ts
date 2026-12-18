@@ -16,6 +16,7 @@ import { creatorMeterContext, trackCreatorBackground } from '../creator-meter';
 import type { SubagentStore, Child, Mail, Tree } from './store';
 
 export const CHILD_ROOT = 'mastra__altflowSubagentRoot';
+export const FILE_TURN = 'mastra__altflowFileTurn';
 const userSchema = z.object({
   id: z.string().min(1),
   username: z.string().optional(),
@@ -45,6 +46,8 @@ export function childContext(actor: Actor, locale?: 'zh' | 'en') {
   context.setRaw(MASTRA_NORMALIZED_USER_KEY, user);
   context.setRaw(ALTFLOW_ACCOUNT_RESOURCE_KEY, actor.resourceId);
   context.setRaw(CHILD_ROOT, actor.root);
+  const fileTurn = actor.context.getRaw(FILE_TURN);
+  if (typeof fileTurn === 'string') context.setRaw(FILE_TURN, fileTurn);
   if (locale) context.set(creatorLocaleKey, locale);
   context.set(MASTRA_RESOURCE_ID_KEY, childResource(actor));
   context.set(MASTRA_SCOPES_KEY, [

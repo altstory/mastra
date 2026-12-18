@@ -6,7 +6,7 @@ import { MASTRA_NORMALIZED_USER_KEY } from '@mastra/core/request-context';
 import { z } from 'zod';
 import { creatorMeterContext } from '../creator-meter';
 import type { SqlTransaction } from '../sql-client';
-import { CHILD_ROOT } from '../subagents/runtime';
+import { CHILD_ROOT, FILE_TURN } from '../subagents/runtime';
 
 type Scope = { owner: string; thread: string; turn: string };
 export type FileVersion = { digest: string; text: string | null };
@@ -58,6 +58,7 @@ export const fileMutation =
 
 export function turnFileChangesProcessor() {
   const userSchema = z.object({ id: z.string().min(1) });
+  const answerSchema = z.object({ answer: z.union([z.string(), z.array(z.string())]), isError: z.literal(false) });
   return {
     id: 'altflow-turn-file-changes',
     processInputStep(args: ProcessInputStepArgs) {
@@ -65,13 +66,38 @@ export function turnFileChangesProcessor() {
       if (!user.success) return;
       const childRoot = args.requestContext?.getRaw(CHILD_ROOT);
       const meter = creatorMeterContext.getStore();
+      const inheritedTurn = args.requestContext?.getRaw(FILE_TURN);
       const parentTurn =
         typeof childRoot === 'string' && meter?.userId === user.data.id && childRoot === `free:${meter.conversationId}`
-          ? { thread: childRoot, turn: meter.operationId }
+          ? { thread: childRoot, turn: typeof inheritedTurn === 'string' ? inheritedTurn : meter.operationId }
           : undefined;
       const thread = parentTurn?.thread ?? args.messageList.serialize().memoryInfo?.threadId;
-      const turn = parentTurn?.turn ?? args.messageList.get.all.db().findLast(isUserAuthoredMessage)?.id;
+      const messages = args.messageList.get.all.db();
+      let turn = parentTurn?.turn;
+      if (!turn) {
+        for (const message of [...messages].reverse()) {
+          if (isUserAuthoredMessage(message)) {
+            turn = message.id;
+            break;
+          }
+          if (message.role !== 'assistant') continue;
+          const answered = [...message.content.parts]
+            .reverse()
+            .find(
+              part =>
+                part.type === 'tool-invocation' &&
+                part.toolInvocation.toolName === 'ask_user' &&
+                part.toolInvocation.state === 'result' &&
+                answerSchema.safeParse(part.toolInvocation.result).success,
+            );
+          if (answered?.type === 'tool-invocation') {
+            turn = 'answer:' + answered.toolInvocation.toolCallId;
+            break;
+          }
+        }
+      }
       if (!thread || !turn) return;
+      args.requestContext?.setRaw(FILE_TURN, turn);
       const scope = { owner: user.data.id, thread, turn };
       const tools = { ...args.tools };
       for (const [name, tool] of Object.entries(tools)) {

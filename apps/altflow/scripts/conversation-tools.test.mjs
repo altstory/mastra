@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+
 import { test } from 'node:test';
 import { Agent } from '@mastra/core/agent';
 import { Mastra } from '@mastra/core/mastra';
@@ -15,6 +16,63 @@ import { createValidateScriptFormatTool } from '../src/mastra/tools/validate-scr
 import { UserFilesystem } from '../src/mastra/user-filesystem.ts';
 import { setup } from './storage-fixture.mjs';
 import { modelServer, runOptions, toolResults } from './tool-fixture.mjs';
+
+for (const mode of ['generate', 'stream'])
+  test(mode + ': answering a question records all five deletions separately from creation', async t => {
+    const { creatorQuestionTool } = await import('../src/mastra/tools/creator-question.ts');
+    const f = await setup(t),
+      edge = await modelServer(t);
+    const storage = new LibSQLStore({ id: 'answer-files', url: ':memory:' });
+    t.after(() => storage.close());
+    const paths = ['one', 'two', 'three', 'four', 'five'].map(name => '/' + name + '.md');
+    for (const path of paths.slice(0, 3)) await f.store.write('alice', path, Buffer.from('existing'));
+    const agent = new Agent({
+      id: 'answer-files',
+      name: 'Files',
+      model: edge.model,
+      instructions: 'Use tools.',
+      memory: new Memory({ storage, options: { generateTitle: false, semanticRecall: false } }),
+      workspace: new Workspace({ filesystem: new UserFilesystem(f.store, 'alice') }),
+      tools: { ask_user: creatorQuestionTool },
+      inputProcessors: [turnFileChangesProcessor()],
+    });
+    new Mastra({ agents: { agent }, storage, logger: false });
+    const options = { ...runOptions('answer-files'), maxSteps: 5 };
+    edge.responses.push(
+      { calls: paths.slice(3).map(path => ({ name: 'mastra_workspace_write_file', args: { path, content: 'new' } })) },
+      { calls: [{ name: 'ask_user', args: { question: '保留还是删除？' } }] },
+    );
+    const stream = await agent.stream('整理文件，然后问我。', options);
+    let suspended;
+    for await (const event of stream.fullStream) if (event.type === 'tool-call-suspended') suspended = event;
+    assert.equal(stream.status, 'suspended');
+    edge.responses.push(
+      { calls: paths.map(path => ({ name: 'mastra_workspace_delete', args: { path } })) },
+      { text: 'Deleted.' },
+    );
+    await (
+      await agent[mode === 'generate' ? 'resumeGenerate' : 'resumeStream']('五个全部删除。', {
+        ...options,
+        runId: stream.runId,
+        toolCallId: suspended.payload.toolCallId,
+      })
+    ).text;
+    assert.deepEqual(await f.store.list('alice'), []);
+    const changes = await f.store.turnChanges('alice', 'answer-files');
+    const deletions = changes.filter(change => change.turn === 'answer:' + suspended.payload.toolCallId);
+    assert.equal(deletions.length, 5);
+    assert.ok(deletions.every(change => change.kind === 'deleted'));
+    assert.equal(changes.filter(change => change.kind === 'added').length, 2);
+    edge.responses.push(
+      { calls: [{ name: 'mastra_workspace_write_file', args: { path: '/fresh.md', content: 'next' } }] },
+      { text: 'Saved.' },
+    );
+    await (
+      await agent[mode]('新的一轮。', options)
+    ).text;
+    const next = (await f.store.turnChanges('alice', 'answer-files')).find(change => change.path === '/fresh.md');
+    assert.ok(next && !next.turn.startsWith('answer:'));
+  });
 
 const names = body => body.tools?.map(tool => tool.function.name) ?? [];
 const simpleTool = (id, execute = async () => 'ok') =>
