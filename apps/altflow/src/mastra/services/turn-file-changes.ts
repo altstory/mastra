@@ -96,6 +96,7 @@ export function turnFileChangesProcessor() {
           }
         }
       }
+      turn ??= typeof inheritedTurn === 'string' ? inheritedTurn : undefined;
       if (!thread || !turn) return;
       args.requestContext?.setRaw(FILE_TURN, turn);
       const scope = { owner: user.data.id, thread, turn };

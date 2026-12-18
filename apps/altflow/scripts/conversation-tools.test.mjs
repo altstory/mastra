@@ -241,44 +241,72 @@ test('a write with unknown outcome pauses for verification before an explicit re
   assert.equal(attempts, 2);
 });
 
-test('agent mutations store first and last snapshots on the authenticated conversation turn', async t => {
-  const fixture = await setup(t);
-  await fixture.store.write('alice', '/draft.md', Buffer.from('before'));
-  const edge = await modelServer(t);
-  const storage = new LibSQLStore({ id: 'memory', url: ':memory:' });
-  const agent = new Agent({
-    id: 'changes',
-    name: 'Changes',
-    model: edge.model,
-    instructions: 'Edit the document.',
-    memory: new Memory({
-      storage,
-      options: { generateTitle: false, semanticRecall: false, workingMemory: { enabled: false } },
-    }),
-    workspace: new Workspace({ filesystem: new UserFilesystem(fixture.store, 'alice') }),
-    inputProcessors: [turnFileChangesProcessor()],
+for (const mode of ['generate', 'stream'])
+  test(mode + ': file changes keep their turn after the request is compacted', async t => {
+    const fixture = await setup(t);
+    await fixture.store.write('alice', '/draft.md', Buffer.from('before'));
+    const edge = await modelServer(t);
+    const storage = new LibSQLStore({ id: 'memory', url: ':memory:' });
+    const agent = new Agent({
+      id: 'changes',
+      name: 'Changes',
+      model: edge.model,
+      instructions: 'Edit the document.',
+      memory: new Memory({
+        storage,
+        options: { generateTitle: false, semanticRecall: false, workingMemory: { enabled: false } },
+      }),
+      workspace: new Workspace({ filesystem: new UserFilesystem(fixture.store, 'alice') }),
+      inputProcessors: [
+        {
+          id: 'compact-observed-request',
+          processInputStep({ stepNumber, messageList }) {
+            if (stepNumber > 0)
+              messageList.removeByIds(
+                messageList.get.all
+                  .db()
+                  .filter(message => message.role === 'user')
+                  .map(message => message.id),
+                { pruned: true },
+              );
+          },
+        },
+        turnFileChangesProcessor(),
+      ],
+    });
+    edge.responses.push(
+      { calls: [{ name: 'mastra_workspace_write_file', args: { path: '/draft.md', content: 'first edit' } }] },
+      { calls: [{ name: 'mastra_workspace_write_file', args: { path: '/draft.md', content: 'final edit' } }] },
+      {
+        calls: [
+          { name: 'mastra_workspace_write_file', args: { path: '/after-compaction.md', content: 'new document' } },
+        ],
+      },
+      { text: 'Done.' },
+    );
+    const thread = 'changes-owned';
+    await (
+      await agent[mode]('Rewrite my draft.', { ...runOptions(thread), maxSteps: 4 })
+    ).text;
+    const reopened = await fixture.reopen();
+    const changes = await reopened.turnChanges('alice', thread);
+    assert.equal(changes.length, 2);
+    const draft = changes.find(change => change.path === '/draft.md');
+    const added = changes.find(change => change.path === '/after-compaction.md');
+    assert.ok(draft);
+    assert.equal(added?.turn, draft.turn);
+    assert.equal(added?.kind, 'added');
+    assert.deepEqual(
+      { ...draft, turn: undefined, version: undefined },
+      { turn: undefined, version: undefined, path: '/draft.md', name: 'draft.md', kind: 'modified', hasDiff: true },
+    );
+    assert.deepEqual(await reopened.turnDiff('alice', thread, draft.turn, '/draft.md'), {
+      before: 'before',
+      after: 'final edit',
+    });
+    assert.deepEqual(await reopened.turnChanges('bob', thread), []);
+    assert.deepEqual(await reopened.turnChanges('alice', 'other-thread'), []);
   });
-  edge.responses.push(
-    { calls: [{ name: 'mastra_workspace_write_file', args: { path: '/draft.md', content: 'first edit' } }] },
-    { calls: [{ name: 'mastra_workspace_write_file', args: { path: '/draft.md', content: 'final edit' } }] },
-    { text: 'Done.' },
-  );
-  const thread = 'changes-owned';
-  await agent.generate('Rewrite my draft.', { ...runOptions(thread), maxSteps: 3 });
-  const reopened = await fixture.reopen();
-  const changes = await reopened.turnChanges('alice', thread);
-  assert.equal(changes.length, 1);
-  assert.deepEqual(
-    { ...changes[0], turn: undefined, version: undefined },
-    { turn: undefined, version: undefined, path: '/draft.md', name: 'draft.md', kind: 'modified', hasDiff: true },
-  );
-  assert.deepEqual(await reopened.turnDiff('alice', thread, changes[0].turn, '/draft.md'), {
-    before: 'before',
-    after: 'final edit',
-  });
-  assert.deepEqual(await reopened.turnChanges('bob', thread), []);
-  assert.deepEqual(await reopened.turnChanges('alice', 'other-thread'), []);
-});
 
 for (const mode of ['generate', 'stream']) {
   test(`${mode}: optional replies finish without another model request and persist in history`, async t => {
