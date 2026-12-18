@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { creativeWorkSchema, creativeWorkTool, normalizeCreativeWork, shownWorkId } from '../src/mastra/tools/creative-work.ts';
+import {
+  creativeWorkSchema,
+  creativeWorkTool,
+  normalizeCreativeWork,
+  shownWorkId,
+} from '../src/mastra/tools/creative-work.ts';
 import { creatorQuestionTool } from '../src/mastra/tools/creator-question.ts';
 
 const script = {
@@ -127,7 +132,10 @@ test('arrays encoded as JSON strings are decoded before validation, at every nes
   assert.equal(creativeWorkSchema.safeParse(normalizeCreativeWork(encodedScript)).success, true);
   assert.equal(creativeWorkSchema.safeParse(normalizeCreativeWork(JSON.stringify(encodedScript))).success, true);
 
-  const nested = { ...script, scenes: script.scenes.map(scene => ({ ...scene, blocks: JSON.stringify(scene.blocks) })) };
+  const nested = {
+    ...script,
+    scenes: script.scenes.map(scene => ({ ...scene, blocks: JSON.stringify(scene.blocks) })),
+  };
   assert.equal(creativeWorkSchema.safeParse(normalizeCreativeWork(nested)).success, true);
 });
 
@@ -164,7 +172,10 @@ test('rejections name the offending character, scene or target so the model can 
     ],
   };
   const found = messages(people);
-  assert.deepEqual(found.map(item => item.path), ['characters', 'relationships.0.to', 'relationships.1.from', 'relationships.2']);
+  assert.deepEqual(
+    found.map(item => item.path),
+    ['characters', 'relationships.0.to', 'relationships.1.from', 'relationships.2'],
+  );
   assert.match(found[0].message, /「Ann」/);
   assert.match(found[1].message, /人物表里没有「Player」，to 必须用 characters 里的精确 name/);
   assert.match(found[2].message, /没有「Nobody」，from 必须/);
@@ -175,8 +186,16 @@ test('rejections name the offending character, scene or target so the model can 
   broken.scenes[0].choices[0].to = 'ghost';
   broken.scenes[1].ending = undefined;
   broken.scenes.push({ id: 'island', title: 'Island', blocks: [{ type: 'action', text: 'Alone.' }], ending: 'Lost' });
-  broken.scenes.push({ id: 'both', title: 'Both', blocks: [{ type: 'action', text: 'Hm.' }], ending: 'X', choices: [{ label: 'Go', to: 'safe' }] });
-  const text = messages(broken).map(item => item.message).join('|');
+  broken.scenes.push({
+    id: 'both',
+    title: 'Both',
+    blocks: [{ type: 'action', text: 'Hm.' }],
+    ending: 'X',
+    choices: [{ label: 'Go', to: 'safe' }],
+  });
+  const text = messages(broken)
+    .map(item => item.message)
+    .join('|');
   assert.match(text, /start 指向的场景「nowhere」不存在/);
   assert.match(text, /场景「start」的选项「Hide it」指向不存在的场景「ghost」/);
   assert.match(text, /场景「safe」既没有 choices 也没有 ending.*并入上一场景/);
@@ -187,7 +206,12 @@ test('rejections name the offending character, scene or target so the model can 
 
   const twins = structuredClone(script);
   twins.scenes[2].id = 'safe';
-  assert.match(messages(twins).map(item => item.message).join('|'), /场景 id 不能重复，重复的有：「safe」/);
+  assert.match(
+    messages(twins)
+      .map(item => item.message)
+      .join('|'),
+    /场景 id 不能重复，重复的有：「safe」/,
+  );
 });
 
 test('ask_user advertises only previewId to the model but still accepts and validates a replayed inline preview', async () => {
@@ -196,11 +220,17 @@ test('ask_user advertises only previewId to the model but still accepts and vali
   assert.equal('preview' in advertised.properties, false);
   assert.ok(advertised.properties.previewId);
   assert.ok(JSON.stringify(advertised).length < 2500, 'the 7-kind work union must not be embedded');
-  assert.ok('preview' in creatorQuestionTool.suspendSchema['~standard'].jsonSchema.input({ target: 'draft-07' }).properties);
+  assert.ok(
+    'preview' in creatorQuestionTool.suspendSchema['~standard'].jsonSchema.input({ target: 'draft-07' }).properties,
+  );
   assert.doesNotMatch(creatorQuestionTool.description, /内嵌 preview|在 preview/);
   assert.match(creatorQuestionTool.description, /「」/);
 
-  const replayed = { question: 'Keep this?', options: [{ label: 'A' }, { label: 'B' }], preview: { kind: 'excerpt', title: 'Draft', text: 'A jar.' } };
+  const replayed = {
+    question: 'Keep this?',
+    options: [{ label: 'A' }, { label: 'B' }],
+    preview: { kind: 'excerpt', title: 'Draft', text: 'A jar.' },
+  };
   const ok = await schema.validate(replayed);
   assert.equal(ok.issues, undefined);
   assert.deepEqual(ok.value.preview, replayed.preview);
@@ -210,4 +240,13 @@ test('ask_user advertises only previewId to the model but still accepts and vali
 
 test('show_creative_work tells the model every scene needs choices or an ending', () => {
   assert.match(creativeWorkTool.description, /过渡场景并入上一场景或只给一个选项/);
+});
+
+test('document display advertises one outer source path and excludes output-only manuscript fields', async () => {
+  const { createCreativeWorkTool } = await import('../src/mastra/tools/creative-work.ts');
+  const tool = createCreativeWorkTool({ read: async () => Buffer.from('saved') });
+  const schema = tool.inputSchema['~standard'].jsonSchema.input({ target: 'draft-07' });
+  const document = schema.properties.work.anyOf.find(option => option.properties.kind.const === 'document');
+  assert.deepEqual(Object.keys(document.properties).sort(), ['kind', 'summary', 'title']);
+  assert.ok(schema.properties.sourcePath);
 });

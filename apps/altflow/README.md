@@ -285,6 +285,8 @@ Office 和带文字层的 PDF 显示提取正文，不保证保留原始排版�
 
 `show_creative_brief`、`show_creative_work`、`ask_user` 的输入文本通过已有 SSE 工具参数事件逐步显示。模型网关先解码 JSON 字符串并执行内部资料检查，保留必要的尾部缓冲；内部工具参数不公开。前端复用 SDK 累积的参数，仅展示已到达的可见文字；问题预览和待回答表单复用同一位置与组件，工具调用到暂停事件之间保留内容，完整生成并进入待回答状态后才开放交互。停止或失败的执行不保留未完成预览。
 
+文档成果先保存，再调用 `show_creative_work({sourcePath: 保存返回的path, work: {kind: "document", title}})`。正文从该账号已保存的文件读取；重放时接受内层等价路径，内外路径冲突仍拒绝。
+
 ### 输出截断恢复
 
 聊天输出命中 `length` 时仍丢弃该步工具调用、保留可见正文；在同一 run 和计费 operation 中自动恢复最多两次。恢复提示要求分段写入 `drafts/`，完成后通过 `save_project_document.sourcePath` 或 `deliver_interactive_script.sourcePath` 读取草稿交付，不重新发送完整正文。内联 `content` / `script` 仍兼容，与 `sourcePath` 互斥。路径读取沿用当前账号和对话权限，剧本校验沿用原流程。

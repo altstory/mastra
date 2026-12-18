@@ -40,6 +40,29 @@ test('displayed documents read the saved manuscript instead of a separately gene
       tool.id,
     );
     assert.equal(fromFile.error, undefined);
+    const nested = validateToolInput(
+      tool.inputSchema,
+      {
+        work: { kind: 'document', title: '诊断', sourcePath: save.path, markdown: '不能用这份摘要代替原文' },
+      },
+      tool.id,
+    );
+    assert.equal(nested.error, undefined);
+    const nestedResult = await tool.execute(nested.data, execution);
+    assert.equal(nestedResult.work.markdown, markdown);
+    assert.equal(nestedResult.work.sourcePath, save.path);
+    assert.ok(
+      validateToolInput(
+        tool.inputSchema,
+        {
+          sourcePath: save.path,
+          work: { kind: 'document', title: '诊断', sourcePath: '/projects/别处/不同.md' },
+        },
+        tool.id,
+      ).error,
+      'conflicting paths must not silently select a file',
+    );
+
     assert.ok(validateToolInput(tool.inputSchema, { work, sourcePath: '/private/notes.md' }, tool.id).error);
     assert.ok(
       validateToolInput(

@@ -4,7 +4,7 @@ import { createTool } from '@mastra/core/tools';
 import { toStandardSchema } from '@mastra/schema-compat/schema';
 import { z } from 'zod/v4';
 import { projectDocumentPath } from '../services/project-documents';
-import { decodeJsonText, isRecord, withInputNormalizer } from './encoded-json';
+import { decodeJsonText, isRecord, withInputNormalizer, withAdvertisedSchema } from './encoded-json';
 
 const shortText = z.string().trim().min(1).max(500);
 const heading = z.string().trim().min(1).max(100);
@@ -186,6 +186,17 @@ export const creativeWorkSchema = z
       issue(['scenes'], `这些场景从 start 出发无法到达：${quote(orphaned)}，请让某个选项指向它们，或删除它们`);
   });
 
+const modelWorkSchema = z.union([
+  ...creativeWorkSchema.options.filter(option => option.shape.kind.value !== 'document'),
+  z.object({ ...common, kind: z.literal('document') }),
+]);
+const advertisedDisplaySchema = z.object({
+  sourcePath: projectDocumentPath
+    .optional()
+    .describe('document 必填，使用 save_project_document 返回的 path；放在 work 外层'),
+  work: modelWorkSchema,
+});
+
 const displaySchema = z.object({
   sourcePath: projectDocumentPath
     .optional()
@@ -241,24 +252,39 @@ export function createCreativeWorkTool(files?: { read(owner: string, path: strin
     ? withInputNormalizer(
         toStandardSchema(
           displaySchema.superRefine((input, ctx) => {
+            if (input.work.kind === 'document' && input.work.sourcePath && input.sourcePath !== input.work.sourcePath)
+              ctx.addIssue({
+                code: 'custom',
+                path: ['sourcePath'],
+                message: '内外层文档路径不一致，请使用保存工具返回的同一个路径',
+              });
             if (input.sourcePath && input.work.kind !== 'document')
               ctx.addIssue({ code: 'custom', path: ['sourcePath'], message: 'sourcePath 只能用于 document 文档' });
             if (input.work.kind === 'document' && !input.sourcePath)
               ctx.addIssue({
                 code: 'custom',
                 path: ['sourcePath'],
-                message: '文档必须先保存，再用返回的 sourcePath 展示原文，不要重新生成一份不同的摘要',
+                message:
+                  '文档必须先保存；使用 {sourcePath: 保存返回的path, work: {kind: document, title: 标题}} 展示原文',
               });
           }),
         ),
-        input => (isRecord(input) ? { ...input, work: normalizeCreativeWork(input.work) } : input),
+        input => {
+          if (!isRecord(input)) return input;
+          const work = normalizeCreativeWork(input.work);
+          return {
+            ...input,
+            work,
+            sourcePath: input.sourcePath ?? (isRecord(work) && work.kind === 'document' ? work.sourcePath : undefined),
+          };
+        },
       )
     : displayInputSchema;
   return createTool({
     id: 'show_creative_work',
     description:
       '把刚生成的实际创作成果及时展示在对话里，返回可被 ask_user.previewId 引用的 id。按内容选择 directions 方案对比（2–4 个）、characters 人物（1–6 个）及 relationships 关系图（最多 12 条）、outline 可展开的情节时间轴（1–12 个 beats，每个 summary 最多 500 字，details 最多 3000 字，emotion 与 details 可选）、script 可试玩的无状态分支样段（2–20 个场景，每个场景 1–20 个 blocks、最多 4 个 choices；每个场景必须以 choices 或 ending 结尾，没有分支的过渡场景并入上一场景或只给一个选项）、revision 修改前后对照（真实 before/after 与 reason）、excerpt 普通试写片段（最多 8000 字；剧本里的场景、每个 △ 动作、每位人物的每次发言、每个选项及跳转都各占一行）、document 已保存文档的完整正文（先用 save_project_document 保存，再传 sourcePath；work 只需 kind=document 和 title，sections 可省略，由服务端读取正文）；每份新创作文档与重要修订都应有实际内容展示，不能只展示其中一份。内容超出上述数量或字数时，挑最值得讨论的部分，或拆成多次调用，不要硬塞进一次。directions、characters、beats、sections、scenes 等必须是 JSON 数组，不要编码成字符串。只放当前可讨论的精简成果，不放执行日志或内部资料。是否需要用户决定遵循系统的「协作与授权规则」；需要提问时调用 ask_user 并用 previewId 引用这里返回的 id，不重复展示两遍，也不要把同一份内容再写进 ask_user。展示不等于用户确认，也不替代文件保存。',
-    inputSchema,
+    inputSchema: files ? withAdvertisedSchema(inputSchema, toStandardSchema(advertisedDisplaySchema)) : inputSchema,
     outputSchema: shownWorkSchema,
     execute: async (input, context) => {
       let work = input.work;
