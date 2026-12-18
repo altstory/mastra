@@ -33,7 +33,7 @@ import type { CreatorMeter } from '../creator-meter';
 import { defaultConversationModel } from '../model-policy';
 import type { ModelHubGateway } from '../modelhub-gateway';
 import type { ConversationFiles } from '../services/conversation-files';
-import { isGreetingOnly } from '../services/conversation-title';
+import { generateConversationTitle, isGreetingOnly } from '../services/conversation-title';
 import { fileStructure, fileStructureLimit } from '../services/file-structure';
 import { OfficeReader } from '../services/office';
 import { decodePlainText } from '../services/plain-text';
@@ -384,6 +384,7 @@ export async function creatorGatewayRoutes({
   };
 
   const meters = new Map<string, CreatorMeter>();
+  const pendingTitles = new Map<string, Promise<void>>();
   const operationMeter = (
     operationId: string,
     tokenBudget: number,
@@ -570,7 +571,10 @@ export async function creatorGatewayRoutes({
         agentId: 'creator-agent',
         threadId: thread,
         resourceId: resource,
-        title: existing ? await conversationTitle(memory, thread, resource, existing.title) : undefined,
+        title:
+          existing && !pendingTitles.has(thread)
+            ? await conversationTitle(memory, thread, resource, existing.title)
+            : undefined,
       });
     }),
     route('branch', 'POST', async ({ request, claims, resource, thread }) => {
@@ -728,7 +732,12 @@ export async function creatorGatewayRoutes({
         runId: typeof operation.run_id === 'string' ? operation.run_id : undefined,
         elapsedMs: start > 0 ? Math.max(0, end - start) : undefined,
       };
+      const memory = await agent.getMemory({ requestContext: scopedContext(claims, resource) });
+      const stored = await memory?.getThreadById({ threadId: thread });
+      const title = stored?.resourceId === resource && stored.title !== '新会话' ? stored.title : undefined;
       const progress = {
+        title: title || undefined,
+        titlePending: pendingTitles.has(thread),
         tasks,
         execution: settledStates.has(state) ? null : (timing ?? null),
         lastExecution: settledStates.has(state) ? timing : undefined,
@@ -994,7 +1003,7 @@ export async function creatorGatewayRoutes({
       if (['interrupted', 'cancelled', 'suspended'].includes(state))
         await closeOrphanQuestions(claims, thread, resource);
       const title =
-        state === 'completed'
+        state === 'completed' && !pendingTitles.has(thread)
           ? await (async () => {
               const memory = await agent.getMemory({ requestContext: scopedContext(claims, resource) });
               const stored = await memory?.getThreadById({ threadId: thread });
@@ -1373,9 +1382,7 @@ export async function creatorGatewayRoutes({
               ifIdle: {
                 streamOptions: {
                   ...ifIdle.streamOptions,
-                  ...(isGreetingOnly(message.contents) && !ids.length
-                    ? { memory: { thread, resource, options: { generateTitle: false } } }
-                    : {}),
+                  memory: { thread, resource, options: { generateTitle: false } },
                   requestContext: context,
                   providerOptions: { altflow: { reasoningLevel, creatorMeterRequired: true } },
                 },
@@ -1394,6 +1401,21 @@ export async function creatorGatewayRoutes({
         sql: "UPDATE creator_gateway_receipts SET state='accepted',run_id=?,receipt=?,updated_ms=? WHERE id=?",
         args: [admission.runId, JSON.stringify({ ...receipt, clockStart }), Date.now(), operationId],
       });
+      if ((!isGreetingOnly(message.contents) || ids.length) && !pendingTitles.has(thread)) {
+        creatorMeterContext.run(operationMeter(operationId, tokenBudget, claims), () => {
+          const work = generateConversationTitle(
+            agent,
+            context,
+            thread,
+            resource,
+            [message.contents, ...displayAttachments.map(file => file.name)].filter(Boolean).join('\n'),
+          )
+            .catch(error => console.warn('[altflow creator-gateway] title generation failed', error))
+            .finally(() => pendingTitles.delete(thread));
+          pendingTitles.set(thread, work);
+          trackCreatorBackground(work);
+        });
+      }
       watchOutput(operationId, admission.output, () => closeOrphanQuestions(claims, thread, resource));
       return Response.json(receipt);
     }),

@@ -57,7 +57,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
   const nextFragment = '她沿着走廊往前走看见窗外最后一束光落在对面空房的屋顶';
   const finalFragment = '远处的钟声穿过雨幕她回头确认同行的人都已经走过长桥';
   hub.state.replyParts = [firstFragment, nextFragment + finalFragment];
-  hub.state.beforeReplyFinish = () => finishReply.promise;
+  hub.state.beforeReplyFinish = body => (body.tools?.length ? finishReply.promise : undefined);
   const fileStore = await setup(t, 4096);
   const { store } = fileStore;
   const files = new ConversationFiles(store, f.storage);
@@ -324,6 +324,15 @@ test('signed creator admission, native thread delivery and billed model usage sh
       await until(() => streamed.includes(firstFragment));
       await until(() => streamed.includes('她沿着走廊往前走'));
       assert.ok(!streamed.includes('都已经走过长桥'));
+      const early = await until(async () => {
+        const snapshot = await (await request('/creator-gateway/subagents')).json();
+        return snapshot.title && snapshot;
+      });
+      assert.equal(early.title, hub.state.replyParts.join(''));
+      assert.equal(early.execution.state, 'accepted');
+      const runtimeTitle = await (await request('/creator-gateway/thread', { method: 'POST' })).json();
+      assert.equal(runtimeTitle.title, early.title);
+
       await assertStatus(
         await request('/creator-gateway/branch', {
           method: 'POST',
@@ -371,8 +380,8 @@ test('signed creator admission, native thread delivery and billed model usage sh
     /Translate common genres, categories and industry terms/,
   );
   assert.match(JSON.stringify(chatRequests()[0].body.messages), /without Chinese parenthetical translations/);
-  assert.match(JSON.stringify(hub.state.requests[0].body.messages), /Only A working memory marker/);
-  assert.equal(hub.state.requests[0].body.modelhub_reasoning_effort, 'high');
+  assert.match(JSON.stringify(chatRequests()[0].body.messages), /Only A working memory marker/);
+  assert.equal(chatRequests()[0].body.modelhub_reasoning_effort, 'high');
   await until(() => streamed.includes('都已经走过长桥'));
   await reader.cancel();
   await live;
@@ -1800,6 +1809,51 @@ test('signed creator admission, native thread delivery and billed model usage sh
         (await (await request('/creator-gateway/operation', { operation, conversation })).json()).state === 'completed',
     );
     assert.match(JSON.stringify(hub.state.requests.at(-1).body.messages), /Steer now/);
+  });
+  await t.test('manual rename during parallel title generation is preserved', async () => {
+    hub.state.nextToolCall = undefined;
+    hub.state.toolCall = undefined;
+    hub.state.toolCallText = undefined;
+    const entered = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    hub.state.onRequest = async body => {
+      if (!isTitleRequest({ body })) return;
+      entered.resolve();
+      await release.promise;
+    };
+    const conversation = 'fc_' + randomUUID();
+    const thread = 'free:' + conversation;
+    const operation = randomUUID();
+    await request('/creator-gateway/thread', { method: 'POST', conversation });
+    const before = titleRequests().length;
+    try {
+      await assertStatus(
+        await request('/creator-gateway/send', {
+          method: 'POST',
+          operation,
+          conversation,
+          body: { ...body, threadId: thread, message: { contents: '给雨夜故事起一个名字' } },
+        }),
+        200,
+      );
+      await entered.promise;
+      const naming = await (await request('/creator-gateway/subagents', { conversation })).json();
+      assert.equal(naming.titlePending, true);
+      const current = await (await request('/creator-gateway/operation', { operation, conversation })).json();
+      assert.equal(current.title, undefined);
+      const pendingTitle = await (await request('/creator-gateway/thread', { method: 'POST', conversation })).json();
+      assert.equal(pendingTitle.title, undefined);
+      await memory.updateThread({ id: thread, title: '我手动修改的名字' });
+    } finally {
+      release.resolve();
+      hub.state.onRequest = undefined;
+    }
+    const result = await until(async () => {
+      const current = await (await request('/creator-gateway/operation', { operation, conversation })).json();
+      return current.state === 'completed' && current;
+    });
+    assert.equal(result.title, '我手动修改的名字');
+    assert.equal(titleRequests().length, before + 1);
   });
   await t.test('greeting stays untitled until a concrete topic arrives', async () => {
     hub.state.nextToolCall = undefined;

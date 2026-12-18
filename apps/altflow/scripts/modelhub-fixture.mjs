@@ -86,13 +86,14 @@ export async function modelHubFixture() {
         return;
       }
       const firstCall = state.toolCall ?? { name: 'countText', args: { text: state.toolCallText } };
-      const plannedCall = summarizing
-        ? undefined
-        : (state.nextToolCall?.(body) ??
-          ((state.toolCall !== undefined || state.toolCallText !== undefined) &&
-          !body.messages.some(message => message.role === 'tool')
-            ? firstCall
-            : undefined));
+      const plannedCall =
+        summarizing || !body.tools?.length
+          ? undefined
+          : (state.nextToolCall?.(body) ??
+            ((state.toolCall !== undefined || state.toolCallText !== undefined) &&
+            !body.messages.some(message => message.role === 'tool')
+              ? firstCall
+              : undefined));
       const callTool = plannedCall && body.tools?.some(tool => tool.function?.name === plannedCall.name);
       const message = callTool
         ? {
@@ -205,7 +206,7 @@ export async function modelHubFixture() {
           response.write('data: ' + JSON.stringify(chunk(part)) + '\n\n');
           if (callTool) await state.afterToolFragment?.(part);
         }
-        if (!callTool && !summarizing) await state.beforeReplyFinish?.();
+        if (!callTool && !summarizing) await state.beforeReplyFinish?.(body);
         response.write(
           'data: ' +
             JSON.stringify({
