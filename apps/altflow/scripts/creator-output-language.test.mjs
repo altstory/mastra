@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { MessageList, createSignal } from '@mastra/core/agent';
 import { RequestContext } from '@mastra/core/request-context';
 import { creatorOutputLanguage, creatorLocaleKey } from '../src/mastra/agents/creator-output-language.ts';
+import { childContext } from '../src/mastra/subagents/runtime.ts';
+import { context } from './tool-fixture.mjs';
 
 test('current message locale survives tool steps and a later steer replaces the resume locale', () => {
   const messageList = new MessageList({ threadId: 'locale' });
@@ -24,4 +26,20 @@ test('current message locale survives tool steps and a later steer replaces the 
   assert.match(language(), /Output language: Simplified Chinese/);
   addUser('en');
   assert.match(language(), /Output language: English/);
+});
+
+test('collaborator keeps the selected language after direct instructions replace the initial prompt', () => {
+  const messageList = new MessageList({ threadId: 'child-locale' });
+  const requestContext = childContext(
+    { owner: 'alice', resourceId: 'alice', root: 'root', self: 'root', context: context('alice') },
+    'zh',
+  );
+  const language = () => {
+    creatorOutputLanguage.processInputStep({ messageList, requestContext });
+    return messageList.getSystemMessages('altflow-output-language')[0].content;
+  };
+  messageList.addSignal(createSignal({ type: 'user', contents: 'Review the file.' }));
+  assert.match(language(), /Output language: Simplified Chinese/);
+  messageList.addSignal(createSignal({ type: 'user', contents: 'Continue from the saved conversation.' }));
+  assert.match(language(), /Output language: Simplified Chinese/);
 });

@@ -56,6 +56,16 @@ test('Chinese interface stores Chinese collaborator names and descriptions and c
   assert.equal(child.description, '逐集核对悬念与重复信息');
   const request = f.requests.find(body => JSON.stringify(body.messages).includes('Your name is 钩子审查员.'));
   assert.match(JSON.stringify(request.messages), /Output language: Simplified Chinese/);
+  const { context } = await import('./tool-fixture.mjs');
+  const actor = await f.tree.runtime.actor(context('alice'), 'alice-thread');
+  const before = f.requests.length;
+  await f.tree.runtime.promptChild(actor, child.id, '请继续核对，只汇报结果。');
+  await until(async () => (await f.treeStore.read('alice', 'alice-thread')).children[0]?.state === 'completed');
+  const continued = f.requests
+    .slice(before)
+    .filter(body => JSON.stringify(body.messages).includes('Your name is 钩子审查员.'));
+  assert.ok(continued.length > 0);
+  for (const body of continued) assert.match(JSON.stringify(body.messages), /Output language: Simplified Chinese/);
 });
 
 for (const input of [

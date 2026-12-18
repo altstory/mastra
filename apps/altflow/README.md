@@ -2,6 +2,8 @@
 
 Go 后端复用 AltFlow 的密码登录、令牌校验、退出和账号角色。TypeScript/Mastra 负责 Agent、模型、会话记忆和知识库。认证接入不依赖 Mastra Enterprise 登录或 RBAC。
 
+协作代理沿用创建时的界面语言；后续直接指示和恢复执行保持该语言，用户明确要求另一种输出语言时以用户要求为准。
+
 ## 本地启动
 
 本应用位于主仓库的 `apps/altflow`，与 `packages/playground`、`packages/playground-ui` 和 `integrations/altflow-tools` 一起由 `altflow` 分支维护。框架及工具依赖使用 `workspace:*`，安装时由根目录的 `pnpm-lock.yaml` 锁定，无需原来的独立 `mastra-preview` 目录。

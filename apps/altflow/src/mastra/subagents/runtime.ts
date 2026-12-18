@@ -11,7 +11,7 @@ import {
 } from '@mastra/core/request-context';
 import type { MemoryStorage } from '@mastra/core/storage';
 import { z } from 'zod';
-import { creatorLocaleKey } from '../agents/creator-output-language';
+import { collaboratorLocaleKey, creatorLocaleKey } from '../agents/creator-output-language';
 import { creatorMeterContext, trackCreatorBackground } from '../creator-meter';
 import type { SubagentStore, Child, Mail, Tree } from './store';
 
@@ -48,7 +48,10 @@ export function childContext(actor: Actor, locale?: 'zh' | 'en') {
   context.setRaw(CHILD_ROOT, actor.root);
   const fileTurn = actor.context.getRaw(FILE_TURN);
   if (typeof fileTurn === 'string') context.setRaw(FILE_TURN, fileTurn);
-  if (locale) context.set(creatorLocaleKey, locale);
+  if (locale) {
+    context.set(creatorLocaleKey, locale);
+    context.set(collaboratorLocaleKey, locale);
+  }
   context.set(MASTRA_RESOURCE_ID_KEY, childResource(actor));
   context.set(MASTRA_SCOPES_KEY, [
     `resource:${childResource(actor)}`,

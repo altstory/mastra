@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 export const creatorLocaleSchema = z.enum(['zh', 'en']);
 export const creatorLocaleKey = 'altflow.creatorLocale';
+export const collaboratorLocaleKey = creatorLocaleKey + '.collaborator';
 const signalLocale = z.object({ signal: z.object({ metadata: z.object({ creatorLocale: creatorLocaleSchema }) }) });
 const tag = 'altflow-output-language';
 const resumeMessageKey = creatorLocaleKey + '.message';
@@ -15,6 +16,8 @@ export function resolveCreatorLocale({
   const latest = messageList.get.all.db().filter(isUserAuthoredMessage).at(-1);
   const metadata = signalLocale.safeParse(latest?.content.metadata);
   const requested = creatorLocaleSchema.safeParse(requestContext?.getRaw(creatorLocaleKey));
+  const collaborator = creatorLocaleSchema.safeParse(requestContext?.getRaw(collaboratorLocaleKey));
+  if (collaborator.success) return collaborator.data;
   if (requested.success && requestContext && !requestContext.has(resumeMessageKey))
     requestContext.set(resumeMessageKey, latest?.id);
   return requested.success && requestContext?.getRaw(resumeMessageKey) === latest?.id
