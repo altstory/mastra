@@ -723,6 +723,48 @@ export async function creatorGatewayRoutes({
           args: [thread, resource],
         })
       ).rows[0];
+      const usageRows = (
+        await db.execute({
+          sql: 'SELECT r.id,r.state,c.model_id,c.ended_ms,c.usage FROM (SELECT id,state FROM creator_gateway_receipts WHERE thread=? AND resource=? ORDER BY updated_ms DESC LIMIT 50) r LEFT JOIN creator_gateway_calls c ON c.operation_id=r.id ORDER BY r.id,c.started_ms,c.id',
+          args: [thread, resource],
+        })
+      ).rows;
+      const usageRecords = new Map<
+        string,
+        {
+          signalId: string;
+          partial: boolean;
+          models: { route: string; input: number; output: number; cacheRead: number }[];
+        }
+      >();
+      for (const row of usageRows) {
+        const signalId = String(row.id);
+        const record = usageRecords.get(signalId) ?? {
+          signalId,
+          partial: !settledStates.has(String(row.state)),
+          models: [],
+        };
+        usageRecords.set(signalId, record);
+        if (!row.model_id) continue;
+        const usage = row.ended_ms && row.usage ? JSON.parse(String(row.usage)) : undefined;
+        if (!usage) {
+          record.partial = true;
+          continue;
+        }
+        const route = String(row.model_id);
+        const model = record.models.find(model => model.route === route);
+        if (model) {
+          model.input += usage.inputTokens;
+          model.output += usage.outputTokens;
+          model.cacheRead += usage.cacheReadTokens;
+        } else
+          record.models.push({
+            route,
+            input: usage.inputTokens,
+            output: usage.outputTokens,
+            cacheRead: usage.cacheReadTokens,
+          });
+      }
       const state = operation?.state === 'cancelling' ? 'accepted' : String(operation?.state);
       const { start } = operationReceipt(operation?.receipt);
       const end = state === 'accepted' || state === 'dispatching' ? Date.now() : Number(operation?.updated_ms);
@@ -736,6 +778,7 @@ export async function creatorGatewayRoutes({
       const stored = await memory?.getThreadById({ threadId: thread });
       const title = stored?.resourceId === resource && stored.title !== '新会话' ? stored.title : undefined;
       const progress = {
+        usageRecords: [...usageRecords.values()],
         title: title || undefined,
         titlePending: pendingTitles.has(thread),
         tasks,

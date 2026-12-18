@@ -373,6 +373,16 @@ test('signed creator admission, native thread delivery and billed model usage sh
   assert.match(JSON.stringify(titleRequests()[0].body.messages), /Unique current conversation prompt/);
   assert.equal(settled.usages.length, 2);
   assert.equal(settled.usages[0].promptTokens, 1);
+  const usage = (await readProgress()).usageRecords.find(item => item.signalId === operationId);
+  assert.equal(usage.partial, false);
+  assert.equal(
+    usage.models.reduce((sum, item) => sum + item.input + item.output, 0),
+    settled.usages.reduce((sum, item) => sum + item.promptTokens + item.completionTokens, 0),
+  );
+  assert.equal(
+    (await readProgress(other)).usageRecords.some(item => item.signalId === operationId),
+    false,
+  );
   assert.equal(chatRequests().length, 1);
   assert.match(JSON.stringify(chatRequests()[0].body.messages), /Output language: English/);
   assert.match(
