@@ -6,6 +6,7 @@ import { DropdownMenu } from '@/ds/components/DropdownMenu';
 import { Txt } from '@/ds/components/Txt';
 import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
 import { IconExclamationTriangle } from '@/ds/icons/central/IconExclamationTriangle';
+import { t as studioT } from '@/lib/i18n';
 import { cn } from '@/utils/cn';
 
 /** "Provider …": a small pill around its own text when it opens a menu. */
@@ -33,7 +34,7 @@ export function ModelPickerProviderBar({ providers, value, onChange, onAction, s
     <>
       {/* A narrow picker gives the word's room to the notice. */}
       <span className={cn('shrink-0 text-muted-foreground', notice && '@max-[27rem]/model-picker:hidden')}>
-        Provider
+        {studioT('Provider')}
       </span>
       <ProviderLogo providerId={current.id} size={14} />
       <span className="truncate">{current.name}</span>
@@ -54,7 +55,7 @@ export function ModelPickerProviderBar({ providers, value, onChange, onAction, s
               <button
                 type="button"
                 // The word "Provider" can be hidden for room; the name keeps it.
-                aria-label={`Provider: ${current.name}`}
+                aria-label={studioT('Provider: {value0}', { value0: current.name })}
                 className={cn(providerClass, 'hover:bg-fill-subtle data-[popup-open]:bg-fill-subtle')}
               >
                 {label}
@@ -74,10 +75,10 @@ export function ModelPickerProviderBar({ providers, value, onChange, onAction, s
                 {/* One fixed slot: the check on the current provider, else "Needs a key" on one without. */}
                 <span className="ml-auto flex w-20 shrink-0 items-center justify-end">
                   {provider.id === value ? (
-                    <IconCheckmark2Medium aria-label="Current" className="size-icon-sm" />
+                    <IconCheckmark2Medium aria-label={studioT('Current')} className="size-icon-sm" />
                   ) : provider.connected === false ? (
                     <Txt as="span" variant="meta" tone="muted">
-                      Needs a key
+                      {studioT('Needs a key')}
                     </Txt>
                   ) : null}
                 </span>

@@ -64,6 +64,8 @@ export interface AgentChatSlots {
   transcriptStart?: ReactNode;
   /** In place of the agent's name in an empty thread's greeting, such as a picker of other agents to talk to. */
   welcomeAgentName?: ReactNode;
+  /** In place of the agent's avatar in an empty thread's greeting, such as one tinted with the agent's color. */
+  welcomeAvatar?: ReactNode;
   /** In place of `TranscriptAnnotations`: what selecting text in the transcript offers, and the marks of what was added. */
   transcriptAnnotations?: ReactNode;
   /** In place of `ComposerAnnotations`: the passages waiting in the composer. */
@@ -114,13 +116,9 @@ export interface AgentChatFeatures {
    * their text and its copy inside the row.
    */
   contextSignals?: 'own-row' | 'with-tools';
+  activityAppearance?: ActivityAppearance;
   /** How a reply's runs of tool calls fold. Leave it out for the default: runs of 3 or more fold into "3 steps". */
   toolActivity?: ToolActivityOptions;
-  /**
-   * How the transcript's tool calls, signals and other activity lines read: `row` (the default) on a hover surface,
-   * `inline` as text whose line lifts on hover.
-   */
-  activityAppearance?: ActivityAppearance;
 }
 
 export interface ToolActivityOptions {

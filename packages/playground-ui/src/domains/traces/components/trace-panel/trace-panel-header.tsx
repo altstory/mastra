@@ -84,7 +84,7 @@ export function TracePanelMeta({ entity, status, stats }: TracePanelMetaProps) {
 /** The header's metadata while the host loads the trace: render it in the header's `meta` slot. */
 export function TracePanelMetaSkeleton() {
   return (
-    <div role="status" aria-label="Loading trace metadata" className="flex items-center gap-2">
+    <div role="status" aria-label={studioT('Loading trace metadata')} className="flex items-center gap-2">
       <Skeleton className="h-3 w-24" />
       <Skeleton shape="pill" className="h-5 w-16" />
       <Skeleton className="h-3 w-40" />
@@ -103,7 +103,7 @@ export interface TracePanelToolbarProps {
 export function TracePanelToolbar({ children, end }: TracePanelToolbarProps) {
   if (!children && !end) return null;
   return (
-    <ActionRow docked role="toolbar" aria-label="Trace actions">
+    <ActionRow docked role="toolbar" aria-label={studioT('Trace actions')}>
       <ActionRow.Start>{children}</ActionRow.Start>
       {end && <ActionRow.End>{end}</ActionRow.End>}
     </ActionRow>
@@ -129,17 +129,23 @@ export function TracePanelScores({ count, action, children }: TracePanelScoresPr
     <Popover open={isScoresOpen} onOpenChange={setScoresOpen}>
       <PopoverTrigger variant="ghost" size="sm" disabled={!rootSpan}>
         <ScorersIcon />
-        Scores
+        {studioT('Scores')}
         {count !== undefined && (
           <Txt as="span" variant="meta" tone="faint" numeric>
             {count}
           </Txt>
         )}
       </PopoverTrigger>
-      <PopoverContent padding="flush" align="start" fill aria-label="Trace scores" className="max-h-120 w-100">
+      <PopoverContent
+        padding="flush"
+        align="start"
+        fill
+        aria-label={studioT('Trace scores')}
+        className="max-h-120 w-100"
+      >
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-surface-rim px-3 py-2">
           <Txt as="h2" variant="card-title">
-            Scores
+            {studioT('Scores')}
           </Txt>
           {action}
         </div>
@@ -164,17 +170,23 @@ export function TracePanelFeedback({ count, children }: TracePanelFeedbackProps)
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger variant="ghost" size="sm" disabled={!rootSpan}>
         <IconChatBubble7 />
-        Feedback
+        {studioT('Feedback')}
         {count !== undefined && (
           <Txt as="span" variant="meta" tone="faint" numeric>
             {count}
           </Txt>
         )}
       </PopoverTrigger>
-      <PopoverContent padding="flush" align="start" fill aria-label="Trace feedback" className="max-h-120 w-100">
+      <PopoverContent
+        padding="flush"
+        align="start"
+        fill
+        aria-label={studioT('Trace feedback')}
+        className="max-h-120 w-100"
+      >
         <div className="flex shrink-0 items-center border-b border-surface-rim px-3 py-2">
           <Txt as="h2" variant="card-title">
-            Feedback
+            {studioT('Feedback')}
           </Txt>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-3">{open && children}</div>

@@ -1,8 +1,9 @@
 import type { WorkItemStartersResponse } from '@mastra/client-js';
-
 import type { BoardInfo } from '../card/board-flow';
+
 import { StarterCard } from './starter-card';
 import { starterPrompts } from './starter-prompts';
+import { t as studioT } from '@/lib/i18n';
 
 export interface NewSessionStartersProps {
   /** The project's default board: starters speak of its phases and the choices its triage leaves. */
@@ -18,7 +19,10 @@ export function NewSessionStarters({ board, counts, countedAt }: NewSessionStart
   const starters = starterPrompts({ board, starters: counts, now: new Date(countedAt) });
   if (starters.length === 0) return null;
   return (
-    <ul aria-label="Start from the board" className="m-0 grid list-none grid-cols-2 gap-0.5 p-0 md:grid-cols-6">
+    <ul
+      aria-label={studioT('Start from the board')}
+      className="m-0 grid list-none grid-cols-2 gap-0.5 p-0 md:grid-cols-6"
+    >
       {starters.map((starter, index) => (
         <StarterCard key={starter.kind} starter={starter} index={index} count={starters.length} />
       ))}

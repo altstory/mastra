@@ -184,7 +184,7 @@ type InputShared_Auxiliary_292 =
           };
     };
 
-type InputShared_Auxiliary_749 =
+type InputShared_Auxiliary_748 =
   | {
       op: 'eq' | 'ne' | 'lt' | 'lte' | 'gt' | 'gte';
       left:
@@ -229,19 +229,19 @@ type InputShared_Auxiliary_749 =
     }
   | {
       op: 'and' | 'or';
-      args: InputShared_Auxiliary_749[];
+      args: InputShared_Auxiliary_748[];
     }
   | {
       op: 'not';
-      arg: InputShared_Auxiliary_749;
+      arg: InputShared_Auxiliary_748;
     };
 
-type InputShared_Auxiliary_823 = {
+type InputShared_Auxiliary_822 = {
   id?: string | undefined;
   name: string;
   type: 'file' | 'folder';
   content?: string | undefined;
-  children?: InputShared_Auxiliary_823[] | undefined;
+  children?: InputShared_Auxiliary_822[] | undefined;
 };
 
 type Shared_Auxiliary_885 = {
@@ -1858,7 +1858,7 @@ type InputShared_Type_90 = {
       }
     | undefined;
   steps: InputShared_Type_85[];
-  predicates: InputShared_Auxiliary_749[];
+  predicates: InputShared_Auxiliary_748[];
 };
 
 type InputShared_Type_91 = {
@@ -1872,7 +1872,7 @@ type InputShared_Type_91 = {
     | undefined;
   step: InputShared_Type_85;
   loopType: 'dowhile' | 'dountil';
-  predicate: InputShared_Auxiliary_749;
+  predicate: InputShared_Auxiliary_748;
 };
 
 type InputShared_Type_92 =
@@ -14136,7 +14136,20 @@ export type GetKnowledgeKnowledgeKeyPagesPageId_QueryParams = {
   noteLimit?: number | undefined;
 };
 
-export type GetKnowledgeKnowledgeKeyPagesPageId_Response = GetKnowledgeKnowledgeKeyTree_Response;
+export type GetKnowledgeKnowledgeKeyPagesPageId_Response = {
+  page: {
+    schema?: string | undefined;
+    type?: string | undefined;
+    properties?:
+      | {
+          [key: string]: unknown;
+        }
+      | undefined;
+    requireStrictPages?: boolean | undefined;
+    [x: string]: unknown;
+  };
+  [x: string]: unknown;
+};
 
 export type GetKnowledgeKnowledgeKeyPagesPageId_Request = Simplify<
   (GetKnowledgeKnowledgeKeyPagesPageId_PathParams extends never
@@ -20466,7 +20479,7 @@ export type PostStoredSkills_Body = {
   /** List of asset file paths */
   assets?: string[] | undefined;
   /** Full file tree structure for the skill */
-  files?: InputShared_Auxiliary_823[] | undefined;
+  files?: InputShared_Auxiliary_822[] | undefined;
   /** Additional metadata for the skill */
   metadata?:
     | {
@@ -20524,7 +20537,7 @@ export type PatchStoredSkillsStoredSkillId_Body = {
   /** List of asset file paths */
   assets?: (string[] | undefined) | undefined;
   /** Full file tree structure for the skill */
-  files?: (InputShared_Auxiliary_823[] | undefined) | undefined;
+  files?: (InputShared_Auxiliary_822[] | undefined) | undefined;
   /** Additional metadata for the skill */
   metadata?:
     | (

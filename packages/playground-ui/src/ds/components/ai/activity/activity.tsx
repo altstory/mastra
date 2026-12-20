@@ -247,9 +247,17 @@ export interface ActivityDetailProps extends Omit<ComponentProps<typeof Txt>, 'f
   /** Never shrinks nor ends in an ellipsis, for a line whose own box clips and fades the words it hides. By default
    * the detail shrinks first and is cut with an ellipsis. */
   clip?: boolean;
+  verbatim?: boolean;
 }
 
-export const ActivityDetail = ({ wrap = false, clip = false, className, children, ...props }: ActivityDetailProps) => {
+export const ActivityDetail = ({
+  wrap = false,
+  clip = false,
+  verbatim = false,
+  className,
+  children,
+  ...props
+}: ActivityDetailProps) => {
   const arriving = useArriving();
   const inline = useInline();
   const prominent = useContext(ActivityContext)?.prominent ?? false;
@@ -268,7 +276,7 @@ export const ActivityDetail = ({ wrap = false, clip = false, className, children
       )}
       {...props}
     >
-      {typeof children === 'string' ? relative(children) : children}
+      {typeof children === 'string' && !verbatim ? relative(children) : children}
     </Txt>
   );
 };
@@ -348,6 +356,7 @@ export interface ActivityHeadlineProps extends Omit<ComponentProps<typeof Activi
   detail?: string;
   description?: string;
   wrapDetail?: boolean;
+  verbatimDetail?: boolean;
   badges?: ReactNode;
 }
 
@@ -358,6 +367,7 @@ export const ActivityHeadline = ({
   detail,
   description,
   wrapDetail,
+  verbatimDetail,
   badges,
   ...props
 }: ActivityHeadlineProps) => {
@@ -376,7 +386,7 @@ export const ActivityHeadline = ({
         </ActivityLabel>
         {badges}
         {!description && detail && (
-          <ActivityDetail wrap={wrapDetail} className={cn(hasBadges && 'grow basis-40')}>
+          <ActivityDetail wrap={wrapDetail} verbatim={verbatimDetail} className={cn(hasBadges && 'grow basis-40')}>
             {detail}
           </ActivityDetail>
         )}
@@ -440,6 +450,7 @@ export interface ActivityItemProps extends Omit<ActivityProps, 'children' | 'ope
   icon: ReactNode;
   label: string;
   detail?: string;
+  verbatimDetail?: boolean;
   badges?: ReactNode;
   collapsible?: boolean;
   children?: ReactNode;
@@ -450,6 +461,7 @@ export function ActivityItem({
   icon,
   label,
   detail,
+  verbatimDetail,
   badges,
   collapsible = true,
   children,
@@ -460,7 +472,14 @@ export function ActivityItem({
   return (
     <Activity {...props} foldable={folds} open={collapsible ? undefined : true}>
       <ActivityTrigger>
-        <ActivityHeadline icon={icon} label={label} detail={detail} wrapDetail={!folds} badges={badges} />
+        <ActivityHeadline
+          icon={icon}
+          label={label}
+          detail={detail}
+          verbatimDetail={verbatimDetail}
+          wrapDetail={!folds}
+          badges={badges}
+        />
       </ActivityTrigger>
       {children && <ActivityContent>{children}</ActivityContent>}
     </Activity>

@@ -51,7 +51,6 @@ export function NotificationCard({ entry }: { entry: NotificationEntry }) {
   const waiting = waitingSession(entry);
   const activity = (
     <NotificationActivity
-      appearance="inline"
       state={presentation.state}
       label={entry.source ?? studioT('notification')}
       message={entry.message}

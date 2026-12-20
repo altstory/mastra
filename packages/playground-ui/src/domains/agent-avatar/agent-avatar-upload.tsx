@@ -7,6 +7,7 @@ import { focusRing } from '@/ds/primitives/transitions';
 import { t as studioT } from '@/lib/i18n';
 
 import { cn } from '@/utils/cn';
+import type { CategoricalHue } from '@/utils/colors';
 import { toast } from '@/utils/toast';
 
 // Formats browsers can decode for the downscale; HEIC and the like would fail after picking.
@@ -18,8 +19,8 @@ export interface AgentAvatarUploadProps {
   /** Receives a downscaled data URL. Omit to render the avatar read-only. */
   onChange?: (dataUrl: string) => void;
   disabled?: boolean;
-  color?: string;
-  textColor?: string;
+  /** Tints the initial when there's no image, e.g. the agent's own hue. */
+  hue?: CategoricalHue;
   /** `md` (default) is the avatar a list or a form shows. `lg` is the profile's hero avatar, a 64px `Avatar`. */
   size?: 'md' | 'lg';
   className?: string;
@@ -30,8 +31,7 @@ export const AgentAvatarUpload = ({
   avatarUrl,
   onChange,
   disabled = false,
-  color,
-  textColor,
+  hue,
   size = 'md',
   className,
 }: AgentAvatarUploadProps) => {
@@ -66,7 +66,7 @@ export const AgentAvatarUpload = ({
             aria-label={studioT('Upload avatar')}
             data-testid="agent-configure-avatar-trigger"
           >
-            <Avatar src={avatarUrl} name={name} size={avatarSize} interactive color={color} textColor={textColor} />
+            <Avatar src={avatarUrl} name={name} size={avatarSize} interactive hue={hue} />
             <span className="absolute inset-0 flex items-center justify-center rounded-full bg-muted/80 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
               <IconPlusMedium tone="ink" className="size-icon-lg" />
             </span>
@@ -82,7 +82,7 @@ export const AgentAvatarUpload = ({
         </>
       ) : (
         <div data-testid="agent-configure-avatar-display">
-          <Avatar src={avatarUrl} name={name} size={avatarSize} color={color} textColor={textColor} />
+          <Avatar src={avatarUrl} name={name} size={avatarSize} hue={hue} />
         </div>
       )}
     </div>

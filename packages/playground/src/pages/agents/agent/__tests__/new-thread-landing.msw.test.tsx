@@ -58,6 +58,11 @@ const useHandlers = (
     http.get(`${BASE_URL}/api/memory/observational-memory`, () => HttpResponse.json({ record: null })),
     http.get(`${BASE_URL}/api/agents/providers`, () => HttpResponse.json({ providers: [] })),
     http.get(`${BASE_URL}/api/agents/${AGENT_ID}/voice/speakers`, () => HttpResponse.json([])),
+    http.get(`${BASE_URL}/api/agents/${AGENT_ID}/voice/listener`, () => HttpResponse.json(null)),
+    http.get(`${BASE_URL}/api/memory/threads/:threadId/branch-history`, () => HttpResponse.json({ branches: [] })),
+    http.get(`${BASE_URL}/api/memory/threads/:threadId/branches`, () =>
+      HttpResponse.json({ branches: [], total: 0, page: 0, perPage: 100, hasMore: false }),
+    ),
     http.get(`${BASE_URL}/api/editor/builder/settings`, () =>
       HttpResponse.json({ enabled: false, modelPolicy: { active: false } }),
     ),

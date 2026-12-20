@@ -23,6 +23,7 @@ import { iconSizeClasses } from '@/ds/icons/icon-size-classes';
 import type { IconSize } from '@/ds/icons/icon-size-classes';
 import { iconTones } from '@/ds/icons/icon-tones';
 import { focusRing, focusRingInset } from '@/ds/primitives/transitions';
+import { t as studioT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 const GRID_COLUMNS = 8;
@@ -191,7 +192,7 @@ export interface IconPickerContentProps {
 }
 
 /** The popover holding the picker's parts, in the order the host places them. */
-export function IconPickerContent({ label = 'Choose an icon', children, className }: IconPickerContentProps) {
+export function IconPickerContent({ label = studioT('Choose an icon'), children, className }: IconPickerContentProps) {
   return (
     // `--radius-card` is the capsule search's radius plus `p-2`, and so is the cells' `rounded-xl` plus `p-2`.
     // Written as a variable because `card` is not in the radius tokens tailwind-merge reads, so `rounded-card` would lose to the default `rounded-xl`.
@@ -226,7 +227,7 @@ export interface IconPickerSearchProps {
 }
 
 /** Filters the grid by icon name and keywords. Enter picks the first match of a typed search. */
-export function IconPickerSearch({ label = 'Search icons', className }: IconPickerSearchProps) {
+export function IconPickerSearch({ label = studioT('Search icons'), className }: IconPickerSearchProps) {
   const { search, setSearch, pickIcon, colorsOpen } = useIconPicker();
 
   return (
@@ -266,7 +267,7 @@ export interface IconPickerColorsProps {
  * while the search blurs away. With an icon set, a color applies at once; without one, the next pick uses it.
  * Clicking a color folds the row back; arrow keys move through it; Escape folds it before closing the picker.
  */
-export function IconPickerColors({ label = 'Color', className }: IconPickerColorsProps) {
+export function IconPickerColors({ label = studioT('Color'), className }: IconPickerColorsProps) {
   const { hue, pickHue, colorsOpen, setColorsOpen } = useIconPicker();
   const paint = iconPaint(hue);
   const current = SWATCHES.find(swatch => swatch.hue === hue);
@@ -391,8 +392,8 @@ export interface IconPickerGridProps {
  * Arrow keys move by one and by a row, Home/End to the ends.
  */
 export function IconPickerGrid({
-  label = 'Icons',
-  defaultLabel = 'Default icon',
+  label = studioT('Icons'),
+  defaultLabel = studioT('Default icon'),
   empty,
   className,
 }: IconPickerGridProps) {
@@ -451,7 +452,7 @@ export function IconPickerGrid({
           role="status"
           className={cn(names.length > 0 ? 'sr-only' : 'py-6 text-center')}
         >
-          {names.length > 0 ? null : (empty ?? `No icons match “${search.trim()}”`)}
+          {names.length > 0 ? null : (empty ?? studioT('No icons match “{value0}”', { value0: search.trim() }))}
         </Txt>
         {names.length > 0 ? (
           <TooltipProvider delay={400}>

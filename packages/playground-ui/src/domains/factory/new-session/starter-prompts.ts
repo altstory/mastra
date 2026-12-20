@@ -1,8 +1,9 @@
 import type { WorkItemStartersResponse } from '@mastra/client-js';
-
 import type { BoardInfo } from '../card/board-flow';
+
 import { phaseLabel } from '../card/board-stages';
 import { triageDecisions } from '../card/card-primary-action';
+import { t as studioT } from '@/lib/i18n';
 
 export type StarterKind = 'unblock' | 'feedback' | 'review' | 'decide' | 'triage' | 'bug' | 'sweep' | 'stale';
 
@@ -57,7 +58,7 @@ function reviewWait(
   if (oldestOpenedAt === undefined) return undefined;
   const days = Math.floor((now - Date.parse(oldestOpenedAt)) / DAY_MS);
   return {
-    label: 'Longest review wait',
+    label: studioT('Longest review wait'),
     value: days,
     unit: days === 1 ? 'day' : 'days',
     action: theBatch(count, 'Review', 'oldest'),
@@ -80,17 +81,27 @@ export function starterPrompts({
   const { failed, changesRequested, review, undecided, untriaged, unplannedBugs, sweep, stale } = starters;
   const restTitle = phaseLabel(board, board.initialPhase);
   const facts: Array<[StarterKind, StarterFact | false | undefined]> = [
-    ['unblock', failed > 0 && { label: 'Failed runs', value: failed, action: upTo(failed, 'Debug and retry') }],
+    [
+      'unblock',
+      failed > 0 && { label: studioT('Failed runs'), value: failed, action: upTo(failed, 'Debug and retry') },
+    ],
     [
       'feedback',
-      changesRequested > 0 && { label: 'Changes requested', value: changesRequested, action: 'Make the changes' },
+      changesRequested > 0 && {
+        label: studioT('Changes requested'),
+        value: changesRequested,
+        action: 'Make the changes',
+      },
     ],
     ['review', reviewWait(review, now.getTime())],
-    ['decide', undecided > 0 && { label: 'Triaged, waiting for you', value: undecided, action: 'Help me decide' }],
+    [
+      'decide',
+      undecided > 0 && { label: studioT('Triaged, waiting for you'), value: undecided, action: 'Help me decide' },
+    ],
     [
       'triage',
       untriaged > 0 && {
-        label: `Untriaged in ${restTitle}`,
+        label: studioT('Untriaged in {value0}', { value0: restTitle }),
         value: untriaged,
         action: theBatch(untriaged, 'Triage', 'newest'),
       },
@@ -98,7 +109,7 @@ export function starterPrompts({
     [
       'bug',
       unplannedBugs > 0 && {
-        label: 'Bugs with no plan',
+        label: studioT('Bugs with no plan'),
         value: unplannedBugs,
         action: unplannedBugs === 1 ? 'Plan a fix' : 'Plan a fix for one',
       },
@@ -107,12 +118,12 @@ export function starterPrompts({
       'sweep',
       sweep !== undefined &&
         sweep.count >= SWEEP_MIN && {
-          label: `${sweep.area} backlog`,
+          label: studioT('{value0} backlog', { value0: sweep.area }),
           value: sweep.count,
           action: 'Group by root cause',
         },
     ],
-    ['stale', stale > 0 && { label: 'Stale pull requests', value: stale, action: 'Flag what to close' }],
+    ['stale', stale > 0 && { label: studioT('Stale pull requests'), value: stale, action: 'Flag what to close' }],
   ];
   return facts.flatMap(([kind, fact]) => (fact ? [{ kind, prompt: texts[kind], ...fact }] : [])).slice(0, SHOWN);
 }

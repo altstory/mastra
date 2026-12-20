@@ -7,6 +7,7 @@ import type { TraceThreadItemViewProps } from '../trace-thread-item-view';
 import { useTracePanel } from './trace-panel-context';
 import { Button } from '@/ds/components/Button';
 import { IconChatBubbles } from '@/ds/icons/central/IconChatBubbles';
+import { t as studioT } from '@/lib/i18n';
 import { cn } from '@/utils/cn';
 
 export interface TracePanelMessagesProps extends TraceThreadItemViewProps {
@@ -61,7 +62,7 @@ export interface TracePanelOpenFullThreadButtonProps {
 export function TracePanelOpenFullThreadButton({ onClick }: TracePanelOpenFullThreadButtonProps) {
   return (
     <Button icon={<IconChatBubbles />} variant="ghost" size="sm" onClick={onClick}>
-      Open full thread
+      {studioT('Open full thread')}
     </Button>
   );
 }

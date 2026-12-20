@@ -295,6 +295,7 @@ export const Colors = {
   placeholder: 'var(--placeholder)',
   icon: 'var(--icon)',
   'muted-icon': 'var(--muted-icon)',
+  'hint-icon': 'var(--hint-icon)',
 
   scrim: 'var(--scrim)',
 

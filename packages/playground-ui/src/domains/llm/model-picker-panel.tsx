@@ -204,7 +204,9 @@ export function ModelPickerPanel({
           <CommandGroup>
             <CommandItem value="action:show-all" aria-expanded={showAll} onSelect={() => setShowAll(!showAll)}>
               <DisclosureChevron tone="muted" />
-              <span className="text-muted-foreground">{showAll ? 'Show fewer' : `Show all ${total} models`}</span>
+              <span className="text-muted-foreground">
+                {showAll ? studioT('Show fewer') : studioT('Show all {value0} models', { value0: total })}
+              </span>
             </CommandItem>
           </CommandGroup>
           {showAll
@@ -264,7 +266,8 @@ export function ModelPickerPanel({
               <CommandItem value={`custom:${custom.provider}/${custom.model}`} onSelect={() => onSelect(custom)}>
                 <IconPlusMedium aria-hidden />
                 <span className="truncate">
-                  Use {custom.provider}/{custom.model}
+                  {studioT('Use')}
+                  {custom.provider}/{custom.model}
                 </span>
               </CommandItem>
             </CommandGroup>

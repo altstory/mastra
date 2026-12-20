@@ -6029,7 +6029,7 @@ export class AgentThreadStreamRuntime {
     let giveUp: ReturnType<typeof setTimeout> | undefined;
     const readClaim = async () => {
       const store = await run.agent.getMastraInstance?.()?.getStorage?.()?.getStore('workflows');
-      if (!store?.supportsRunFencing()) return false;
+      if (!store || !(await store.supportsRunFencing())) return false;
       return ((await store.getRunOwnership({ runId: run.runId }))?.leaseExpiresAt ?? null) !== null;
     };
     return Promise.race([

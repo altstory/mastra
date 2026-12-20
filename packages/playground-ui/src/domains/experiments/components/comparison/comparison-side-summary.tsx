@@ -138,7 +138,7 @@ export function ComparisonSideSummary({
           {
             id: 'judge-cost',
             icon: <ScorersIcon />,
-            label: 'Judge cost',
+            label: studioT('Judge cost'),
             value: formatCostValue(usage.judgeCost, usage.judgeCostUnit),
             rawValue: usage.judgeCost,
             delta:

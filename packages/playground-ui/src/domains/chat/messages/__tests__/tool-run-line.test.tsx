@@ -54,7 +54,7 @@ describe('the managed-agents line over a run of calls', () => {
 
   it('keeps naming the latest call between calls while the run is still on them', () => {
     renderReply(calls, true);
-    expect(screen.getByRole('group', { name: 'Reading src/b.ts' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Reading b.ts' })).toBeTruthy();
   });
 
   it('says what they did once the answer starts after them', () => {

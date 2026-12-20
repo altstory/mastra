@@ -1,10 +1,11 @@
 import type { FactoryActivity } from '@mastra/react/hooks/factory';
-
 import { ActivityBand, RecapButton } from '../activity/activity-band';
+
 import { ACTIVITY_RECAPS } from '../activity/activity-model';
 import type { ActivityPeriod, RunsState } from '../activity/activity-model';
 import { periodActivity } from '../activity/period-activity';
 import { usePromptButton } from './use-prompt-button';
+import { t as studioT } from '@/lib/i18n';
 
 export interface NewSessionActivityProps {
   period: ActivityPeriod;
@@ -32,8 +33,8 @@ export function NewSessionActivity({ period, onPeriodChange, activity }: NewSess
       activity={counted}
       runs={runs}
       live={[
-        { count: live.working, label: 'Working' },
-        { count: live.waiting, label: 'Waiting on you' },
+        { count: live.working, label: studioT('Working') },
+        { count: live.waiting, label: studioT('Waiting on you') },
       ]}
       recap={<PromptRecapButton period={period} />}
     />

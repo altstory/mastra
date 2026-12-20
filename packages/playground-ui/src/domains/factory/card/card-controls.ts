@@ -79,10 +79,15 @@ export function cardControls({
     held: awaitsTriageDecision(item, columnStage, definition),
     attentionReason,
   });
-  const retryPhase =
-    interrupted && state.status.kind !== 'waiting' && state.owner.kind === 'free' && decision?.status !== 'failed';
+  // A phase run the board stopped retrying runs again, whatever made the board give up; this Retry takes
+  // the place of a failed decision's own.
+  const retryPhase = interrupted && state.status.kind !== 'waiting' && state.owner.kind === 'free';
   if (retryPhase && transitionReason === undefined) {
-    state.status = { kind: 'error', label: studioT('Agent run interrupted') };
+    state.status = {
+      kind: 'error',
+      label: attentionReason ?? studioT('Agent run interrupted'),
+      ...(state.status.kind === 'error' && state.status.detail ? { detail: state.status.detail } : {}),
+    };
   }
   const { status } = state;
   const run = cardPrimaryAction({

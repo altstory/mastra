@@ -222,12 +222,18 @@ export function PlatformReconnectButton({
   );
 }
 
-export function PlatformManageLink({ provider }: { provider: PlatformConnectProviderId }) {
+export function PlatformManageLink({
+  provider,
+  href = MASTRA_PLATFORM_URL,
+}: {
+  provider: PlatformConnectProviderId;
+  href?: string;
+}) {
   useLocale();
   return (
     <ConnectionManagementButton
       aria-label={studioT('Manage {value0} connection', { value0: PLATFORM_CONNECT_PROVIDERS[provider].displayName })}
-      render={<a href={MASTRA_PLATFORM_URL} target="_blank" rel="noopener noreferrer" />}
+      render={<a href={href} target="_blank" rel="noopener noreferrer" />}
     >
       {studioT('Manage')}
     </ConnectionManagementButton>

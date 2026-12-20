@@ -147,9 +147,10 @@ export function DatasetItemEditForm({ item, onSave, onDone }: DatasetItemEditFor
 
         {versionError === 'conflict' && <ItemVersionConflict item={item} />}
         {versionError === 'unsupported' && (
-          <Notice variant="warning" role="alert" title="Version checks unavailable">
-            Upgrade @mastra/core and use a storage adapter that supports version checks. Saving without checking could
-            overwrite someone else’s changes.
+          <Notice variant="warning" role="alert" title={studioT('Version checks unavailable')}>
+            {studioT(
+              'Upgrade @mastra/core and use a storage adapter that supports version checks. Saving without checking could overwrite someone else’s changes.',
+            )}
           </Notice>
         )}
         <div ref={versionError ? revealActions : undefined} className="flex flex-wrap gap-2 pt-4">
@@ -178,16 +179,16 @@ function ItemVersionConflict({ item }: { item: DatasetItem }) {
     <Notice
       variant="warning"
       role="alert"
-      title="This item changed while you were editing"
+      title={studioT('This item changed while you were editing')}
       action={
         itemHref && (
           <Notice.Button render={<Link href={itemHref} target="_blank" rel="noopener noreferrer" />}>
-            View latest version in a new tab
+            {studioT('View latest version in a new tab')}
           </Notice.Button>
         )
       }
     >
-      Your draft is still here. Copy any changes you want to keep before reopening the item.
+      {studioT('Your draft is still here. Copy any changes you want to keep before reopening the item.')}
     </Notice>
   );
 }

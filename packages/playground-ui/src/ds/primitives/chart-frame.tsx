@@ -38,8 +38,16 @@ export function timeXAxis({
     <XAxis
       dataKey={xKey}
       height={X_AXIS_HEIGHT}
-      tick={(props: XAxisTickContentProps) => (
-        <ChartTimeTick {...props} picked={picked} labels={edgeLabels} count={data.length} />
+      tick={({ x, y, width, payload }: XAxisTickContentProps) => (
+        <ChartTimeTick
+          x={Number(x)}
+          y={Number(y)}
+          width={width === undefined ? undefined : Number(width)}
+          payload={payload}
+          picked={picked}
+          labels={edgeLabels}
+          count={data.length}
+        />
       )}
       tickLine={false}
       axisLine={false}

@@ -60,7 +60,7 @@ export function BoardHeader({
           <IconTile appearance={parseIconAppearance(icon)} fallback={<IconKanbanView />} size="lg" className="m-0.5" />
         ) : (
           <StoredIconPicker
-            label="Board icon"
+            label={studioT('Board icon')}
             icon={icon}
             fallback={<IconKanbanView />}
             size="lg"

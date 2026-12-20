@@ -14,6 +14,7 @@ import { WorkDetailsBlock } from '../preferences/work-details-block';
 import { useWorkDetails } from '../preferences/work-details-state';
 import { useAgentChatFeatures } from '@/domains/agents/chat/features';
 import { ChatRunningContext, useChatRunning } from '@/domains/chat/context/chat-context';
+import { useDatasetSaveContext } from '@/domains/chat/context/dataset-save-context-value';
 import { AssistantMessageActions } from '@/domains/chat/messages/assistant-message-actions';
 import { DatasetSaveAction } from '@/domains/chat/messages/dataset-save-action';
 import { ChatInterface } from '@/domains/chat/messages/gen-ui/chat-interface';
@@ -203,6 +204,7 @@ export const MessageRowView = memo(function MessageRowView({
   const modelMetadata = hasModelList ? getModelMetadata(metadata) : undefined;
   const dataParts = useMemo(() => getDataParts(message), [message]);
   const running = useChatRunning();
+  const canSaveToDataset = Boolean(useDatasetSaveContext());
   const isRunning = running.isRunning && running.activeRunId !== undefined && metadata?.runId === running.activeRunId;
   const parts = dbMessage?.content.parts ?? NO_PARTS;
   const revealed = useRevealedParts(parts, !initiallyRevealed && isStreaming(parts));
@@ -419,7 +421,7 @@ export const MessageRowView = memo(function MessageRowView({
             <div className="flex flex-wrap items-center gap-1.5">
               {!isPending && <MessageTimestamp value={message.createdAt} format="clock" />}
               {canCopy && <MessageCopyButton text={text} />}
-              <DatasetSaveAction messageText={text} />
+              {canSaveToDataset && <DatasetSaveAction messageText={text} />}
               {footer}
             </div>
           </MessageActions>
@@ -460,7 +462,7 @@ export const MessageRowView = memo(function MessageRowView({
                 onStopSpeaking={onStopSpeaking}
               />
             )}
-            {workDetails?.lastAssistantId === message.id && !isRunning && (
+            {workDetails && workDetails.lastAssistantId === message.id && !isRunning && (
               <>
                 {footer}
                 <TurnUsage models={workDetails.metrics?.flatMap(metric => metric.models) ?? []} />

@@ -1,17 +1,8 @@
 import { ToolCallOutput } from '../../tool-call/tool-call-output';
-import {
-  Activity,
-  ActivityContent,
-  ActivityDetail,
-  ActivityDisclosure,
-  ActivityHeader,
-  ActivityIcon,
-  ActivityItem,
-  ActivityLabel,
-  ActivityTrigger,
-} from '../activity';
+import { ActivityItem } from '../activity';
 import type { ActivityAppearance } from '../activity';
 import { messagePreview, messagePreviewShowsAll } from './message-preview';
+import { SignalLine } from './signal-line';
 import { agentGlyph } from '@/ds/components/AgentIndicator';
 import { Badge } from '@/ds/components/Badge';
 import { Txt } from '@/ds/components/Txt';
@@ -28,7 +19,7 @@ export interface SignalActivityProps {
   defaultOpen?: boolean;
   /** `inline` reads like the agent's own lines: their glyph, type and weight, the message as prose. */
   appearance?: ActivityAppearance;
-  /** The opened row shows the message the way a tool call shows its output, with a copy for it. Row appearance only. */
+  /** The opened activity shows the message with a copy button. */
   copyable?: boolean;
 }
 
@@ -50,63 +41,49 @@ const signalKinds = {
   },
 } as const;
 
-function SignalLine({ kind, label, message, detail, mode, defaultOpen }: Omit<SignalActivityProps, 'appearance'>) {
+function InlineSignalActivity({ kind, label, message, detail, mode, defaultOpen, copyable }: SignalActivityProps) {
   useLocale();
   const { Icon } = signalKinds[kind];
   const name = humanize(label);
+  const hasMessage = message.trim() !== '';
   const lineHoldsMessage = detail === undefined && messagePreviewShowsAll(message);
+  const folds = hasMessage && !lineHoldsMessage;
 
   return (
-    <Activity
-      appearance="inline"
-      foldable={!lineHoldsMessage}
+    <SignalLine
+      icon={<Icon aria-hidden />}
+      label={name}
+      notes={mode ? [mode] : undefined}
+      detail={lineHoldsMessage ? (hasMessage ? message : undefined) : detail}
+      // A message keeps its paths as written; only an explicit detail reads relative to the working directory.
+      verbatimDetail={lineHoldsMessage}
       defaultOpen={defaultOpen}
       data-signal-kind={kind}
       aria-label={studioT('Signal: {value0}', { value0: name })}
     >
-      <ActivityTrigger>
-        <ActivityHeader>
-          <ActivityIcon className="[&_svg]:size-icon-md">
-            <Icon />
-          </ActivityIcon>
-          <ActivityLabel className="text-subheading">{name}</ActivityLabel>
-          {mode && <ActivityLabel className="text-body-sm">{mode}</ActivityLabel>}
-          {detail && <ActivityDetail className="text-body-sm">{detail}</ActivityDetail>}
-          {lineHoldsMessage && message && (
-            <ActivityLabel wrap className="text-body-sm">
-              {message}
-            </ActivityLabel>
-          )}
-          <ActivityDisclosure />
-        </ActivityHeader>
-      </ActivityTrigger>
-      {!lineHoldsMessage && (
-        <ActivityContent>
-          <Txt tone="muted" className="break-words whitespace-pre-wrap">
-            {message}
-          </Txt>
-        </ActivityContent>
-      )}
-    </Activity>
+      {folds ? <SignalBody detail={detail} message={message} copyable={copyable} /> : undefined}
+    </SignalLine>
   );
 }
 
 export function SignalActivity({ appearance = 'row', ...signal }: SignalActivityProps) {
   useLocale();
-  if (appearance === 'inline') return <SignalLine {...signal} />;
+  if (appearance === 'inline') return <InlineSignalActivity {...signal} />;
   const { kind, label, message, detail, mode, defaultOpen, copyable } = signal;
   const { Icon, accent, body } = signalKinds[kind];
+  const name = humanize(label);
   const lineHoldsMessage = detail === undefined && messagePreviewShowsAll(message);
 
   return (
     <ActivityItem
       icon={<Icon className={accent} aria-hidden />}
-      label={label}
+      label={name}
       detail={detail ?? messagePreview(message)}
+      verbatimDetail={detail === undefined}
       badges={mode ? <Badge size="xs">{mode}</Badge> : undefined}
       defaultOpen={defaultOpen}
       data-signal-kind={kind}
-      aria-label={studioT('Signal: {value0}', { value0: label })}
+      aria-label={studioT('Signal: {value0}', { value0: name })}
     >
       {message && !lineHoldsMessage && (
         <>
@@ -125,5 +102,24 @@ export function SignalActivity({ appearance = 'row', ...signal }: SignalActivity
         </>
       )}
     </ActivityItem>
+  );
+}
+/** The detail the line may cut, read whole, then the message. */
+function SignalBody({ detail, message, copyable }: { detail?: string; message: string; copyable?: boolean }) {
+  return (
+    <>
+      {detail && (
+        <Txt variant="meta" font="mono" tone="muted" className="break-all">
+          {detail}
+        </Txt>
+      )}
+      {copyable ? (
+        <ToolCallOutput text={message.trim()} />
+      ) : (
+        <Txt tone="muted" className="break-words whitespace-pre-wrap">
+          {message}
+        </Txt>
+      )}
+    </>
   );
 }

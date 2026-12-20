@@ -3377,7 +3377,7 @@ export const API_ROUTE_METADATA = {
     "hasQuery": true,
     "hasBody": false,
     "responseShape": {
-      "kind": "record"
+      "kind": "single"
     }
   },
   "GET /knowledge/:knowledgeKey/graph": {

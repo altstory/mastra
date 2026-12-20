@@ -54,8 +54,10 @@ type ComboboxSharedProps = {
    * or any variant outside a `Field`, is a compact trigger with the search inside the popup.
    */
   variant?: ComboboxVariant;
-  /** Icon sizes (`icon-*`) render a chevron-only trigger with the search in the popup; pass `aria-label` to name it. */
+  /** Icon sizes (`icon-*`) render a trigger with only a chevron, or `icon`, and the search in the popup; pass `aria-label` to name it. */
   size?: ButtonSize;
+  /** At icon sizes, shown instead of the chevron. */
+  icon?: React.ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   container?: PortalContainer;
@@ -304,6 +306,7 @@ function ComboboxOptionsContent({
 }
 
 type TriggerLookProps = {
+  icon?: React.ReactNode;
   variant: ComboboxVariant;
   size: ButtonSize;
   showChevron: boolean;
@@ -341,8 +344,8 @@ function SingleComboboxControl({
       {...controlProps}
       variant={look.variant}
       size={look.size}
-      showChevron={look.showChevron}
-      icon={isIconButtonSize(look.size) ? undefined : selectedOption?.start}
+      showChevron={look.showChevron && !look.icon}
+      icon={look.icon ?? (isIconButtonSize(look.size) ? undefined : selectedOption?.start)}
       className={triggerClassName(look)}
     >
       {selectedOption?.displayLabel ?? <ComboboxValue placeholder={placeholder} />}
@@ -389,7 +392,8 @@ function MultipleComboboxControl({
       {...controlProps}
       variant={look.variant}
       size={look.size}
-      showChevron={look.showChevron}
+      showChevron={look.showChevron && !look.icon}
+      icon={look.icon}
       className={triggerClassName(look)}
     >
       <span className={cn(selectedCount === 0 && comboboxStyles.placeholder)}>{text}</span>
@@ -412,6 +416,7 @@ function SingleCombobox({
   disabled = false,
   variant = 'default',
   size = 'md',
+  icon,
   open,
   onOpenChange,
   container,
@@ -464,7 +469,7 @@ function SingleCombobox({
         controlProps={controlProps}
         placeholder={placeholder}
         selectedOption={selectedOption}
-        look={{ variant, size, showChevron, iconOnlyValue, className }}
+        look={{ variant, size, icon: isIconButtonSize(size) ? icon : undefined, showChevron, iconOnlyValue, className }}
       />
       <ComboboxOptionsContent
         popupWidth={popupWidth}
@@ -496,6 +501,7 @@ function MultipleCombobox({
   disabled = false,
   variant = 'default',
   size = 'md',
+  icon,
   open,
   onOpenChange,
   container,
@@ -551,7 +557,7 @@ function MultipleCombobox({
         controlProps={controlProps}
         placeholder={placeholder}
         selectedCount={selectedOptions.length}
-        look={{ variant, size, showChevron, iconOnlyValue, className }}
+        look={{ variant, size, icon: isIconButtonSize(size) ? icon : undefined, showChevron, iconOnlyValue, className }}
       />
       <ComboboxOptionsContent
         popupWidth={popupWidth}

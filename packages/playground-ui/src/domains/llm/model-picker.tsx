@@ -107,7 +107,9 @@ export function ModelPicker({
   const triggerProps = {
     type: 'button' as const,
     disabled: busy,
-    'aria-label': ariaLabel ?? (!children && value?.model ? `Model: ${formatModelName(value.model)}` : undefined),
+    'aria-label':
+      ariaLabel ??
+      (!children && value?.model ? studioT('Model: {value0}', { value0: formatModelName(value.model) }) : undefined),
     // A description, so it's read whatever name the trigger has (a caller's `aria-label` included).
     'aria-describedby': blocked ? blockedId : undefined,
     'aria-busy': busy,
@@ -132,13 +134,13 @@ export function ModelPicker({
             className={cn('truncate max-sm:max-w-28', blocked && 'text-warning-foreground')}
             data-composer-line-hidden={value?.provider ? true : undefined}
           >
-            {value?.model ? formatModelName(value.model) : 'Select model'}
+            {value?.model ? formatModelName(value.model) : studioT('Select model')}
           </span>
         </span>
       )}
       {blocked ? (
         <span id={blockedId} className="sr-only">
-          Can't run
+          {studioT("Can't run")}
         </span>
       ) : null}
       {chevron && (
@@ -163,7 +165,8 @@ export function ModelPicker({
   );
 
   if (unavailableReason) {
-    const name = ariaLabel ?? (value?.model ? `Model: ${formatModelName(value.model)}` : 'Model');
+    const name =
+      ariaLabel ?? (value?.model ? studioT('Model: {value0}', { value0: formatModelName(value.model) }) : 'Model');
     return (
       <Tooltip>
         <TooltipTrigger

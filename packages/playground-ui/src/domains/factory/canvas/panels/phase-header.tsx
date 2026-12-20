@@ -85,7 +85,7 @@ export function PhaseHeader({
           ) : (
             // The trigger's tile is wider than the column; it overhangs evenly so the glyph stays centred on it.
             <StoredIconPicker
-              label={`${phase.name} icon`}
+              label={studioT('{value0} icon', { value0: phase.name })}
               icon={phase.icon}
               fallback={<PhaseIcon kind={phase.kind} decorative />}
               defaultHue={phaseAppearance({ kind: phase.kind }).hue}

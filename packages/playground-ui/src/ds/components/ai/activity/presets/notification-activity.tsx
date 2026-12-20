@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { ActivityItem } from '../activity';
 import type { ActivityAppearance } from '../activity';
 import { messagePreview, messagePreviewShowsAll } from './message-preview';
+import { SignalLine } from './signal-line';
 import { Badge } from '@/ds/components/Badge';
 import type { BadgeVariant } from '@/ds/components/Badge';
 import { Txt } from '@/ds/components/Txt';
@@ -11,6 +11,7 @@ import { t as studioT, useLocale } from '@/lib/i18n';
 
 export interface NotificationActivityProps {
   label: string;
+  appearance?: ActivityAppearance;
   message: string;
   /** Optional formatted body. The message still supplies the text preview. */
   messageBody?: ReactNode;
@@ -21,12 +22,10 @@ export interface NotificationActivityProps {
   pending?: string;
   link?: { href: string; label: string };
   defaultOpen?: boolean;
-  /** Badges rendered after the priority, status and pending badges. */
+  /** Badges rendered after the priority badge. */
   extraBadges?: ReactNode;
   /** A label shown above the message once opened, e.g. to flag it as untrusted. */
   messageLabel?: string;
-  /** `inline` reads like the transcript's other activity lines: their icon size and type, no row surface. */
-  appearance?: ActivityAppearance;
 }
 
 const priorityBadgeVariants: Partial<Record<string, BadgeVariant>> = {
@@ -52,29 +51,30 @@ export function NotificationActivity({
 }: NotificationActivityProps) {
   useLocale();
   const lineHoldsMessage = messagePreviewShowsAll(message) && !messageLabel && !messageBody;
-  const hasBadges = Boolean(priority || status || pending || extraBadges);
+  const notes = [status, pending && studioT('{count} pending', { count: pending })].filter((note): note is string =>
+    Boolean(note),
+  );
 
   return (
-    <ActivityItem
+    <SignalLine
       appearance={appearance}
       prominent={appearance === 'inline'}
       label={label}
       detail={messagePreview(message)}
       icon={icon ?? <IconBell2 className="text-warning-foreground" aria-hidden />}
       badges={
-        hasBadges && (
+        (priority || extraBadges) && (
           <>
             {priority && (
               <Badge size="xs" variant={priorityBadgeVariants[priority]}>
                 {priority}
               </Badge>
             )}
-            {status && <Badge size="xs">{status}</Badge>}
-            {pending && <Badge size="xs">{studioT('{count} pending', { count: pending })}</Badge>}
             {extraBadges}
           </>
         )
       }
+      notes={notes}
       defaultOpen={defaultOpen}
       data-notification-state={state}
       aria-label={studioT('Notification: {value0}', { value0: label })}
@@ -95,7 +95,7 @@ export function NotificationActivity({
           {link && <NotificationLink link={link} message={message} />}
         </div>
       )}
-    </ActivityItem>
+    </SignalLine>
   );
 }
 

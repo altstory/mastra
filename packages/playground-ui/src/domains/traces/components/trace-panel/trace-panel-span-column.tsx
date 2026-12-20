@@ -1,9 +1,10 @@
 import { useId } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-
 import { TracePanelContext, useTracePanel } from './trace-panel-context';
+
 import { useSpanColumnWidth } from './use-span-column-width';
 import { useScrollToFirstHighlight } from '@/hooks/use-scroll-to-first-highlight';
+import { t as studioT } from '@/lib/i18n';
 import { PixelSeparator } from '@/lib/resize/pixel-separator';
 import { cn } from '@/lib/utils';
 
@@ -42,7 +43,7 @@ export function TracePanelSpanColumn({ children }: TracePanelSpanColumnProps) {
         <PixelSeparator
           variant="pill"
           controls={id}
-          label="Resize span details"
+          label={studioT('Resize span details')}
           width={width}
           min={SPAN_MIN}
           // The column never takes the room the main column needs.

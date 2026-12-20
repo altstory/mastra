@@ -67,7 +67,6 @@ export interface ActivityFoldProps {
   disclosure?: 'always' | 'hover';
   /** Names the integration a call comes from, so the line reads "Using Slack" rather than the tool's name. */
   source?: ToolSource;
-  /** `inline` (the default) reads as text beside the reply; `row` sits on a hover surface like other activity rows. */
   appearance?: ActivityAppearance;
   children: ReactNode;
 }
@@ -159,7 +158,7 @@ export function ActivityFold({
   betweenCalls = calm ? 'latest-call' : 'thinking',
   disclosure = calm ? 'hover' : 'always',
   source,
-  appearance = 'inline',
+  appearance,
   children,
 }: ActivityFoldProps) {
   useLocale();
@@ -178,8 +177,8 @@ export function ActivityFold({
 
   return (
     <Activity
-      data-slot={slot}
       appearance={appearance}
+      data-slot={slot}
       prominent={prominent}
       status={foldStatus(live, failed)}
       open={foldable && open}

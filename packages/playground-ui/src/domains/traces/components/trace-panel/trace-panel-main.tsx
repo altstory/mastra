@@ -107,7 +107,7 @@ export function TracePanelMain({ search, notices, spans, messages, actions }: Tr
                 <Icon size="xs">
                   <IconChatBubble7 />
                 </Icon>
-                Messages
+                {studioT('Messages')}
               </Tab>
             )}
           </TabList>
@@ -263,7 +263,7 @@ export function TracePanelRootError() {
   const rootError = getSpanError(rootSpan.error);
   if (rootError) {
     return (
-      <Notice variant="destructive" title={rootError.name ?? 'Error'} action={action} className="mb-4">
+      <Notice variant="destructive" title={rootError.name ?? studioT('Error')} action={action} className="mb-4">
         <Notice.Message lines={3}>{rootError.message}</Notice.Message>
       </Notice>
     );
@@ -273,7 +273,7 @@ export function TracePanelRootError() {
   if (!stopped) return null;
   const facts = getStopReasonFacts(rootSpan.stopReasonContext);
   return (
-    <Notice variant="warning" title={`The run ${stopped}`} action={action} className="mb-4">
+    <Notice variant="warning" title={studioT('The run {value0}', { value0: stopped })} action={action} className="mb-4">
       {rootSpan.stopReason && (
         <Notice.Message>
           <div className="flex flex-wrap gap-x-2">
@@ -297,7 +297,9 @@ export function TracePanelUnavailableFeaturesNotice() {
   return (
     <Notice variant="info" className="mb-6">
       <Notice.Message>
-        Evaluating traces and saving them as dataset items is available in Mastra Studio (local or deployed).
+        {studioT(
+          'Evaluating traces and saving them as dataset items is available in Mastra Studio (local or deployed).',
+        )}
       </Notice.Message>
     </Notice>
   );
