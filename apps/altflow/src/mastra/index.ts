@@ -21,6 +21,7 @@ import { creatorCollaborationPolicy } from './agents/creator-collaboration';
 import { creatorLanguagePolicy } from './agents/creator-language';
 import { CreatorMemory } from './agents/creator-memory';
 import { creatorOutputLanguage } from './agents/creator-output-language';
+import { knowledgeReadReminderProcessor } from './agents/knowledge-read-reminder';
 import { DisabledRecallMemory } from './agents/disabled-recall-memory';
 import { executionPolicy } from './agents/execution-policy';
 import { HistoryMemory } from './agents/history-memory';
@@ -420,6 +421,7 @@ ${creatorLanguagePolicy}
       documents.processor,
       turnFileChanges,
       creatorOutputLanguage,
+      knowledgeReadReminderProcessor,
       isolateConversationReferences,
       toolPolicy,
       fileScope,

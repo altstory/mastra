@@ -344,6 +344,18 @@ DeepSeek 聊天有工具时默认请求 ModelHub 的 deepseek-strict-v1，设置
 
 在 apps/altflow 运行 `node scripts/tool-input-stats.mjs < agent.log`，输入同一时间段各实例的原始日志。按模型、模式和工具统计每次调用的原始 JSON 合法率、修复前后 Schema 通过率。截断的工具计入分母，正常纯文本不计。重试按运行和首个失败调用统计，分已恢复、耗尽和未确认，不等同于业务完成率。统计日志不记录参数原文。
 
+### 知识页读取提醒
+
+主创作 Agent 的 `knowledge-read-reminder` 输入处理器只看最近一条用户消息之后的步骤：已加载 `interactive-script-writing` 或 `screenplay-polish`，且尚未调用 `knowledge_read`、`knowledge_search` 和 `deliver_interactive_script` 时，追加一条固定的系统提醒，条件满足后自动消失。它不阻断、不强制工具选择，消息结构异常时不做任何事。
+
+效果统计：先复制 `data/observability.duckdb`（不要直接打开线上文件），再导出工具 span 行，交给 `node scripts/knowledge-read-stats.mjs`。只统计 `eventType = 'end'` 的行，输出按 UTC 日期和全部合计的「有交付的会话数、首次交付前读过知识页的会话数及比例、每会话读取数」。
+
+```
+duckdb copy.duckdb -c "COPY (SELECT eventType, timestamp, traceId, spanId, threadId, spanType, name FROM span_events WHERE eventType = 'end' AND spanType = 'tool_call' AND (name LIKE '%deliver_interactive_script%' OR name LIKE '%knowledge_read%' OR name LIKE '%knowledge_search%')) TO '/dev/stdout' (FORMAT json)" | node scripts/knowledge-read-stats.mjs
+```
+
+`span_events` 的 `timestamp` 为 UTC；`FORMAT json` 默认逐行输出（JSONL）。工具 span 的 `name` 形如 `tool: 'knowledge_read'`。
+
 ### 任务清单收尾
 
 主创作 Agent 通过 Mastra 原生 `onIterationComplete` 在自然停止或建议收尾前读取 `threadState` 任务清单。本轮使用过任务工具且仍有未完成项时，要求实际执行剩余已授权工作，再调用原生 `task_check`、`task_update`、`task_complete` 更新状态。连续没有新增完成项时最多补充两次请求；取得进展后重新获得核对机会。计数和已完成任务编号按 runId 持久化到同一 threadState，进程接管不重置预算。任务状态不是执行成功的凭据，不自动勾选、不重复成功的文件写入；阻塞、停用和等待决定的事项保留未完成并说明原因。自动整体质检仍停用，不列入默认计划；用户明确要求的格式校验、分支检查与交付仍须执行。未使用任务工具的新话题不唤醒旧清单。问答暂停、取消、错误和运行步数上限沿用框架停止规则。
