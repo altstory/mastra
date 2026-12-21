@@ -566,20 +566,20 @@ ${creatorLanguagePolicy}
   }
   await workspace.init();
 
-  if (backups && !sharedContent) {
-    if (!fileDatabaseUrl.startsWith('file:') || fileDatabaseUrl.includes('?')) {
+  if (backups) {
+    if (!sharedContent && (!fileDatabaseUrl.startsWith('file:') || fileDatabaseUrl.includes('?'))) {
       throw new Error('AltFlow backup requires a local file ledger');
     }
     await storage.getStore('observability');
     startBackups({
       config: backups,
       root: previewPath(),
-      userFiles: resolve(fileDatabaseUrl.slice(5)),
+      userFiles: sharedContent ? undefined : resolve(fileDatabaseUrl.slice(5)),
       db: traceStore.db,
       storage: ossBackupObjects(oss),
     });
   }
-  // Merge the trace log while running; startup compaction and backup cleanup are the only other checkpoints.
+  // Merge the trace log while running, alongside backup cleanup checkpoints.
   startTraceCheckpoint({
     db: traceStore.db,
     minutes: traceCheckpointMinutes(),

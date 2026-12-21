@@ -42,16 +42,6 @@ if (!interrupted && built === 0 && !process.argv.includes('--build-only')) {
   if (interrupted || prepared !== 0) {
     process.exitCode = prepared || 1;
   } else {
-    if (env.ALTFLOW_BACKUP_PREFIX && env.ALTFLOW_BACKUP_CLEANUP === 'true') {
-      const compacted = await run(process.execPath, [
-        '--import',
-        'tsx',
-        'scripts/backup.mjs',
-        'compact',
-        '--if-needed',
-      ]);
-      if (compacted !== 0) console.warn('[altflow backup] Trace compaction deferred');
-    }
     process.exitCode = interrupted
       ? 1
       : await run(process.execPath, ['.mastra/output/index.mjs'], { MASTRA_BACKUP_RUNTIME: 'true' });

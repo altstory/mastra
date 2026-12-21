@@ -121,7 +121,7 @@ export function backupConfig(env: NodeJS.ProcessEnv) {
   };
 }
 
-export function startBackups({
+export function createBackupRunner({
   config,
   db,
   root,
@@ -131,7 +131,7 @@ export function startBackups({
   config: NonNullable<ReturnType<typeof backupConfig>>;
   db: DuckDBStore['db'];
   root: string;
-  userFiles: string;
+  userFiles?: string;
   storage: ObjectStorage;
 }) {
   const objects = new BackupObjects(storage, config.prefix);
@@ -156,7 +156,7 @@ export function startBackups({
       console.info('[altflow backup] Trace', trace);
       if (trace.after > config.diskWarningBytes)
         console.warn('[altflow backup] Trace database exceeds disk warning threshold');
-      if (businessDay !== today) {
+      if (userFiles && businessDay !== today) {
         stage = 'business';
         await backupBusiness({ root, directory, objects, userFiles, now, getUserFile: key => storage.get(key) });
         businessDay = today;
@@ -169,8 +169,10 @@ export function startBackups({
           console.warn('[altflow backup] OSS backup prefix exceeds capacity threshold');
         collectionDay = today;
       }
+      return true;
     } catch {
       console.error('[altflow backup] Failed at ' + stage + '. The next interval retries.');
+      return false;
     } finally {
       try {
         await rm(directory, { recursive: true, force: true }).catch(() =>
@@ -182,7 +184,12 @@ export function startBackups({
     }
   }
 
-  const timer = setInterval(() => void run(), config.intervalMinutes * 60_000);
+  return run;
+}
+
+export function startBackups(options: Parameters<typeof createBackupRunner>[0]) {
+  const run = createBackupRunner(options);
+  const timer = setInterval(() => void run(), options.config.intervalMinutes * 60_000);
   timer.unref();
   void run();
   return () => clearInterval(timer);

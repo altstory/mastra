@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { createClient } from '@libsql/client';
 import { DuckDBStore } from '@mastra/duckdb';
 import { BackupObjects, day } from '../src/mastra/backup/objects.ts';
-import { backupBusiness } from '../src/mastra/backup/service.ts';
+import { backupBusiness, backupConfig, createBackupRunner } from '../src/mastra/backup/service.ts';
 import { backupTraces, compactTraces, restoreHotTraces } from '../src/mastra/backup/trace.ts';
 
 const now = Date.UTC(2026, 10, 27);
@@ -243,4 +243,36 @@ test('expired manifests release unreferenced blocks after a grace period and kee
   const fresh = join(f.root, 'after-collection');
   await f.objects.restore(await f.objects.read('hot.json'), fresh);
   assert.equal(await readFile(join(fresh, 'still-needed'), 'utf8'), 'shared data');
+});
+
+test('PostgreSQL deployments still archive Trace without reading old SQLite business files', async t => {
+  const f = await fixture(t);
+  await mkdir(join(f.root, 'data'));
+  const database = join(f.root, 'data/observability.duckdb');
+  const store = new DuckDBStore({ path: database });
+  await store.observability.init();
+  t.after(() => store.close());
+  const old = new Date(Date.now() - 8 * day);
+  await store.db.execute(
+    "INSERT INTO span_events (traceId, spanId, eventType, timestamp, endedAt) VALUES ('done','a','start',?,NULL),('done','a','end',?,?)",
+    [old, old, old],
+  );
+  const runner = createBackupRunner({
+    config: backupConfig({ ALTFLOW_BACKUP_PREFIX: prefix, ALTFLOW_BACKUP_CLEANUP: 'true' }),
+    db: store.db,
+    root: f.root,
+    storage: f.storage,
+  });
+  assert.equal(await runner(), true);
+  assert.equal((await f.objects.read('hot.json')).kind, 'trace-hot');
+  assert.deepEqual(await store.db.query('SELECT traceId FROM span_events'), []);
+  const archives = [];
+  for await (const item of f.storage.list(prefix + '/manifests/archive/')) archives.push(item);
+  assert.equal(archives.length, 1);
+  assert.deepEqual(
+    f.writes.filter(key => key.includes('/business/')),
+    [],
+  );
+  assert.equal(await runner(), true);
+  assert.equal((await f.objects.read('hot.json')).kind, 'trace-hot');
 });
