@@ -1,6 +1,7 @@
 import { registerApiRoute } from '@mastra/core/server';
 import { z } from 'zod';
 import type { createAltFlowAuth } from '../altflow-auth';
+import { requestLogging } from '../application-log';
 import { forgetMemorySchema, rememberSchema } from '../services/creative-memory';
 import type { CreativeMemoryEntry, CreativeMemoryStore } from '../services/creative-memory';
 
@@ -43,6 +44,7 @@ export function creatorMemoryRoutes({
     registerApiRoute('/creator-gateway/memory' + path, {
       method,
       requiresAuth: false,
+      middleware: requestLogging,
       handler: async c => {
         const claims = await accounts.verifyCreatorGateway(c.req.raw);
         if (!claims) return c.json({ error: 'Creator gateway authentication required' }, 401);

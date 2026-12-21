@@ -1,3 +1,4 @@
+import { applicationLogger } from '../application-log';
 import { continueOutputRecovery } from './output-recovery';
 // DSH sources (MIT; THIRD_PARTY_NOTICES.md):
 // subagent/subagent/src/index.ts: maxActiveSubagents=8, maxDepth=1.
@@ -33,7 +34,12 @@ export function executionPolicy(env: Env = process.env) {
     if (raw === undefined || raw.trim() === '') return fallback;
     const value = Number(raw);
     if (Number.isSafeInteger(value) && value >= min && value <= max) return value;
-    console.warn(`[altflow] ${name} must be an integer from ${min} to ${max}; using ${fallback}.`);
+    applicationLogger.warn('policy.fallback', {
+      event: 'policy.fallback',
+      operation: name,
+      outcome: 'fallback',
+      error_code: 'INVALID_EXECUTION_SETTING',
+    });
     return fallback;
   };
   const maxActiveSubagents = positiveInteger('ALTFLOW_MAX_ACTIVE_SUBAGENTS', 8);

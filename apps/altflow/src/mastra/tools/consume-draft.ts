@@ -1,3 +1,4 @@
+import { applicationLogger } from '../application-log';
 import type { ConversationFiles } from '../services/conversation-files';
 import { filePath } from '../user-storage';
 
@@ -12,6 +13,12 @@ export async function consumeDraft(files: Pick<ConversationFiles, 'remove'>, own
     if (!path.startsWith('/drafts/')) return;
     await files.remove(owner, path);
   } catch (error) {
-    console.warn('consumed draft cleanup failed', error instanceof Error ? error.message : error);
+    applicationLogger.warn('draft.cleanup.failed', {
+      event: 'draft.cleanup.failed',
+      outcome: 'failure',
+      error_code: 'DRAFT_CLEANUP_FAILED',
+      error_type: 'StorageError',
+      error,
+    });
   }
 }

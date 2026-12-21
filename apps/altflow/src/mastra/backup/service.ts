@@ -5,7 +5,7 @@ import { backup, DatabaseSync } from 'node:sqlite';
 import { createClient } from '@libsql/client';
 import type { DuckDBStore } from '@mastra/duckdb';
 import { z } from 'zod';
-import { applicationLogger } from '../application-log';
+import { applicationLogger, newTraceId } from '../application-log';
 import type { Artifact, ObjectStorage } from './objects';
 import { BackupObjects, day } from './objects';
 import { backupTraces } from './trace';
@@ -148,7 +148,7 @@ export function createBackupRunner({
     let stage = 'snapshot';
     const job_id = randomUUID();
     const started = performance.now();
-    const log = applicationLogger.child({ job_id });
+    const log = applicationLogger.child({ job_id, trace_id: newTraceId() });
     log.info('trace.backup.started', { event: 'trace.backup.started' });
     try {
       const now = Date.now();

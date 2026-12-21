@@ -1,8 +1,16 @@
 import type { Processor, ProcessOutputStreamArgs } from '@mastra/core/processors';
+import { applicationLogger } from '../application-log';
 
 const toolChunks = new Set(['tool-call', 'tool-call-input-streaming-start', 'tool-call-delta']);
 
-type Step = { toolAt?: number; toolType?: string; toolName?: string; texts: number; lastTextAt?: number };
+type Step = {
+  warned?: boolean;
+  toolAt?: number;
+  toolType?: string;
+  toolName?: string;
+  texts: number;
+  lastTextAt?: number;
+};
 
 export class StreamOrderLog implements Processor {
   readonly id = 'altflow-stream-order-log';
@@ -14,18 +22,18 @@ export class StreamOrderLog implements Processor {
       state.step = { texts: 0 };
     } else if (part.type === 'text-delta') {
       if (step.toolAt !== undefined) {
-        console.warn(
-          '[altflow stream-order] text-delta after tool chunk ' +
-            JSON.stringify({
-              runId: part.runId,
-              textId: part.payload.id,
-              deltaChars: part.payload.text.length,
-              toolType: step.toolType,
-              toolName: step.toolName,
-              msSinceTool: now - step.toolAt,
-              textsBeforeTool: step.texts,
-            }),
-        );
+        if (!step.warned)
+          applicationLogger.warn('model.stream.order', {
+            event: 'model.stream.order',
+            stage: 'text-after-tool',
+            generation_id: part.runId,
+            tool: step.toolName,
+            operation: step.toolType,
+            texts: step.texts,
+            delta_chars: part.payload.text.length,
+            duration_ms: now - step.toolAt,
+          });
+        step.warned = true;
       } else {
         step.texts += 1;
         step.lastTextAt = now;
@@ -35,16 +43,15 @@ export class StreamOrderLog implements Processor {
       step.toolType = part.type;
       step.toolName = (part as { payload?: { toolName?: string } }).payload?.toolName;
       if (step.lastTextAt !== undefined) {
-        console.info(
-          '[altflow stream-order] tool after text ' +
-            JSON.stringify({
-              runId: part.runId,
-              toolType: part.type,
-              toolName: step.toolName,
-              textsBeforeTool: step.texts,
-              msSinceLastText: now - step.lastTextAt,
-            }),
-        );
+        applicationLogger.debug('model.stream.order', {
+          event: 'model.stream.order',
+          stage: 'tool-after-text',
+          generation_id: part.runId,
+          tool: step.toolName,
+          operation: step.toolType,
+          texts: step.texts,
+          duration_ms: now - step.lastTextAt,
+        });
       }
     }
     return part;

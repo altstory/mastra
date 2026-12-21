@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Processor, ProcessInputStepArgs } from '@mastra/core/processors';
 import { toStandardSchema, standardSchemaToJSONSchema } from '@mastra/schema-compat/schema';
-import { creatorMeterContext } from '../creator-meter';
+import { applicationLogger } from '../application-log';
 import { isRecord, withAdvertisedSchema } from '../tools/encoded-json';
 
 const tag = 'altflow-tool-input-recovery';
@@ -18,9 +18,17 @@ export function recoveryEvent(
   replacement?: string,
 ) {
   const data = { runId, ...failure, status, replacement };
-  console.info(
-    '[altflow tool-recovery] ' + JSON.stringify({ ...data, operationId: creatorMeterContext.getStore()?.operationId }),
-  );
+  const action = 'tool.input.recovery';
+  applicationLogger[status === 'recovered' ? 'info' : status === 'retrying' ? 'warn' : 'error'](action, {
+    event: action,
+    generation_id: runId,
+    tool: failure.tool,
+    tool_call_id: failure.calls[0] ?? failure.call,
+    attempt: failure.count,
+    stage: status,
+    outcome: status === 'exhausted' ? 'failure' : status === 'retrying' ? 'retry' : 'success',
+    ...(status === 'exhausted' && { error_code: 'TOOL_RECOVERY_EXHAUSTED', error_type: 'ToolInputError' }),
+  });
   return { type: event, data } as const;
 }
 

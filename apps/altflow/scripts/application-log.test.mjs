@@ -8,7 +8,10 @@ import { Hono } from 'hono';
 import { applicationLogger, requestLogging } from '../src/mastra/application-log.ts';
 
 import { FileStorageError } from '../src/mastra/file-storage-error.ts';
+import { ModelHubGateway } from '../src/mastra/modelhub-gateway.ts';
 import { creatorRouteFailure } from '../src/mastra/routes/creator-route-failure.ts';
+import { traceLog } from '../src/mastra/trace/config.ts';
+import { modelHubFixture } from './modelhub-fixture.mjs';
 
 if (process.argv.includes('--serve-fixture')) {
   const secret = 'SENSITIVE_FIXTURE_CONTENT';
@@ -35,12 +38,27 @@ if (process.argv.includes('--serve-fixture')) {
     output_tokens: 45,
     request_id: secret + '\ninvalid',
   });
+  traceLog('postgres');
+  traceLog('reader', 'TRACE_CONNECTION_ERROR');
+  const hub = await modelHubFixture();
+  const model = await new ModelHubGateway({ apiKey: secret, baseURL: hub.baseURL }).resolveLanguageModel({
+    modelId: 'deepseek-v4-pro',
+  });
+  const options = { prompt: [{ role: 'user', content: [{ type: 'text', text: secret }] }] };
   const app = new Hono();
   app.onError((_error, c) => c.text('failed', 500));
   app.use('*', requestLogging);
   app.post('/ok', async c => {
     await new Promise(resolve => setImmediate(resolve));
     applicationLogger.info('model.call.completed', { event: 'model.call.completed', outcome: 'success' });
+    return c.text('ok');
+  });
+  app.post('/models', async c => {
+    hub.state.rejectContextOnce = true;
+    await assert.rejects(async () => model.doGenerate(options));
+    hub.state.streamError = () => ({ message: secret, type: 'invalid_request_error', code: 'bad_input' });
+    for await (const part of (await model.doStream(options)).stream) void part;
+    await model.doGenerate(options);
     return c.text('ok');
   });
   app.post('/denied', c => c.text('no', 403));
@@ -67,7 +85,10 @@ if (process.argv.includes('--serve-fixture')) {
   await once(server, 'listening');
   process.send({ port: server.address().port });
   process.on('message', message => {
-    if (message === 'close') server.close();
+    if (message === 'close') {
+      server.close();
+      void hub.close();
+    }
   });
   process.on('disconnect', () => server.close());
 } else {
@@ -121,6 +142,8 @@ if (process.argv.includes('--serve-fixture')) {
       const quota = await fetch('http://127.0.0.1:' + port + '/quota', { method: 'POST' });
       assert.equal(quota.status, 413);
       assert.equal((await quota.json()).code, 'STORAGE_QUOTA_EXCEEDED');
+      const calls = await fetch('http://127.0.0.1:' + port + '/models', { method: 'POST' });
+      assert.equal(calls.status, 200);
       const exited = once(child, 'exit');
       child.send('close');
       child.disconnect();
@@ -139,6 +162,20 @@ if (process.argv.includes('--serve-fixture')) {
         assert.ok(log.event && log.message);
         assert.ok(JSON.stringify(log).length < 4096);
       }
+      assert.deepEqual(
+        lines.filter(log => log.event === 'trace.capture.changed').map(log => log.level),
+        ['info', 'warn'],
+      );
+      const related = lines.filter(log => log.request_id === calls.headers.get('x-request-id'));
+      assert.match(related[0].trace_id, /^[a-f0-9]{32}$/);
+      assert.equal(new Set(related.map(log => log.trace_id)).size, 1);
+      assert.deepEqual(
+        related.map(log => log.level),
+        ['warn', 'error', 'info', 'info'],
+      );
+      for (const row of related.slice(0, 2)) assert.ok(row.error_code && row.error_type && row.duration_ms >= 0);
+      assert.equal(related[2].error_code, undefined);
+      assert.equal(related[3].model_id, undefined);
       const backup = lines.find(log => log.event === 'trace.backup.retry');
       assert.equal(backup.job_id, 'backup-fixture');
       assert.equal(backup.error_type, 'TypeError');

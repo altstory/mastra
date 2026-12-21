@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import OSS from 'ali-oss';
 import pg from 'pg';
+import { applicationLogger } from '../application-log';
 
 export const schemaName = 'altflow_trace';
 export const signals = ['span', 'log', 'metric', 'score', 'feedback'] as const;
@@ -34,19 +35,16 @@ export function traceConfig(env = process.env) {
   return { url, prefix, mode };
 }
 export function traceLog(stage: string, code?: string) {
-  const env = process.env.ALTFLOW_ENV ?? process.env.NODE_ENV ?? 'development';
-  console.warn(
-    JSON.stringify({
-      event: 'trace.capture.changed',
-      level: code ? 'warn' : 'info',
-      timestamp: new Date().toISOString(),
-      service: 'altflow-agent',
-      env: /^[a-zA-Z0-9_-]{1,32}$/.test(env) ? env : 'unknown',
+  const event = 'trace.capture.changed';
+  if (code)
+    applicationLogger.warn(event, {
+      event,
       stage,
-      outcome: code ? 'unavailable' : 'available',
+      outcome: 'unavailable',
       error_code: code,
-    }),
-  );
+      error_type: 'TraceStorageError',
+    });
+  else applicationLogger.info(event, { event, stage, outcome: 'available' });
 }
 export function poolFor(url: string, role: 'writer' | 'reader' | 'maintenance', prefix?: string) {
   const admin = role === 'maintenance';

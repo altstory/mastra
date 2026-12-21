@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import type { InArgs } from '@libsql/client';
 import { ALTFLOW_ACCOUNT_RESOURCE_KEY } from '@mastra/altflow-tools';
 import { createSignal } from '@mastra/core/agent';
 import type { Agent } from '@mastra/core/agent';
@@ -16,7 +17,7 @@ import { z } from 'zod';
 import { creatorLocaleKey, creatorLocaleSchema } from '../agents/creator-output-language';
 import { projectConversation } from '../agents/reference-visibility';
 import type { createAltFlowAuth } from '../altflow-auth';
-import { applicationLogger } from '../application-log';
+import { applicationLogger, bindOperation, logIds, markRequestFailure, requestLogging } from '../application-log';
 import { createCreatorBilling } from '../creator-billing';
 import type { CreatorBilling } from '../creator-billing';
 import { creatorFileId as fileId } from '../creator-file-id';
@@ -107,8 +108,20 @@ const messageSchema = z
   });
 
 function operationReceipt(value: unknown) {
-  const { clockStart, ...receipt } = JSON.parse(String(value ?? '{}'));
-  return { receipt, start: Number(clockStart) };
+  const { clockStart, logTraceId, ...receipt } = JSON.parse(String(value ?? '{}'));
+  return {
+    receipt,
+    start: Number(clockStart),
+    traceId: typeof logTraceId === 'string' && /^[a-f0-9]{32}$/.test(logTraceId) ? logTraceId : undefined,
+  };
+}
+
+function bindReceipt(row: Record<string, unknown>) {
+  return bindOperation(
+    String(row.id),
+    typeof row.run_id === 'string' ? row.run_id : undefined,
+    operationReceipt(row.receipt).traceId,
+  );
 }
 
 const HEARTBEAT_MS = 3000;
@@ -135,10 +148,11 @@ export function creatorOperationCancellation(
     await next();
     if (!c.res.ok) return;
     const cancelled = await db.execute({
-      sql: "UPDATE creator_gateway_receipts SET state='cancelling',updated_ms=? WHERE thread=? AND resource=? AND run_id=? AND state IN ('accepted','suspended')",
+      sql: "UPDATE creator_gateway_receipts SET state='cancelling',updated_ms=? WHERE thread=? AND resource=? AND run_id=? AND state IN ('accepted','suspended') RETURNING id,run_id,receipt",
       args: [Date.now(), input.data.threadId, input.data.resourceId, input.data.expectedRunId],
     });
-    if (cancelled.rowsAffected) c.res = Response.json({ aborted: true });
+    if (cancelled.rows[0]) bindReceipt(cancelled.rows[0]);
+    if (cancelled.rows.length) c.res = Response.json({ aborted: true });
   };
 }
 
@@ -251,13 +265,16 @@ export async function creatorGatewayRoutes({
     }
     return undefined;
   };
-  const lookup = async (id: string, thread: string, resource: string) =>
-    (
+  const lookup = async (id: string, thread: string, resource: string) => {
+    const row = (
       await db.execute({
         sql: 'SELECT * FROM creator_gateway_receipts WHERE id=? AND thread=? AND resource=?',
         args: [id, thread, resource],
       })
     ).rows[0];
+    if (row) bindReceipt(row);
+    return row;
+  };
   const persistedRunStatus = async (runId: unknown) => {
     if (typeof runId !== 'string') return null;
     const workflows = await storage.getStore('workflows');
@@ -271,25 +288,43 @@ export async function creatorGatewayRoutes({
     }
     return null;
   };
-  const setState = async (id: string, state: string) => {
+  const finishOperations = async (statement: { sql: string; args: InArgs }, error?: unknown) => {
     const result = await db.execute({
-      sql: 'UPDATE creator_gateway_receipts SET state=?,updated_ms=? WHERE id=? AND state<>? RETURNING run_id',
-      args: [state, Date.now(), id, state],
+      ...statement,
+      sql: statement.sql + ' RETURNING id,state,run_id,receipt,updated_ms',
     });
-    if (result.rows.length && ['completed', 'cancelled', 'interrupted'].includes(state)) {
+    for (const row of result.rows) {
+      const state = String(row.state);
+      if (state === 'rejected') continue;
+      const { start, traceId } = operationReceipt(row.receipt);
       const event = 'creator.operation.' + state;
       const data = {
         event,
-        job_id: id,
-        generation_id: result.rows[0]?.run_id,
+        job_id: row.id,
+        ...(traceId && { trace_id: traceId }),
+        ...(row.run_id && { generation_id: row.run_id }),
+        duration_ms: start > 0 ? Math.max(0, Number(row.updated_ms) - start) : undefined,
         outcome: state === 'completed' ? 'success' : state === 'cancelled' ? 'cancelled' : 'failure',
-        ...(state === 'interrupted' ? { error_code: 'CREATOR_RUN_INTERRUPTED' } : {}),
       };
-      if (state === 'interrupted') applicationLogger.error(event, data);
+      if (state === 'interrupted')
+        applicationLogger.error(event, {
+          ...data,
+          error_code: 'CREATOR_RUN_INTERRUPTED',
+          error_type: 'RunInterrupted',
+          error,
+        });
       else applicationLogger.info(event, data);
     }
     return result;
   };
+  const setState = (id: string, state: string, error?: unknown) =>
+    finishOperations(
+      {
+        sql: "UPDATE creator_gateway_receipts SET state=?,updated_ms=? WHERE id=? AND state IN ('dispatching','accepted','cancelling','suspended')",
+        args: [state, Date.now(), id],
+      },
+      error,
+    );
 
   const awaitingUser = async (thread: string, resource: string, runId: unknown) => {
     const { runs } = await agent.listSuspendedRuns({ threadId: thread, resourceId: resource });
@@ -379,12 +414,12 @@ export async function creatorGatewayRoutes({
       const memory = await agent.getMemory({ requestContext: scopedContext(claims, resource) });
       if (!memory) return;
       const closed = await closeQuestions(memory, thread, resource, call => questionTools.has(call.toolName));
-      const cancelled = await db.execute({
+      const cancelled = await finishOperations({
         sql: "UPDATE creator_gateway_receipts SET state='cancelled',updated_ms=? WHERE thread=? AND resource=? AND state='suspended'",
         args: [Date.now(), thread, resource],
       });
       // This check runs every time a thread is opened; only an actual close is worth a line.
-      if (!closed && !cancelled.rowsAffected) return;
+      if (!closed && !cancelled.rows.length) return;
       applicationLogger.warn('creator.questions.closed', { event: 'creator.questions.closed', outcome: 'recovered' });
     } catch {}
   };
@@ -409,14 +444,27 @@ export async function creatorGatewayRoutes({
         background: new Set(),
         controller: new AbortController(),
         onRootWake: async runId => {
-          await db.execute({
+          const updated = await db.execute({
             sql: `UPDATE creator_gateway_receipts SET run_id=?, receipt=json_set(receipt,'$.runId',?), updated_ms=? WHERE id=? AND state='accepted'`,
             args: [runId, runId, Date.now(), operationId],
           });
+          if (updated.rowsAffected && meter) {
+            meter.generationId = runId;
+            applicationLogger.info('creator.operation.resumed', {
+              event: 'creator.operation.resumed',
+              job_id: operationId,
+              trace_id: meter.traceId,
+              generation_id: runId,
+              stage: 'wake',
+            });
+          }
         },
       };
       meters.set(operationId, meter);
     }
+    const ids = logIds();
+    meter.traceId = ids.trace_id;
+    meter.generationId = ids.generation_id;
     meter.rootFinishReason = undefined;
     return meter;
   };
@@ -481,7 +529,7 @@ export async function creatorGatewayRoutes({
         meters.delete(id);
         await settled?.();
       })
-      .catch(async () => {
+      .catch(async error => {
         if (outputWatchers.get(id) !== watcher) return;
         const meter = meters.get(id);
         meter?.controller?.abort();
@@ -489,7 +537,7 @@ export async function creatorGatewayRoutes({
         if (outputWatchers.get(id) !== watcher) return;
         const state = (await db.execute({ sql: 'SELECT state FROM creator_gateway_receipts WHERE id=?', args: [id] }))
           .rows[0]?.state;
-        if (state !== 'cancelled') await setState(id, state === 'cancelling' ? 'cancelled' : 'interrupted');
+        if (state !== 'cancelled') await setState(id, state === 'cancelling' ? 'cancelled' : 'interrupted', error);
         meters.delete(id);
         await settled?.();
       })
@@ -513,10 +561,13 @@ export async function creatorGatewayRoutes({
     registerApiRoute('/creator-gateway/' + path, {
       method,
       requiresAuth: false,
+      // The server skips global middleware for routes with their own gateway authentication.
+      middleware: requestLogging,
       handler: async c => {
         const request = c.req.raw;
         const claims = await accounts.verifyCreatorGateway(request);
         if (!claims) return c.json({ error: 'Creator gateway authentication required' }, 401);
+        if (claims.operationId) bindOperation(claims.operationId);
         const resource = creatorResourceId(claims.userId);
         try {
           const response = await handler({ request, claims, thread: creatorThreadId(claims.conversationId), resource });
@@ -1025,7 +1076,7 @@ export async function creatorGatewayRoutes({
                 ? 'interrupted'
                 : undefined;
         if (terminal) {
-          await db.execute({
+          await finishOperations({
             sql: "UPDATE creator_gateway_receipts SET state=?,updated_ms=? WHERE id=? AND state IN ('dispatching','accepted')",
             args: [terminal, Date.now(), claims.operationId],
           });
@@ -1041,7 +1092,7 @@ export async function creatorGatewayRoutes({
         if (outputWatchers.has(claims.operationId) || Number(row.updated_ms) > Date.now() - LEASE_MS)
           state = 'accepted';
         else {
-          await db.execute({
+          await finishOperations({
             sql: "UPDATE creator_gateway_receipts SET state='cancelled',updated_ms=? WHERE id=? AND state='cancelling' AND updated_ms=?",
             args: [Date.now(), claims.operationId, row.updated_ms],
           });
@@ -1088,11 +1139,11 @@ export async function creatorGatewayRoutes({
       const { toolCallId, approved, resumeData } = parsed.data;
       const gone = async () => {
         if (row?.state === 'suspended') {
-          const expired = await db.execute({
+          const expired = await finishOperations({
             sql: "UPDATE creator_gateway_receipts SET state='cancelled',updated_ms=? WHERE id=? AND state='suspended'",
             args: [Date.now(), operationId],
           });
-          if (expired.rowsAffected === 1) meters.delete(operationId);
+          if (expired.rows.length === 1) meters.delete(operationId);
         }
         const memory = await agent.getMemory({ requestContext: scopedContext(claims, resource) });
         if (memory) await expireQuestion(memory, thread, resource, toolCallId).catch(() => {});
@@ -1172,7 +1223,12 @@ export async function creatorGatewayRoutes({
         const elapsed = start > 0 ? Math.max(0, Number(row.updated_ms) - start) : 0;
         const resumed = await db.execute({
           sql: "UPDATE creator_gateway_receipts SET state='accepted',receipt=?,updated_ms=? WHERE id=? AND state='suspended' AND updated_ms=?",
-          args: [JSON.stringify({ ...receipt, clockStart: now - elapsed }), now, operationId, row.updated_ms],
+          args: [
+            JSON.stringify({ ...receipt, logTraceId: logIds().trace_id, clockStart: now - elapsed }),
+            now,
+            operationId,
+            row.updated_ms,
+          ],
         });
         if (resumed.rowsAffected !== 1) {
           await db.execute({
@@ -1214,6 +1270,7 @@ export async function creatorGatewayRoutes({
           }
           throw error;
         });
+      applicationLogger.info('creator.operation.resumed', { event: 'creator.operation.resumed', stage: 'approval' });
       watchOutput(operationId, output, () => closeOrphanQuestions(claims, thread, resource));
       const result = { accepted: true, runId, toolCallId };
       await db.execute({
@@ -1231,11 +1288,11 @@ export async function creatorGatewayRoutes({
         return new Response(null, { status: 204 });
       }
       if (row.state !== 'suspended' || !row.run_id) return new Response(null, { status: 409 });
-      const claimed = await db.execute({
+      const claimed = await finishOperations({
         sql: "UPDATE creator_gateway_receipts SET state='cancelled',updated_ms=? WHERE id=? AND state='suspended'",
         args: [Date.now(), claims.operationId],
       });
-      if (claimed.rowsAffected !== 1) return new Response(null, { status: 409 });
+      if (claimed.rows.length !== 1) return new Response(null, { status: 409 });
       meters.delete(claims.operationId);
       await agent.__abortRunAcknowledged(String(row.run_id));
       return new Response(null, { status: 204 });
@@ -1419,6 +1476,8 @@ export async function creatorGatewayRoutes({
         });
         return Response.json(receipt, { status: receipt.accepted ? 200 : 409 });
       }
+      const runId = randomUUID();
+      const { trace_id } = bindOperation(operationId, runId);
       const admission = await creatorMeterContext
         .run(
           operationMeter(operationId, tokenBudget, claims),
@@ -1431,6 +1490,8 @@ export async function creatorGatewayRoutes({
               ifIdle: {
                 streamOptions: {
                   ...ifIdle.streamOptions,
+                  runId,
+                  tracingOptions: { traceId: trace_id },
                   memory: { thread, resource, options: { generateTitle: false } },
                   requestContext: context,
                   providerOptions: { altflow: { reasoningLevel, creatorMeterRequired: true } },
@@ -1439,7 +1500,8 @@ export async function creatorGatewayRoutes({
             }).accepted,
         )
         .catch(async error => {
-          await setState(operationId, 'interrupted');
+          const failed = await setState(operationId, 'interrupted', error);
+          if (failed.rows.length) markRequestFailure();
           throw error;
         });
       if (admission.action !== 'wake') {
@@ -1448,8 +1510,14 @@ export async function creatorGatewayRoutes({
       const receipt = { accepted: true, runId: admission.runId, signal: { id: operationId } };
       await db.execute({
         sql: "UPDATE creator_gateway_receipts SET state='accepted',run_id=?,receipt=?,updated_ms=? WHERE id=?",
-        args: [admission.runId, JSON.stringify({ ...receipt, clockStart }), Date.now(), operationId],
+        args: [
+          admission.runId,
+          JSON.stringify({ ...receipt, clockStart, logTraceId: trace_id }),
+          Date.now(),
+          operationId,
+        ],
       });
+      applicationLogger.info('creator.operation.started', { event: 'creator.operation.started' });
       if ((!isGreetingOnly(message.contents) || ids.length) && !pendingTitles.has(thread)) {
         creatorMeterContext.run(operationMeter(operationId, tokenBudget, claims), () => {
           const work = generateConversationTitle(

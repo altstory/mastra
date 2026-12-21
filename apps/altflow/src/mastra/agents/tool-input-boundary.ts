@@ -1,7 +1,7 @@
-import { createHash } from 'node:crypto';
-import { toStandardSchema } from '@mastra/schema-compat/schema';
-import type { JSONSchema7 } from '@mastra/schema-compat';
 import { resolveCurrentSpan } from '@mastra/core/observability';
+import type { JSONSchema7 } from '@mastra/schema-compat';
+import { toStandardSchema } from '@mastra/schema-compat/schema';
+import { applicationLogger } from '../application-log';
 import { creatorMeterContext } from '../creator-meter';
 import { isRecord } from '../tools/encoded-json';
 import { repairToolCallInput } from './tool-call-repair';
@@ -79,21 +79,22 @@ export async function checkedToolCallInput(
   } catch {
     outcome = rawJson ? 'validation-error' : 'invalid-json';
   }
-  console.info(
-    '[altflow tool-input] ' +
-      JSON.stringify({
-        modelId,
-        mode,
-        tool: name,
-        toolCallId,
-        operationId: creatorMeterContext.getStore()?.operationId,
-        traceId: resolveCurrentSpan()?.traceId,
-        outcome,
-        rawJson,
-        repaired: repaired && outcome === 'valid',
-        bytes: Buffer.byteLength(input),
-        ...(outcome !== 'valid' || repaired ? { sha256: createHash('sha256').update(input).digest('hex') } : {}),
-      }),
-  );
+  const job_id = creatorMeterContext.getStore()?.operationId;
+  const event = 'tool.input.checked';
+  const valid = outcome === 'valid';
+  applicationLogger[valid && !repaired ? 'info' : 'warn'](event, {
+    event,
+    model_id: modelId,
+    stage: mode,
+    tool: name,
+    tool_call_id: toolCallId,
+    ...(job_id && { job_id }),
+    model_trace_id: resolveCurrentSpan()?.traceId,
+    outcome,
+    rawJson,
+    repaired: repaired && valid,
+    bytes: Buffer.byteLength(input),
+    ...(!valid && { error_code: 'TOOL_INPUT_INVALID', error_type: 'ToolInputError' }),
+  });
   return outcome === 'valid' ? output : input;
 }

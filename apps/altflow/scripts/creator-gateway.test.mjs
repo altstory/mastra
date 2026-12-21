@@ -13,6 +13,7 @@ import { creatorOutputLanguage } from '../src/mastra/agents/creator-output-langu
 import { internalReferencePolicy } from '../src/mastra/agents/internal-reference-policy.ts';
 import { protectConversationResponses } from '../src/mastra/agents/reference-visibility.ts';
 import { createAltFlowAuth } from '../src/mastra/altflow-auth.ts';
+import { requestLogging } from '../src/mastra/application-log.ts';
 import { CREATOR_MEMORY_OPTIONS } from '../src/mastra/context-memory.ts';
 import { creatorAllowance } from '../src/mastra/creator-meter.ts';
 import { ModelHubGateway } from '../src/mastra/modelhub-gateway.ts';
@@ -163,7 +164,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
     server: {
       auth: accounts.auth,
       apiRoutes: routes,
-      middleware: [creatorOperationCancellation(accounts, db), protectConversationResponses],
+      middleware: [requestLogging, creatorOperationCancellation(accounts, db), protectConversationResponses],
     },
   });
   await new MastraServer({ mastra, app, prefix: '/api', customApiRoutes: routes }).init();
@@ -319,8 +320,15 @@ test('signed creator admission, native thread delivery and billed model usage sh
     try {
       const accepted = await send();
       await assertStatus(accepted, 200);
+      assert.match(accepted.headers.get('x-request-id'), /^[a-f0-9-]{36}$/);
       const result = await accepted.json();
       assert.ok(result.runId);
+      assert.equal(result.logTraceId, undefined);
+      const saved = await db.execute({
+        sql: 'SELECT receipt FROM creator_gateway_receipts WHERE id=?',
+        args: [operationId],
+      });
+      assert.match(JSON.parse(saved.rows[0].receipt).logTraceId, /^[a-f0-9]{32}$/);
       await until(() => streamed.includes(firstFragment));
       await until(() => streamed.includes('她沿着走廊往前走'));
       assert.ok(!streamed.includes('都已经走过长桥'));

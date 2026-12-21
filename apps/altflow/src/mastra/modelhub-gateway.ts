@@ -1,13 +1,15 @@
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import { classifyProviderError } from '@mastra/core/error';
 import { MastraModelGateway } from '@mastra/core/llm';
 import type { ProviderConfig } from '@mastra/core/llm';
 import { resolveCurrentSpan, SpanType } from '@mastra/core/observability';
 import { wrapLanguageModel } from 'ai';
 import { z } from 'zod';
+import { isTransportFailure } from './agents/output-recovery';
 import { markReferencePrompt, referenceOutputGuard } from './agents/reference-output';
 import type { GuardEvent } from './agents/reference-output';
 import { checkedToolCallInput } from './agents/tool-input-boundary';
-import { applicationLogger } from './application-log';
+import { applicationLogger, logIds } from './application-log';
 import { chatOutputLimit, contextPolicy } from './context-policy.ts';
 import { creatorMeterContext, fetchMeteredCreatorModel } from './creator-meter';
 import { fetchWithProgressTimeout } from './model-progress-timeout';
@@ -402,7 +404,7 @@ export class ModelHubGateway extends MastraModelGateway {
         };
         const meter = creatorMeterContext.getStore();
         if (meter) {
-          const traceId = resolveCurrentSpan()?.traceId;
+          const traceId = resolveCurrentSpan()?.traceId ?? meter.traceId;
           body.user = meter.userId;
           body.metadata = {
             ...body.metadata,
@@ -466,40 +468,100 @@ export class ModelHubGateway extends MastraModelGateway {
     });
     const rawModel = provider.chatModel(modelId);
     const model = purpose === 'chat' ? wrapLanguageModel({ model: rawModel, middleware: taggedReasoning }) : rawModel;
-    const finishLogger = () => {
-      const operationId = creatorMeterContext.getStore()?.operationId;
-      const traceId = resolveCurrentSpan()?.traceId;
-      return (
-        { finishReason, usage }: Pick<Generation, 'finishReason' | 'usage'>,
-        discardedTools: Array<{ name: string; argumentBytes: number }> = [],
-        mode = 'compatible',
-      ) => {
-        applicationLogger.info('model.call.completed', {
-          event: 'model.call.completed',
-          job_id: operationId,
-          trace_id: traceId,
-          model_id: modelId,
-          operation: purpose,
-          finish_reason: finishReason.unified,
-          stage: mode,
-          discarded_tools: discardedTools.length,
-          input_tokens: usage.inputTokens.total,
-          output_tokens: usage.outputTokens.total,
-          outcome: finishReason.unified === 'error' ? 'failure' : 'success',
-        });
+    const callLog = () => {
+      const meter = creatorMeterContext.getStore();
+      const ids = logIds();
+      const nativeTrace = resolveCurrentSpan()?.traceId;
+      const trace_id = meter?.traceId ?? ids.trace_id ?? nativeTrace;
+      const common = {
+        ...ids,
+        trace_id,
+        ...(nativeTrace && nativeTrace !== trace_id && { model_trace_id: nativeTrace }),
+        job_id: meter?.operationId ?? ids.job_id,
+        generation_id: ids.generation_id ?? meter?.generationId,
+        model_id: modelId,
+        operation: purpose,
       };
-    };
-    const guardLogger = () => {
-      const operationId = creatorMeterContext.getStore()?.operationId;
-      const traceId = resolveCurrentSpan()?.traceId;
-      return (_event: GuardEvent) =>
+      const start = performance.now();
+      let logged = false;
+      function finish(
+        result?: Pick<Generation, 'finishReason' | 'usage'>,
+        discarded: string[] = [],
+        stage = 'compatible',
+        error?: unknown,
+      ) {
+        if (logged) return;
+        logged = true;
+        const reason = result?.finishReason.unified ?? 'error';
+        const data = {
+          ...common,
+          stage,
+          finish_reason: reason,
+          discarded_tools: discarded.length,
+          duration_ms: Math.round(performance.now() - start),
+          input_tokens: result?.usage.inputTokens.total,
+          output_tokens: result?.usage.outputTokens.total,
+        };
+        for (const tool of discarded)
+          applicationLogger.warn('tool.input.checked', {
+            ...common,
+            event: 'tool.input.checked',
+            stage,
+            tool,
+            outcome: 'truncated',
+            error_code: 'TOOL_INPUT_TRUNCATED',
+            error_type: 'ToolInputError',
+          });
+        if (reason !== 'error') {
+          applicationLogger.info('model.call.completed', {
+            ...data,
+            event: 'model.call.completed',
+            outcome: 'success',
+          });
+          return;
+        }
+        if (error instanceof Error && error.name === 'AbortError') {
+          applicationLogger.info('model.call.cancelled', {
+            ...data,
+            event: 'model.call.cancelled',
+            outcome: 'cancelled',
+          });
+          return;
+        }
+        const failure = error && typeof error === 'object' ? error : {};
+        const status =
+          'statusCode' in failure && typeof failure.statusCode === 'number' ? failure.statusCode : undefined;
+        const retryable =
+          isTransportFailure(failure) ||
+          classifyProviderError(failure) === 'rate_limited' ||
+          ('isRetryable' in failure && failure.isRetryable === true) ||
+          status === 429 ||
+          (status !== undefined && status >= 500);
+        const rejected = status !== undefined && status >= 400 && status < 500;
+        applicationLogger[retryable || rejected ? 'warn' : 'error']('model.call.failed', {
+          ...data,
+          event: 'model.call.failed',
+          http_status: status,
+          error,
+          error_type: 'ModelError',
+          error_code: retryable
+            ? 'MODEL_UPSTREAM_RETRYABLE'
+            : rejected
+              ? 'MODEL_REQUEST_REJECTED'
+              : 'MODEL_CALL_FAILED',
+          outcome: 'failure',
+        });
+      }
+      function fail(error: unknown) {
+        finish(undefined, [], undefined, error);
+      }
+      const guard = (_event: GuardEvent) =>
         applicationLogger.warn('model.reference.recovered', {
+          ...common,
           event: 'model.reference.recovered',
-          job_id: operationId,
-          trace_id: traceId,
-          model_id: modelId,
           outcome: 'retry',
         });
+      return { finish, fail, guard };
     };
     return {
       specificationVersion: model.specificationVersion,
@@ -507,108 +569,112 @@ export class ModelHubGateway extends MastraModelGateway {
       modelId: model.modelId,
       supportedUrls: model.supportedUrls,
       doGenerate: async (options: Parameters<ChatModel['doGenerate']>[0]) => {
-        const logFinish = finishLogger();
-        const prompt = purpose === 'chat' ? markReferencePrompt(options.prompt) : options.prompt;
-        const result = await model.doGenerate({ ...options, prompt: nativeToolImages(prompt) });
-        logFinish(
-          result,
-          purpose === 'chat' && result.finishReason.unified === 'length'
-            ? result.content.flatMap(part =>
-                part.type === 'tool-call'
-                  ? [{ name: part.toolName, argumentBytes: Buffer.byteLength(part.input) }]
-                  : [],
-              )
-            : [],
-          result.response?.headers?.['x-modelhub-tool-mode'],
-        );
-        const settled =
-          purpose === 'chat' && result.finishReason.unified === 'length'
-            ? { ...result, content: result.content.filter(part => part.type !== 'tool-call') }
-            : purpose === 'chat'
-              ? {
-                  ...result,
-                  content: await Promise.all(
-                    result.content.map(async part =>
-                      part.type === 'tool-call'
-                        ? {
-                            ...part,
-                            input: await checkedToolCallInput(
-                              part.input,
-                              part.toolName,
-                              options.tools?.find(
-                                (tool): tool is Extract<typeof tool, { type: 'function' }> =>
-                                  tool.type === 'function' && tool.name === part.toolName,
-                              )?.inputSchema,
-                              part.toolCallId,
-                              modelId,
-                              result.response?.headers?.['x-modelhub-tool-mode'],
-                            ),
-                          }
-                        : part,
-                    ),
-                  ),
-                }
-              : result;
-        return (purpose === 'chat' && referenceOutputGuard(prompt, guardLogger())?.generate(settled)) || settled;
-      },
-      doStream: async (options: Parameters<ChatModel['doStream']>[0]) => {
-        const logFinish = finishLogger();
-        const prompt = purpose === 'chat' ? markReferencePrompt(options.prompt) : options.prompt;
-        const result = await model.doStream({ ...options, prompt: nativeToolImages(prompt) });
-        const pending: StreamPart[] = [];
-        const inputs = new Map<string, { name: string; argumentBytes: number }>();
-        const settled = {
-          ...result,
-          stream: result.stream.pipeThrough(
-            new TransformStream<StreamPart, StreamPart>({
-              async transform(part, controller) {
-                if (part.type === 'tool-input-start') inputs.set(part.id, { name: part.toolName, argumentBytes: 0 });
-                if (part.type === 'tool-input-delta') {
-                  const input = inputs.get(part.id);
-                  if (input) input.argumentBytes += Buffer.byteLength(part.delta);
-                }
-                if (part.type === 'tool-call' && !inputs.has(part.toolCallId))
-                  inputs.set(part.toolCallId, { name: part.toolName, argumentBytes: Buffer.byteLength(part.input) });
-                if (purpose === 'chat' && (part.type === 'tool-call' || part.type === 'tool-input-end')) {
-                  pending.push(part);
-                  return;
-                }
-                if (part.type === 'finish') {
-                  logFinish(
-                    part,
-                    purpose === 'chat' && part.finishReason.unified === 'length' ? [...inputs.values()] : [],
-                    result.response?.headers?.['x-modelhub-tool-mode'],
-                  );
-                  inputs.clear();
-                  if (part.finishReason.unified === 'stop' || part.finishReason.unified === 'tool-calls') {
-                    for (const call of pending)
-                      controller.enqueue(
-                        call.type === 'tool-call'
+        const log = callLog();
+        try {
+          const prompt = purpose === 'chat' ? markReferencePrompt(options.prompt) : options.prompt;
+          const result = await model.doGenerate({ ...options, prompt: nativeToolImages(prompt) });
+          const settled =
+            purpose === 'chat' && result.finishReason.unified === 'length'
+              ? { ...result, content: result.content.filter(part => part.type !== 'tool-call') }
+              : purpose === 'chat'
+                ? {
+                    ...result,
+                    content: await Promise.all(
+                      result.content.map(async part =>
+                        part.type === 'tool-call'
                           ? {
-                              ...call,
+                              ...part,
                               input: await checkedToolCallInput(
-                                call.input,
-                                call.toolName,
+                                part.input,
+                                part.toolName,
                                 options.tools?.find(
                                   (tool): tool is Extract<typeof tool, { type: 'function' }> =>
-                                    tool.type === 'function' && tool.name === call.toolName,
+                                    tool.type === 'function' && tool.name === part.toolName,
                                 )?.inputSchema,
-                                call.toolCallId,
+                                part.toolCallId,
                                 modelId,
                                 result.response?.headers?.['x-modelhub-tool-mode'],
                               ),
                             }
-                          : call,
-                      );
+                          : part,
+                      ),
+                    ),
                   }
-                  pending.length = 0;
+                : result;
+          const response =
+            (purpose === 'chat' && referenceOutputGuard(prompt, log.guard)?.generate(settled)) || settled;
+          log.finish(
+            result,
+            purpose === 'chat' && result.finishReason.unified === 'length'
+              ? result.content.flatMap(part => (part.type === 'tool-call' ? [part.toolName] : []))
+              : [],
+            result.response?.headers?.['x-modelhub-tool-mode'],
+          );
+          return response;
+        } catch (error) {
+          log.fail(error);
+          throw error;
+        }
+      },
+      doStream: async (options: Parameters<ChatModel['doStream']>[0]) => {
+        const log = callLog();
+        try {
+          const prompt = purpose === 'chat' ? markReferencePrompt(options.prompt) : options.prompt;
+          const result = await model.doStream({ ...options, prompt: nativeToolImages(prompt) });
+          const pending: StreamPart[] = [];
+          const inputs = new Map<string, string>();
+          const transform = new TransformStream<StreamPart, StreamPart>({
+            async transform(part, controller) {
+              if (part.type === 'error') log.fail(part.error);
+              if (part.type === 'tool-input-start') inputs.set(part.id, part.toolName);
+              if (part.type === 'tool-call') inputs.set(part.toolCallId, part.toolName);
+              if (purpose === 'chat' && (part.type === 'tool-call' || part.type === 'tool-input-end')) {
+                pending.push(part);
+                return;
+              }
+              if (part.type === 'finish') {
+                if (part.finishReason.unified === 'stop' || part.finishReason.unified === 'tool-calls') {
+                  for (const call of pending)
+                    controller.enqueue(
+                      call.type === 'tool-call'
+                        ? {
+                            ...call,
+                            input: await checkedToolCallInput(
+                              call.input,
+                              call.toolName,
+                              options.tools?.find(
+                                (tool): tool is Extract<typeof tool, { type: 'function' }> =>
+                                  tool.type === 'function' && tool.name === call.toolName,
+                              )?.inputSchema,
+                              call.toolCallId,
+                              modelId,
+                              result.response?.headers?.['x-modelhub-tool-mode'],
+                            ),
+                          }
+                        : call,
+                    );
                 }
-                controller.enqueue(part);
-              },
-            }),
-          ),
-        };
-        return (purpose === 'chat' && referenceOutputGuard(prompt, guardLogger())?.stream(settled)) || settled;
+                log.finish(
+                  part,
+                  purpose === 'chat' && part.finishReason.unified === 'length' ? [...inputs.values()] : [],
+                  result.response?.headers?.['x-modelhub-tool-mode'],
+                );
+                inputs.clear();
+                pending.length = 0;
+              }
+              controller.enqueue(part);
+            },
+            flush() {
+              log.fail({ code: 'INCOMPLETE_STREAM' });
+            },
+          });
+          void result.stream.pipeTo(transform.writable).catch(log.fail);
+          const settled = { ...result, stream: transform.readable };
+          return (purpose === 'chat' && referenceOutputGuard(prompt, log.guard)?.stream(settled)) || settled;
+        } catch (error) {
+          log.fail(error);
+          throw error;
+        }
       },
     };
   }

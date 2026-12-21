@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { DuckDBStore } from '@mastra/duckdb';
 import { ObservabilityStoragePostgresVNext } from '@mastra/pg';
 import type pg from 'pg';
+import { applicationLogger } from '../application-log';
 import type { Signal } from './config';
 import { schemaName, signals } from './config';
 import { ensure } from './maintenance';
@@ -98,7 +99,8 @@ export async function importLegacy(pool: pg.Pool, db: pg.PoolClient, path: strin
       ),
     );
     const progress = (stage: Signal) => {
-      if (process.env.ALTFLOW_TRACE_IMPORT_PROGRESS === '1') console.log(JSON.stringify({ stage, ...totals }));
+      if (process.env.ALTFLOW_TRACE_IMPORT_PROGRESS === '1')
+        applicationLogger.info('trace.import.progress', { event: 'trace.import.progress', stage, result: totals });
     };
     const ids = await legacy.db.query<{ traceId: string; n: number }>(
       'SELECT traceId,count(distinct spanId) n FROM span_events GROUP BY traceId ORDER BY min(timestamp)',

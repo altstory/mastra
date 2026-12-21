@@ -83,70 +83,40 @@ test('text after a closed object that is not more properties is never turned int
   }
 });
 
-function captureWarnings(run) {
-  const lines = [];
-  const original = console.warn;
-  console.warn = line => lines.push(String(line));
-  try {
-    return { result: run(), lines };
-  } finally {
-    console.warn = original;
-  }
-}
-
-test('unrepairable input is logged once with a bounded snippet and returned unchanged', () => {
-  const body = '甲'.repeat(500);
-  const hopeless = `{"title":"T","question":"${body}" @@ "options":[${'x'.repeat(500)}`;
-  const { result, lines } = captureWarnings(() => repairToolCallInput(`[1,${hopeless}`, 'ask_user'));
-  assert.equal(result, `[1,${hopeless}`);
-  assert.equal(lines.length, 1);
-  assert.ok(lines[0].startsWith('[altflow tool-repair] '));
-  const log = JSON.parse(lines[0].slice('[altflow tool-repair] '.length));
-  assert.equal(log.tool, 'ask_user');
-  assert.equal(log.inputLength, hopeless.length + 3);
-  assert.equal(typeof log.error, 'string');
-  assert.ok(log.snippet.length <= 200 || (log.head.length <= 100 && log.tail.length <= 100));
-  assert.ok(lines[0].length < 1200, 'never logs the whole input');
-  assert.ok(!/[甲T@]|title|question|options/u.test(lines[0]), 'never logs user text, only JSON structure');
-  assert.match(log.snippet ?? log.head, /^[{}[\]:,"\\\sx]+$/u);
-});
-
-test('valid, repaired and empty input produce no log line', () => {
-  const { lines } = captureWarnings(() => {
-    repairToolCallInput('{"a":1}', 'ask_user');
-    repairToolCallInput('{"a":1,}', 'ask_user');
-    repairToolCallInput('', 'ask_user');
-    repairToolCallInput('   ', 'ask_user');
-  });
-  assert.deepEqual(lines, []);
-});
-
-test('a non-object payload is logged without a position', () => {
-  const { result, lines } = captureWarnings(() => repairToolCallInput('[1,2,3]'));
-  assert.equal(result, '[1,2,3]');
-  assert.equal(lines.length, 1);
-  assert.match(lines[0], /not a JSON object/);
-});
-
-test('arguments that were cut off are repaired and logged with the structure around the cut', () => {
+test('repair diagnostics omit tool arguments and only report malformed or truncated input', async () => {
+  const { execFileSync } = await import('node:child_process');
   const cut = '{"context":"甲乙丙","options":[{"label":"丁"}],"previewId":';
-  const { result, lines } = captureWarnings(() => repairToolCallInput(cut, 'ask_user'));
-  assert.deepEqual(JSON.parse(result), { context: '甲乙丙', options: [{ label: '丁' }], previewId: null });
-  assert.equal(lines.length, 1);
-  const log = JSON.parse(lines[0].slice('[altflow tool-repair] '.length));
-  assert.equal(log.outcome, 'truncated');
-  assert.equal(log.tool, 'ask_user');
-  assert.equal(log.inputLength, cut.length);
-  assert.ok(!/[甲乙丙丁]|context|options|label|previewId/u.test(lines[0]), 'never logs user text or key names');
-  assert.match(log.snippet ?? log.tail, /"x+":$/u);
-});
-
-test('repaired input that was not cut off stays silent', () => {
-  const { lines } = captureWarnings(() => {
-    repairToolCallInput('{"a":1,}', 'ask_user');
-    repairToolCallInput('{"a":"x" "b":2}', 'ask_user');
+  const hopeless = '[1,{"private":"SENSITIVE_FIXTURE_CONTENT" @@ ';
+  const logs = execFileSync(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      '--input-type=module',
+      '-e',
+      "import {repairToolCallInput} from './src/mastra/agents/tool-call-repair.ts';for(const input of JSON.parse(process.argv[1]))repairToolCallInput(input,'ask_user');",
+      JSON.stringify(['', '   ', '{"a":1}', '{"a":1,}', '{"a":"x" "b":2}', hopeless, '[1,2,3]', cut]),
+    ],
+    { encoding: 'utf8', cwd: new URL('../', import.meta.url) },
+  );
+  assert.doesNotMatch(logs, /甲乙丙|previewId|SENSITIVE_FIXTURE_CONTENT|private/);
+  const rows = logs
+    .trim()
+    .split('\n')
+    .map(line => JSON.parse(line));
+  assert.deepEqual(
+    rows.map(row => row.outcome),
+    ['unrepairable', 'unrepairable', 'truncated'],
+  );
+  assert.ok(rows.every(row => row.level === 'warn' && row.tool === 'ask_user' && row.message && row.error_code));
+  assert.equal(rows[2].bytes, Buffer.byteLength(cut));
+  assert.equal(repairToolCallInput(hopeless), hopeless);
+  assert.equal(repairToolCallInput('[1,2,3]'), '[1,2,3]');
+  assert.deepEqual(JSON.parse(repairToolCallInput(cut)), {
+    context: '甲乙丙',
+    options: [{ label: '丁' }],
+    previewId: null,
   });
-  assert.deepEqual(lines, []);
 });
 
 test('a property written without a colon or quotes keeps its text up to the next property', () => {

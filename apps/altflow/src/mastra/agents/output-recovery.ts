@@ -8,6 +8,7 @@ import type {
 } from '@mastra/core/processors';
 import { StreamErrorRetryProcessor } from '@mastra/core/processors';
 import { z } from 'zod';
+import { applicationLogger } from '../application-log';
 
 const tag = 'altflow-output-recovery';
 const eventType = 'data-creator-output-recovery';
@@ -27,6 +28,23 @@ const recoverySchema = z.object({
   reason: z.enum(['output-limit', 'rate-limit', 'transport']).optional(),
 });
 type Recovery = z.infer<typeof recoverySchema>;
+
+function logRecovery(next: Recovery, step: number, finish_reason?: string) {
+  const event = 'model.recovery';
+  const failed = next.status === 'exhausted';
+  const success = next.status === 'recovered';
+  applicationLogger[failed ? 'error' : success ? 'info' : 'warn'](event, {
+    event,
+    generation_id: next.runId,
+    step,
+    attempt: next.attempt,
+    stage: next.status,
+    operation: next.reason,
+    finish_reason,
+    outcome: failed ? 'failure' : success ? 'success' : 'retry',
+    ...(failed && { error_code: 'MODEL_RECOVERY_EXHAUSTED', error_type: 'ModelRecoveryError' }),
+  });
+}
 
 function latestRecovery(messages: MastraDBMessage[], runId: string | undefined) {
   for (const message of [...messages].reverse()) {
@@ -55,7 +73,7 @@ type LowerReasoning = (modelId: string, level: string | undefined, notches: numb
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-function isTransportFailure(error: unknown) {
+export function isTransportFailure(error: unknown) {
   if (!isRecord(error)) return false;
   return (
     ['UPSTREAM_IDLE_TIMEOUT', 'UPSTREAM_STREAM_ERROR', 'INCOMPLETE_STREAM'].includes(String(error.code)) ||
@@ -154,7 +172,7 @@ If a presentation or question was too long, make a concise preview or reference 
     };
     args.state.recovery = next;
     await args.writer?.custom({ type: eventType, data: next });
-    console.info('[altflow recovery] ' + JSON.stringify({ ...next, step: args.stepNumber }));
+    logRecovery(next, args.stepNumber);
     return retry;
   }
 
@@ -184,9 +202,7 @@ If a presentation or question was too long, make a concise preview or reference 
     if (next) {
       args.state.recovery = next;
       await args.writer?.custom({ type: eventType, data: next });
-      console.info(
-        '[altflow recovery] ' + JSON.stringify({ ...next, step: args.stepNumber, finishReason: args.finishReason }),
-      );
+      logRecovery(next, args.stepNumber, args.finishReason);
     }
     return args.messageList;
   }

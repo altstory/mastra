@@ -15,6 +15,8 @@ type Usage = { inputTokens: number; outputTokens: number; cacheReadTokens: numbe
 export interface CreatorMeter {
   db: SqlClient;
   operationId: string;
+  traceId?: string;
+  generationId?: string;
   userId: string;
   projectId: string;
   conversationId: string;
@@ -114,6 +116,7 @@ export async function claimCreatorCall(
         applicationLogger.warn('creator.billing.retry', {
           event: 'creator.billing.retry',
           job_id: operationId,
+          ...(context.traceId && { trace_id: context.traceId }),
           error_code: 'USAGE_RECONCILIATION_PENDING',
           outcome: 'retry',
         });

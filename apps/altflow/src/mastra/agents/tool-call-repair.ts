@@ -1,4 +1,5 @@
 import { jsonrepair } from 'jsonrepair';
+import { applicationLogger } from '../application-log';
 
 const callTokens = /<\|[^|]*\|>\s*/g;
 const isObject = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -116,43 +117,16 @@ function addMissingColons(text: string) {
   return undefined;
 }
 
-const snippetRadius = 100;
-
-/** Keeps only JSON punctuation and whitespace so the log shows where the structure broke without any user text. */
-const structureOnly = (text: string) => text.replace(/[^{}[\]:,"\\\s]/gu, 'x');
-
-/** One diagnostic line for arguments that were cut off or could not be parsed; never throws and never logs user text. */
-function logToolInput(
-  outcome: 'unrepairable' | 'truncated',
-  toolName: string | undefined,
-  input: string,
-  text: string,
-) {
-  try {
-    if (!input.trim()) return;
-    let error = 'parsed but is not a JSON object';
-    try {
-      JSON.parse(text);
-    } catch (cause) {
-      // V8 messages quote the offending token and a slice of the input; mask both.
-      error = (cause instanceof Error ? cause.message : String(cause))
-        .replace(/token '(.+?)'/u, (_, token: string) => `token '${structureOnly(token)}'`)
-        .replace(/, (?:\.\.\.)?".*"(?:\.\.\.)? is not valid JSON$/su, ' is not valid JSON');
-    }
-    const position = /position (\d+)/.exec(error)?.[1];
-    const at = position === undefined ? undefined : Number(position);
-    const around =
-      at !== undefined && at <= text.length
-        ? { position: at, snippet: structureOnly(text.slice(Math.max(0, at - snippetRadius), at + snippetRadius)) }
-        : text.length <= snippetRadius * 2
-          ? { snippet: structureOnly(text) }
-          : { head: structureOnly(text.slice(0, snippetRadius)), tail: structureOnly(text.slice(-snippetRadius)) };
-    console.warn(
-      `[altflow tool-repair] ${JSON.stringify({ outcome, tool: toolName, inputLength: input.length, error, ...around })}`,
-    );
-  } catch {
-    // diagnostics must never affect the tool call
-  }
+function logToolInput(outcome: 'truncated' | 'unrepairable', tool: string | undefined, input: string) {
+  if (!input.trim()) return;
+  applicationLogger.warn('tool.input.repair', {
+    event: 'tool.input.repair',
+    tool,
+    outcome,
+    bytes: Buffer.byteLength(input),
+    error_code: outcome === 'truncated' ? 'TOOL_INPUT_TRUNCATED' : 'TOOL_INPUT_MALFORMED',
+    error_type: 'ToolInputError',
+  });
 }
 
 /** Returns a valid JSON object string for malformed tool-call arguments, or the original input when it cannot be repaired. */
@@ -169,12 +143,12 @@ export function repairToolCallInput(input: string, toolName?: string) {
   try {
     const repaired = jsonrepair(cleaned);
     if (parsesAsObject(repaired)) {
-      if (cutOff) logToolInput('truncated', toolName, input, cleaned);
+      if (cutOff) logToolInput('truncated', toolName, input);
       return repaired;
     }
   } catch {
     // fall through to the diagnostic below
   }
-  logToolInput('unrepairable', toolName, input, cleaned);
+  logToolInput('unrepairable', toolName, input);
   return input;
 }

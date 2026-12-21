@@ -12,6 +12,7 @@ import {
 import type { MemoryStorage } from '@mastra/core/storage';
 import { z } from 'zod';
 import { collaboratorLocaleKey, creatorLocaleKey } from '../agents/creator-output-language';
+import { withGeneration } from '../application-log';
 import { creatorMeterContext, trackCreatorBackground } from '../creator-meter';
 import type { SubagentStore, Child, Mail, Tree } from './store';
 
@@ -349,32 +350,36 @@ export class SubagentRuntime {
       // idle wake creates missing threads, so recheck the durable owner first.
       const thread = await this.options.memory.getThreadById({ threadId: actor.root });
       if (!thread || thread.resourceId !== actor.resourceId || this.closed) return;
-      const delivery = await root.agent.sendSignal(
-        {
-          id: mail.id,
-          type: 'notification',
-          tagName: 'subagent',
-          contents: `${mail.sender}: ${mail.contents}`,
-        },
-        {
-          threadId: actor.root,
-          resourceId: actor.resourceId,
-          ifIdle: {
-            streamOptions: {
-              abortSignal: controller.signal,
-              requestContext: root.actor.context,
-              ...(root.model ? { model: root.model } : {}),
-              ...(root.reasoningLevel
-                ? {
-                    providerOptions: {
-                      altflow: { reasoningLevel: root.reasoningLevel },
-                    },
-                  }
-                : {}),
-              memory: { thread: actor.root, resource: actor.resourceId },
+      const runId = randomUUID();
+      const delivery = await withGeneration(runId, () =>
+        root.agent.sendSignal(
+          {
+            id: mail.id,
+            type: 'notification',
+            tagName: 'subagent',
+            contents: `${mail.sender}: ${mail.contents}`,
+          },
+          {
+            threadId: actor.root,
+            resourceId: actor.resourceId,
+            ifIdle: {
+              streamOptions: {
+                runId,
+                abortSignal: controller.signal,
+                requestContext: root.actor.context,
+                ...(root.model ? { model: root.model } : {}),
+                ...(root.reasoningLevel
+                  ? {
+                      providerOptions: {
+                        altflow: { reasoningLevel: root.reasoningLevel },
+                      },
+                    }
+                  : {}),
+                memory: { thread: actor.root, resource: actor.resourceId },
+              },
             },
           },
-        },
+        ),
       );
       const accepted = await delivery.accepted;
       if (accepted.action === 'wake') {
@@ -458,23 +463,27 @@ export class SubagentRuntime {
         child.generation === 1
           ? child.prompt
           : `Original task: ${child.prompt}\nContinue from the saved conversation. Check completed work before repeating actions. Read new messages from your collaborators.`;
-      const stream = await agent.stream(prompt, {
-        requestContext: childContext(actor, child.locale),
-        // The child view reads stored messages while the agent is still running.
-        savePerStep: true,
-        memory: { thread: id, resource: childResource(actor) },
-        abortSignal: controller.signal,
-        onStepFinish: async step => {
-          await recordUsage(step.usage, false);
-        },
-        ...(child.reasoningLevel
-          ? {
-              providerOptions: {
-                altflow: { reasoningLevel: child.reasoningLevel },
-              },
-            }
-          : {}),
-      });
+      const runId = randomUUID();
+      const stream = await withGeneration(runId, () =>
+        agent.stream(prompt, {
+          runId,
+          requestContext: childContext(actor, child.locale),
+          // The child view reads stored messages while the agent is still running.
+          savePerStep: true,
+          memory: { thread: id, resource: childResource(actor) },
+          abortSignal: controller.signal,
+          onStepFinish: async step => {
+            await recordUsage(step.usage, false);
+          },
+          ...(child.reasoningLevel
+            ? {
+                providerOptions: {
+                  altflow: { reasoningLevel: child.reasoningLevel },
+                },
+              }
+            : {}),
+        }),
+      );
       await stream.consumeStream();
       if (stream.status === 'suspended')
         throw new SubagentError('CHILD_SUSPENDED', 'Ask the lead to handle user approval before continuing.');

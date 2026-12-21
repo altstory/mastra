@@ -24,23 +24,36 @@ function rowOf(model, mode, tool) {
 }
 for await (const line of createInterface({ input: process.stdin })) {
   const match = /\[altflow (tool-input|modelhub|tool-recovery)\] (\{.*\})/.exec(line);
-  if (!match) continue;
+  if (!match && !line.startsWith('{')) continue;
   let event;
   try {
-    event = JSON.parse(match[2]);
+    event = JSON.parse(match ? match[2] : line);
   } catch {
     continue;
   }
   if (!event || typeof event !== 'object') continue;
-  const { modelId, mode, tool, operationId, toolCallId } = event;
-  if (match[1] === 'tool-recovery') {
-    const key = JSON.stringify([event.runId, tool, event.calls?.[0] ?? event.call]);
+  const kind =
+    match?.[1] ?? { 'tool.input.checked': 'tool-input', 'tool.input.recovery': 'tool-recovery' }[event.event];
+  if (!kind) continue;
+  const {
+    modelId = event.model_id,
+    mode = event.stage,
+    tool,
+    operationId = event.job_id,
+    toolCallId = event.tool_call_id,
+  } = event;
+  if (kind === 'tool-recovery') {
+    const key = JSON.stringify([
+      event.runId ?? event.generation_id,
+      tool,
+      event.calls?.[0] ?? event.call ?? toolCallId,
+    ]);
     if (!recoveries.has(key) || recoveries.get(key).status === 'retrying')
-      recoveries.set(key, { tool, status: event.status });
+      recoveries.set(key, { tool, status: event.status ?? event.stage });
     continue;
   }
   if (!modelId || !mode) continue;
-  if (match[1] === 'modelhub') {
+  if (kind === 'modelhub') {
     for (const dropped of event.discardedTools ?? []) {
       const row = rowOf(modelId, mode, dropped.name);
       row.attempts++;
@@ -55,6 +68,10 @@ for await (const line of createInterface({ input: process.stdin })) {
   }
   const row = rowOf(modelId, mode, tool);
   row.attempts++;
+  if (event.outcome === 'truncated') {
+    row.truncated++;
+    continue;
+  }
   if (event.rawJson) row.rawJson++;
   if (event.outcome === 'valid') {
     row.valid++;

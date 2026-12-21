@@ -380,10 +380,10 @@ Agent 文件工具复用 Mastra 的 ThreadStateFileReadTracker。读取正文后
 
 应用复用 @mastra/loggers 的 PinoLogger，输出单行 JSON 到 stdout，由现有 Docker / LoongCollector 转发 SLS。配置 ALTFLOW_ENV=dev 或 prod；默认等级 info，ALTFLOW_LOG_LEVEL=debug 用于临时诊断。未新增 SLS SDK、日志文件或云凭证。
 
-字段包括 UTC 毫秒 timestamp、字符串 level、service=altflow-agent、配置环境 env、固定 event 和 message。请求校验或生成 request_id，响应返回 x-request-id。模型和轮次复用 operation ID 为 job_id、执行 run ID 为 generation_id，保留已有 Trace ID；它们不互相替代。
+字段包括 UTC 毫秒 timestamp、字符串 level、service=altflow-agent、配置环境 env、固定 event 和 message。请求校验或生成 request_id，响应返回 x-request-id，包括通过独立签名鉴权的创作接口。入口生成内部 trace_id，随任务回执保存，审批和跨进程恢复后继续沿用；operation ID 为 job_id，执行 run ID 为 generation_id，协作唤醒开启新运行时更换 generation_id。模型原生 Trace 与业务链路不同时，额外记录 model_trace_id，保留两者关联。
 
-覆盖初始化、关闭、HTTP 响应建立、模型调用结果、轮次终态、归档、回收、容量预警、文件接口失败和账单待对账。HTTP duration_ms 只计算响应建立前耗时，SSE 不表示整轮结束。成功的 GET、OPTIONS、健康检查和订阅不逐次记录。可恢复备份、对账用 warn，操作中断与请求最终失败用 error；文件接口与 HTTP 边界共用去重标记。
+覆盖初始化、关闭、HTTP 响应建立、模型调用结果、轮次终态、归档、回收、容量预警、文件接口失败和账单待对账。HTTP duration_ms 只计算响应建立前耗时，SSE 不表示整轮结束。成功的 GET、OPTIONS、健康检查和订阅不逐次记录。可恢复备份、对账、模型请求拒绝和上游重试用 warn；重试耗尽、操作中断与请求最终失败用 error，取消用 info。每次模型调用只记一次结果，流错误帧、调用抛错和结束事件共享去重；操作终态按数据库实际状态更新记录，已完成任务不会因后续清理失败改为中断。文件接口与 HTTP 边界共用去重标记。
 
-只输出受限标识、分类和数值白名单。请求头、URL、body、prompt、工具参数、用户文档和异常 message/stack 不进入新日志。框架的未知动态 message 归一为 Framework diagnostic，错误保留异常类和稳定错误码。应用 logger 的 Observability 自动导出关闭，避免把未过滤的同一记录写入 DuckDB；Trace/span 导出仍保留。历史诊断 console 日志尚未全量迁移，不能视为所有依赖输出都已结构化。
+只输出受限标识、分类和数值白名单。请求头、URL、body、prompt、工具参数、用户文档和异常 message/stack 不进入新日志。框架的未知动态 message 归一为 Framework diagnostic，错误保留异常类和稳定错误码。应用 logger 的 Observability 自动导出关闭，避免把未过滤的同一记录写入 DuckDB；Trace/span 导出仍保留。工具校验与修复、输出恢复、流顺序诊断、草稿清理和 Trace 维护脚本均使用同一日志器；工具参数与异常正文不写入诊断日志。维护结果仅保留计数白名单，工具统计脚本兼容新 JSON 和旧日志。第三方依赖输出不能视为已全部结构化。
 
-application-log.test.mjs 使用真实 HTTP、子进程和 stdout 验证并发关联、合法 JSON、字段边界、内容排除和错误去重，替代旧 creator-route-failure.test.mjs 的 console mock 测试。上线需在 SLS 为 level/service/env/event/关联 ID/error_code 配置 JSON 解析和索引，再核实两台 ECS 四副本；本地测试不能证明 SLS 已完成解析。
+application-log.test.mjs 使用真实 HTTP、模型服务、子进程和 stdout 验证并发关联、合法 JSON、字段边界、内容排除和错误去重；creator-gateway.test.mjs 通过真实网关验证接纳、提问恢复、协作唤醒与取消。原 creator-route-failure.test.mjs 的 console mock 测试已由真实 HTTP 日志验收替代。上线需在 SLS 为 level/service/env/event/关联 ID/error_code 配置 JSON 解析和索引，再核实两台 ECS 四副本；本地测试不能证明 SLS 已完成解析。
