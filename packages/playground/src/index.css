@@ -2,6 +2,8 @@
 @import '../../playground-ui/src/index.css';
 @import '@mastra/playground-ui/sources.css';
 
+@source '../../playground-ui/src';
+
 @layer base {
   :root {
     --top-bar-height: 40px;
