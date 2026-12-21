@@ -122,6 +122,7 @@ Web 会话副本复用 Mastra `memory.copyThread()` 复制所选历史、工作�
 ## 验证
 
 - `pnpm --filter @internal/altflow typecheck`：配置与适配器类型。
+- 类型检查使用当前工作区依赖的 `dist/*.d.ts`。先完成开发依赖构建；`ALTFLOW_AGENT_RUNTIME_BUILD=1` 会跳过声明生成，仅用于运行镜像。不要将其他工作区的旧声明映射到检查配置，也不要通过关闭类型检查消除错误。
 - `pnpm --filter @internal/altflow test`：真实 AI SDK 通过本地 HTTP ModelHub 测试服务验证目录校验、模型路由、默认思考参数、刷新与故障缓存，以及真实 Agent + 临时 LibSQL 的压缩、恢复、工具配对、模型切换、取消和溢出重试；不调用付费模型。
 - 通用设置中的“繁忙时的发送行为”默认排队发送。Enter 和发送按钮遵循该选项，Cmd/Ctrl+Enter 使用另一行为；可切换为插话发送。普通用户的两种发送方式均由服务端检查会话归属。
 

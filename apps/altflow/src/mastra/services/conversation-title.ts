@@ -26,12 +26,15 @@ export async function generateConversationTitle(
   if (!memory || thread?.resourceId !== resourceId || (thread.title && thread.title !== '新会话')) return;
   const config = memory.getMergedThreadConfig().generateTitle;
   if (!config) return;
-  const title = await agent.generateTitleFromUserMessage({
+  const options: Parameters<Agent['generateTitleFromUserMessage']>[0] = {
     message: contents,
     requestContext,
-    model: typeof config === 'object' ? config.model : undefined,
-    instructions: typeof config === 'object' ? config.instructions : undefined,
-  });
+  };
+  if (typeof config === 'object') {
+    options.model = config.model;
+    options.instructions = config.instructions;
+  }
+  const title = await agent.generateTitleFromUserMessage(options);
   if (!title?.trim()) return;
   const current = await memory.getThreadById({ threadId });
   if (current?.resourceId === resourceId && current.title === thread.title)

@@ -40,6 +40,7 @@ test('displayed documents read the saved manuscript instead of a separately gene
       tool.id,
     );
     assert.equal(fromFile.error, undefined);
+    assert.deepEqual(fromFile.data.work.sections, []);
     const nested = validateToolInput(
       tool.inputSchema,
       {

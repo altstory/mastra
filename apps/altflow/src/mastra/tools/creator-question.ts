@@ -56,8 +56,8 @@ const questionFields = z.object({
 // suspended or recorded earlier replay arguments with an inline preview, so it is still accepted, validated and shown.
 const questionSchema = questionFields.extend({ preview: creativeWorkSchema.optional() });
 
-const validatedQuestionSchema = toStandardSchema(
-  questionSchema.superRefine((input, ctx) => {
+const validatedQuestionSchema = {
+  '~standard': questionSchema.superRefine((input, ctx) => {
     for (const field of ['question', 'title', 'context'] as const) {
       if (/^\s*string\s*=\s*["'](?:true|false)["']\s*>/u.test(input[field] ?? '')) {
         ctx.addIssue({
@@ -83,8 +83,8 @@ const validatedQuestionSchema = toStandardSchema(
       ctx.addIssue({ code: 'custom', path: ['selectionMode'], message: 'Selection mode requires options' });
     if ((input.options?.filter(option => option.recommended).length ?? 0) > 1)
       ctx.addIssue({ code: 'custom', path: ['options'], message: 'Recommend at most one option' });
-  }),
-);
+  })['~standard'],
+};
 
 function normalizeQuestion(input: unknown): unknown {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return input;
@@ -164,7 +164,7 @@ export function createCreatorQuestionTool(files?: { read(owner: string, path: st
       if (context?.agent?.resumeData !== undefined) {
         const validated = validateToolInput(questionInputSchema, input, 'ask_user');
         if (validated.error) return validated.error;
-        input = validated.data;
+        input = questionSchema.parse(validated.data);
       }
       if (input.previewId) {
         const shown = findShownWork(context?.agent, input.previewId);

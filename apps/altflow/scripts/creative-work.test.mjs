@@ -234,6 +234,12 @@ test('ask_user advertises only previewId to the model but still accepts and vali
   const ok = await schema.validate(replayed);
   assert.equal(ok.issues, undefined);
   assert.deepEqual(ok.value.preview, replayed.preview);
+  const document = await schema.validate({
+    ...replayed,
+    preview: { kind: 'document', title: 'Draft', markdown: '# Saved manuscript' },
+  });
+  assert.equal(document.issues, undefined);
+  assert.deepEqual(document.value.preview.sections, []);
   const bad = await schema.validate({ ...replayed, preview: { kind: 'excerpt', title: 'Draft' } });
   assert.ok(bad.issues?.length, 'an invalid inline preview is still rejected');
 });

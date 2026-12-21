@@ -66,7 +66,17 @@ export function createWorkflow<
     TRequestContextSchema,
     TStorageVersion
   >,
-) {
+): Workflow<
+  DefaultEngineType,
+  TSteps,
+  TWorkflowId,
+  InferSchemaOutput<TStateSchema>,
+  InferPublicSchema<TInputSchema>,
+  InferPublicSchema<TOutputSchema>,
+  InferPublicSchema<TInputSchema>,
+  InferWorkflowRequestContext<TRequestContextSchema>,
+  TStorageVersion
+> {
   // Any non-empty MASTRA_WORKERS, including `false` on the API process, marks a
   // split-worker deployment, where every process must pick the same engine.
   if (params.schedule !== undefined && process.env.MASTRA_WORKERS?.trim()) {

@@ -233,7 +233,7 @@ export function normalizeCreativeWork(work: unknown) {
   return decodeEncodedArrays(decodeJsonText(work, '{'));
 }
 
-const displayInputSchema = withInputNormalizer(toStandardSchema(displaySchema), input =>
+const displayInputSchema = withInputNormalizer({ '~standard': displaySchema['~standard'] }, input =>
   isRecord(input) ? { ...input, work: normalizeCreativeWork(input.work) } : input,
 );
 
@@ -250,8 +250,8 @@ export function shownWorkId(toolCallId: string) {
 export function createCreativeWorkTool(files?: { read(owner: string, path: string): Promise<Buffer> }) {
   const inputSchema = files
     ? withInputNormalizer(
-        toStandardSchema(
-          displaySchema.superRefine((input, ctx) => {
+        {
+          '~standard': displaySchema.superRefine((input, ctx) => {
             if (input.work.kind === 'document' && input.work.sourcePath && input.sourcePath !== input.work.sourcePath)
               ctx.addIssue({
                 code: 'custom',
@@ -267,8 +267,8 @@ export function createCreativeWorkTool(files?: { read(owner: string, path: strin
                 message:
                   '文档必须先保存；使用 {sourcePath: 保存返回的path, work: {kind: document, title: 标题}} 展示原文',
               });
-          }),
-        ),
+          })['~standard'],
+        },
         input => {
           if (!isRecord(input)) return input;
           const work = normalizeCreativeWork(input.work);
