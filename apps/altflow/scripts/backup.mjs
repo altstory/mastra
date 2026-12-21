@@ -1,8 +1,9 @@
 import './environment.mjs';
-import { mkdir, mkdtemp, open, rename, rm, stat, statfs } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { DuckDBStore } from '@mastra/duckdb';
 import OSS from 'ali-oss';
+import { compactCoolingDown } from '../src/mastra/backup/compact-policy.ts';
 import { BackupObjects, ossBackupObjects } from '../src/mastra/backup/objects.ts';
 import { compactTraces, restoreHotTraces } from '../src/mastra/backup/trace.ts';
 
@@ -53,6 +54,8 @@ async function compactDatabase(root, source, before, automatic) {
   const scratch = await mkdtemp(join(root, 'data/.trace-compact-'));
   try {
     const target = join(scratch, 'compacted.duckdb');
+    const cooldown = join(root, 'data/.trace-compact-no-gain.json');
+    let usedBytes;
     const live = new DuckDBStore({
       path: source,
       memoryLimit: env.ALTFLOW_BACKUP_COMPACT_MEMORY_LIMIT ?? env.ALTFLOW_TRACE_MEMORY_LIMIT ?? '1GB',
@@ -64,10 +67,23 @@ async function compactDatabase(root, source, before, automatic) {
         const [size] = await live.db.query('PRAGMA database_size');
         const reclaimable = Number(size.free_blocks) * Number(size.block_size);
         if (reclaimable < 256 * 1024 ** 2) return;
-        const needed = Number(size.used_blocks) * Number(size.block_size) + 64 * 1024 ** 2;
+        usedBytes = Number(size.used_blocks) * Number(size.block_size);
+        const previous = await readFile(cooldown, 'utf8')
+          .then(JSON.parse)
+          .catch(error => {
+            if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+            return undefined;
+          });
+        if (compactCoolingDown(previous, usedBytes)) {
+          console.info(
+            'Trace compaction skipped: previous attempt had no disk savings; retry after 7 days or 20% less live data',
+          );
+          return;
+        }
+        const needed = usedBytes + 64 * 1024 ** 2;
         const space = await statfs(root);
         if (space.bavail * space.bsize < needed) {
-          console.warn('[altflow backup] Not enough free space to compact Trace before startup');
+          console.warn('[altflow backup] Not enough free space for offline Trace compaction');
           return;
         }
       }
@@ -93,6 +109,11 @@ async function compactDatabase(root, source, before, automatic) {
     const after = await stat(target);
     if (after.blocks >= before.blocks) {
       console.info('Compaction did not reduce allocated bytes (%d)', before.blocks * 512);
+      if (automatic) {
+        const record = join(scratch, 'no-gain.json');
+        await writeFile(record, JSON.stringify({ at: Date.now(), usedBytes }), { mode: 0o600 });
+        await rename(record, cooldown);
+      }
     } else {
       const file = await open(target, 'r');
       try {
@@ -107,6 +128,7 @@ async function compactDatabase(root, source, before, automatic) {
       } finally {
         await parent.close();
       }
+      await rm(cooldown, { force: true });
       console.info('Trace disk bytes before %d and after %d', before.blocks * 512, after.blocks * 512);
     }
   } finally {

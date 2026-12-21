@@ -1,10 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
-import type { SqlClient } from './sql-client';
-
+import { applicationLogger } from './application-log';
 import type { CreatorBilling } from './creator-billing';
+
 import { productModelId } from './model-policy';
-import { fetchWithProgressTimeout, type ModelProgressTimeouts } from './model-progress-timeout';
+import type { ModelProgressTimeouts } from './model-progress-timeout';
+import { fetchWithProgressTimeout } from './model-progress-timeout';
+import type { SqlClient } from './sql-client';
 
 type CallRow = Awaited<ReturnType<SqlClient['execute']>>['rows'][number];
 
@@ -109,7 +111,12 @@ export async function claimCreatorCall(
       } catch {
         // Go's existing reconciliation reads the durable usage after delivery fails.
         // Preserve the successful model response instead of triggering another model call.
-        console.warn('[altflow creator billing] usage awaits Go reconciliation', { operationId });
+        applicationLogger.warn('creator.billing.retry', {
+          event: 'creator.billing.retry',
+          job_id: operationId,
+          error_code: 'USAGE_RECONCILIATION_PENDING',
+          outcome: 'retry',
+        });
       }
     },
   };

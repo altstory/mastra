@@ -1,5 +1,6 @@
 import { statfs } from 'node:fs/promises';
 import { MastraStorageExporter } from '@mastra/observability';
+import { applicationLogger } from '../application-log';
 
 export class DiskAwareStorageExporter extends MastraStorageExporter {
   private checkAt = 0;
@@ -19,11 +20,11 @@ export class DiskAwareStorageExporter extends MastraStorageExporter {
       if (disk) {
         const paused = disk.bavail * disk.bsize < this.reserve;
         if (paused !== this.paused) {
-          console.warn(
-            paused
-              ? '[altflow backup] Trace capture paused: disk reserve reached'
-              : '[altflow backup] Trace capture resumed',
-          );
+          applicationLogger.warn('trace.capture.changed', {
+            event: 'trace.capture.changed',
+            outcome: paused ? 'paused' : 'resumed',
+            ...(paused ? { error_code: 'TRACE_DISK_RESERVE_REACHED' } : {}),
+          });
           this.paused = paused;
         }
       }

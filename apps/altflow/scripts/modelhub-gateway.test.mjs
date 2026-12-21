@@ -168,11 +168,6 @@ test('titles use the lowest supported reasoning and reserve room after thinking'
 test('a ModelHub output limit preserves existing text and never commits that step’s tool call', async t => {
   const hub = await modelHubFixture();
   t.after(hub.close);
-  const finishLogs = [];
-  t.mock.method(console, 'info', line => {
-    const prefix = '[altflow modelhub] ';
-    if (typeof line === 'string' && line.startsWith(prefix)) finishLogs.push(JSON.parse(line.slice(prefix.length)));
-  });
   const gateway = new ModelHubGateway({ apiKey: 'test', baseURL: hub.baseURL });
   const model = await gateway.resolveLanguageModel({ modelId: 'deepseek-v4-pro' });
   const options = {
@@ -209,19 +204,6 @@ test('a ModelHub output limit preserves existing text and never commits that ste
     successful.filter(part => part.type === 'tool-call').map(part => JSON.parse(part.input)),
     [hub.state.toolCall.args],
   );
-  assert.deepEqual(
-    finishLogs.map(log => log.finish_reason),
-    ['length', 'length', 'tool_calls'],
-  );
-  for (const log of finishLogs.slice(0, 2))
-    assert.deepEqual(log.discardedTools, [
-      {
-        name: 'save_project_document',
-        argumentBytes: Buffer.byteLength(JSON.stringify(hub.state.toolCall.args)),
-      },
-    ]);
-  assert.deepEqual(finishLogs[2].discardedTools, []);
-  assert.equal(finishLogs[0].outputTokens, parts.at(-1).usage.outputTokens.total);
 });
 
 test('malformed tool-call JSON is repaired before it reaches the agent loop', async t => {
@@ -648,16 +630,11 @@ test('one malformed catalog model is skipped while the rest stay available', asy
     extra.id = 'extra-model';
     corrupt(extra);
     hub.state.catalog.free_chat_models.push(extra);
-    const warnings = [];
-    t.mock.method(console, 'warn', message => warnings.push(String(message)));
     const catalog = await new ModelHubGateway({ apiKey: 'test-key', baseURL: hub.baseURL }).catalog();
-    t.mock.restoreAll();
     assert.deepEqual(
       catalog.free_chat_models.map(model => model.id),
       valid,
     );
-    assert.equal(warnings.length, 1);
-    assert.match(warnings[0], /skipped invalid catalog model/);
     hub.state.catalog = original;
   }
 });

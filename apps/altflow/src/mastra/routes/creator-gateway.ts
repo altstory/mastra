@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { creatorLocaleKey, creatorLocaleSchema } from '../agents/creator-output-language';
 import { projectConversation } from '../agents/reference-visibility';
 import type { createAltFlowAuth } from '../altflow-auth';
+import { applicationLogger } from '../application-log';
 import { createCreatorBilling } from '../creator-billing';
 import type { CreatorBilling } from '../creator-billing';
 import { creatorFileId as fileId } from '../creator-file-id';
@@ -270,11 +271,25 @@ export async function creatorGatewayRoutes({
     }
     return null;
   };
-  const setState = (id: string, state: string) =>
-    db.execute({
-      sql: 'UPDATE creator_gateway_receipts SET state=?,updated_ms=? WHERE id=?',
-      args: [state, Date.now(), id],
+  const setState = async (id: string, state: string) => {
+    const result = await db.execute({
+      sql: 'UPDATE creator_gateway_receipts SET state=?,updated_ms=? WHERE id=? AND state<>? RETURNING run_id',
+      args: [state, Date.now(), id, state],
     });
+    if (result.rows.length && ['completed', 'cancelled', 'interrupted'].includes(state)) {
+      const event = 'creator.operation.' + state;
+      const data = {
+        event,
+        job_id: id,
+        generation_id: result.rows[0]?.run_id,
+        outcome: state === 'completed' ? 'success' : state === 'cancelled' ? 'cancelled' : 'failure',
+        ...(state === 'interrupted' ? { error_code: 'CREATOR_RUN_INTERRUPTED' } : {}),
+      };
+      if (state === 'interrupted') applicationLogger.error(event, data);
+      else applicationLogger.info(event, data);
+    }
+    return result;
+  };
 
   const awaitingUser = async (thread: string, resource: string, runId: unknown) => {
     const { runs } = await agent.listSuspendedRuns({ threadId: thread, resourceId: resource });
@@ -370,16 +385,7 @@ export async function creatorGatewayRoutes({
       });
       // This check runs every time a thread is opened; only an actual close is worth a line.
       if (!closed && !cancelled.rowsAffected) return;
-      console.warn(
-        '[altflow creator-gateway] closed orphan questions',
-        JSON.stringify({
-          thread,
-          resource,
-          questions: closed,
-          receipts: cancelled.rowsAffected,
-          suspended: seen.runs.map(run => ({ runId: run.runId, tools: run.toolCalls.map(call => call.toolName) })),
-        }),
-      );
+      applicationLogger.warn('creator.questions.closed', { event: 'creator.questions.closed', outcome: 'recovered' });
     } catch {}
   };
 
@@ -1453,7 +1459,14 @@ export async function creatorGatewayRoutes({
             resource,
             [message.contents, ...displayAttachments.map(file => file.name)].filter(Boolean).join('\n'),
           )
-            .catch(error => console.warn('[altflow creator-gateway] title generation failed', error))
+            .catch(error =>
+              applicationLogger.warn('creator.title.retry', {
+                event: 'creator.title.retry',
+                error,
+                error_code: 'TITLE_GENERATION_FAILED',
+                outcome: 'retry',
+              }),
+            )
             .finally(() => pendingTitles.delete(thread));
           pendingTitles.set(thread, work);
           trackCreatorBackground(work);

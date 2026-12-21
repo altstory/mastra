@@ -72,7 +72,12 @@ export function installProcessGuards(options: ProcessGuardOptions) {
   };
 
   const onRejection: Listener = reason => {
-    log('Unhandled promise rejection', { error: describeError(reason) });
+    log('Unhandled promise rejection', {
+      event: 'process.rejection',
+      error_code: 'UNHANDLED_REJECTION',
+      outcome: 'failure',
+      error: describeError(reason),
+    });
   };
 
   const onException: Listener = (error, origin) => {
@@ -82,9 +87,20 @@ export function installProcessGuards(options: ProcessGuardOptions) {
         return;
       }
       fatal = true;
-      log('Uncaught exception; shutting down', { error: describeError(error), origin });
+      log('Uncaught exception; shutting down', {
+        event: 'process.fatal',
+        error_code: 'UNCAUGHT_EXCEPTION',
+        outcome: 'failure',
+        error: describeError(error),
+        origin,
+      });
       setTimer(() => {
-        log('Shutdown did not finish in time; forcing exit', { timeoutMs: options.hardExitMs });
+        log('Shutdown did not finish in time; forcing exit', {
+          event: 'process.shutdown.timeout',
+          error_code: 'SHUTDOWN_TIMEOUT',
+          outcome: 'failure',
+          duration_ms: options.hardExitMs,
+        });
         forceExit();
       }, options.hardExitMs);
       // A SIGTERM already started the framework's drain. A second signal would force-quit it immediately.
@@ -106,7 +122,12 @@ export function installProcessGuards(options: ProcessGuardOptions) {
         try {
           options.onShutdown?.();
         } catch (error) {
-          log('Failed to close subscriptions during shutdown', { error: describeError(error) });
+          log('Failed to close subscriptions during shutdown', {
+            event: 'process.shutdown.failed',
+            error_code: 'SUBSCRIPTION_CLOSE_FAILED',
+            outcome: 'failure',
+            error: describeError(error),
+          });
         }
       }
       shuttingDown = true;

@@ -7,12 +7,23 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createClient } from '@libsql/client';
 import { DuckDBStore } from '@mastra/duckdb';
+import { compactCoolingDown } from '../src/mastra/backup/compact-policy.ts';
 import { BackupObjects, day } from '../src/mastra/backup/objects.ts';
 import { backupBusiness, backupConfig, createBackupRunner } from '../src/mastra/backup/service.ts';
 import { backupTraces, compactTraces, restoreHotTraces } from '../src/mastra/backup/trace.ts';
 
 const now = Date.UTC(2026, 10, 27);
 const prefix = 'altflow-backups/integration';
+
+test('no-gain compaction waits seven days unless live data drops by twenty percent', () => {
+  const prior = { at: now, usedBytes: 1000 };
+  assert.equal(compactCoolingDown(prior, 1000, now + day), true);
+  assert.equal(compactCoolingDown(prior, 801, now + 7 * day - 1), true);
+  assert.equal(compactCoolingDown(prior, 1000, now + 7 * day), false);
+  assert.equal(compactCoolingDown(prior, 800, now + day), false);
+  for (const invalid of [null, {}, { at: now + day, usedBytes: 1000 }, { at: now, usedBytes: -1 }])
+    assert.equal(compactCoolingDown(invalid, 1000, now), false);
+});
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'altflow-backup-test-'));

@@ -1,11 +1,13 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { statfs, mkdir, rm, stat } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
-import type { DuckDBStore } from '@mastra/duckdb';
 import { createClient } from '@libsql/client';
+import type { DuckDBStore } from '@mastra/duckdb';
 import { z } from 'zod';
-import { BackupObjects, day, type Artifact, type ObjectStorage } from './objects';
+import { applicationLogger } from '../application-log';
+import type { Artifact, ObjectStorage } from './objects';
+import { BackupObjects, day } from './objects';
 import { backupTraces } from './trace';
 
 const sources = [
@@ -144,18 +146,30 @@ export function createBackupRunner({
     running = true;
     const directory = join(root, 'data/.backup-staging');
     let stage = 'snapshot';
+    const job_id = randomUUID();
+    const started = performance.now();
+    const log = applicationLogger.child({ job_id });
+    log.info('trace.backup.started', { event: 'trace.backup.started' });
     try {
       const now = Date.now();
       const today = Math.floor(now / day);
       const fs = await statfs(root);
-      if (fs.bavail * fs.bsize < config.diskWarningBytes) console.warn('[altflow backup] Low free space for staging');
+      if (fs.bavail * fs.bsize < config.diskWarningBytes)
+        log.warn('trace.capacity.warning', { event: 'trace.capacity.warning', stage: 'staging' });
       await rm(directory, { recursive: true, force: true });
       await mkdir(directory, { mode: 0o700 });
       stage = 'trace';
       const trace = await backupTraces({ db, objects, directory, database, now, ...config });
-      console.info('[altflow backup] Trace', trace);
+      log.info('trace.backup.completed', {
+        event: 'trace.backup.completed',
+        archived_rows: trace.archivedRows,
+        before_bytes: trace.before,
+        after_bytes: trace.after,
+        duration_ms: Math.round(performance.now() - started),
+        outcome: 'success',
+      });
       if (trace.after > config.diskWarningBytes)
-        console.warn('[altflow backup] Trace database exceeds disk warning threshold');
+        log.warn('trace.capacity.warning', { event: 'trace.capacity.warning', stage: 'database', bytes: trace.after });
       if (userFiles && businessDay !== today) {
         stage = 'business';
         await backupBusiness({ root, directory, objects, userFiles, now, getUserFile: key => storage.get(key) });
@@ -164,19 +178,31 @@ export function createBackupRunner({
       if (config.cleanup && collectionDay !== today) {
         stage = 'collection';
         const bytes = await objects.collect(now, config.archiveDays);
-        console.info('[altflow backup] OSS bytes after collection', bytes);
+        log.info('trace.collection.completed', { event: 'trace.collection.completed', bytes });
         if (bytes > config.ossWarningBytes)
-          console.warn('[altflow backup] OSS backup prefix exceeds capacity threshold');
+          log.warn('trace.capacity.warning', { event: 'trace.capacity.warning', stage: 'oss', bytes });
         collectionDay = today;
       }
       return true;
-    } catch {
-      console.error('[altflow backup] Failed at ' + stage + '. The next interval retries.');
+    } catch (error) {
+      log.warn('trace.backup.retry', {
+        event: 'trace.backup.retry',
+        stage,
+        error,
+        error_code: 'BACKUP_RETRY',
+        outcome: 'retry',
+        duration_ms: Math.round(performance.now() - started),
+      });
       return false;
     } finally {
       try {
         await rm(directory, { recursive: true, force: true }).catch(() =>
-          console.warn('[altflow backup] Could not remove staging files'),
+          log.warn('trace.backup.retry', {
+            event: 'trace.backup.retry',
+            stage: 'cleanup',
+            error_code: 'STAGING_CLEANUP_FAILED',
+            outcome: 'retry',
+          }),
         );
       } finally {
         running = false;

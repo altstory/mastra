@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { markReferencePrompt, referenceOutputGuard } from './agents/reference-output';
 import type { GuardEvent } from './agents/reference-output';
 import { checkedToolCallInput } from './agents/tool-input-boundary';
+import { applicationLogger } from './application-log';
 import { chatOutputLimit, contextPolicy } from './context-policy.ts';
 import { creatorMeterContext, fetchMeteredCreatorModel } from './creator-meter';
 import { fetchWithProgressTimeout } from './model-progress-timeout';
@@ -100,10 +101,11 @@ const catalogSchema = z
         models.flatMap(model => {
           const parsed = catalogModelSchema.safeParse(model);
           if (parsed.success) return [parsed.data];
-          const id = (model as { id?: unknown } | null)?.id;
-          console.warn(
-            `[altflow modelhub] skipped invalid catalog model ${JSON.stringify(typeof id === 'string' ? id.slice(0, 80) : null)}`,
-          );
+          applicationLogger.warn('model.catalog.invalid', {
+            event: 'model.catalog.invalid',
+            error_code: 'INVALID_CATALOG_MODEL',
+            outcome: 'skipped',
+          });
           return [];
         }),
       )
@@ -472,28 +474,32 @@ export class ModelHubGateway extends MastraModelGateway {
         discardedTools: Array<{ name: string; argumentBytes: number }> = [],
         mode = 'compatible',
       ) => {
-        console.info(
-          '[altflow modelhub] ' +
-            JSON.stringify({
-              operationId,
-              traceId,
-              modelId,
-              purpose,
-              finish_reason: finishReason.raw ?? null,
-              finishReason: finishReason.unified,
-              inputTokens: usage.inputTokens.total,
-              outputTokens: usage.outputTokens.total,
-              discardedTools,
-              mode,
-            }),
-        );
+        applicationLogger.info('model.call.completed', {
+          event: 'model.call.completed',
+          job_id: operationId,
+          trace_id: traceId,
+          model_id: modelId,
+          operation: purpose,
+          finish_reason: finishReason.unified,
+          stage: mode,
+          discarded_tools: discardedTools.length,
+          input_tokens: usage.inputTokens.total,
+          output_tokens: usage.outputTokens.total,
+          outcome: finishReason.unified === 'error' ? 'failure' : 'success',
+        });
       };
     };
     const guardLogger = () => {
       const operationId = creatorMeterContext.getStore()?.operationId;
       const traceId = resolveCurrentSpan()?.traceId;
-      return (event: GuardEvent) =>
-        console.warn('[altflow reference-guard] ' + JSON.stringify({ operationId, traceId, modelId, ...event }));
+      return (_event: GuardEvent) =>
+        applicationLogger.warn('model.reference.recovered', {
+          event: 'model.reference.recovered',
+          job_id: operationId,
+          trace_id: traceId,
+          model_id: modelId,
+          outcome: 'retry',
+        });
     };
     return {
       specificationVersion: model.specificationVersion,

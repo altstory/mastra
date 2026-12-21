@@ -533,6 +533,9 @@ importers:
       '@mastra/libsql':
         specifier: workspace:*
         version: link:../../stores/libsql
+      '@mastra/loggers':
+        specifier: workspace:*
+        version: link:../../packages/loggers
       '@mastra/memory':
         specifier: workspace:*
         version: link:../../packages/memory

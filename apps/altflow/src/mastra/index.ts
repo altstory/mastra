@@ -21,11 +21,11 @@ import { creatorCollaborationPolicy } from './agents/creator-collaboration';
 import { creatorLanguagePolicy } from './agents/creator-language';
 import { CreatorMemory } from './agents/creator-memory';
 import { creatorOutputLanguage } from './agents/creator-output-language';
-import { knowledgeReadReminderProcessor } from './agents/knowledge-read-reminder';
 import { DisabledRecallMemory } from './agents/disabled-recall-memory';
 import { executionPolicy } from './agents/execution-policy';
 import { HistoryMemory } from './agents/history-memory';
 import { internalReferencePolicy } from './agents/internal-reference-policy';
+import { knowledgeReadReminderProcessor } from './agents/knowledge-read-reminder';
 import { OutputRecovery } from './agents/output-recovery';
 import { createPrivateWorkspace } from './agents/private-workspace';
 import {
@@ -37,6 +37,7 @@ import { StreamOrderLog } from './agents/stream-order-log';
 import { taskFinalization } from './agents/task-finalization';
 import { ToolInputRecovery } from './agents/tool-input-recovery';
 import { createAltFlowAuth } from './altflow-auth';
+import { applicationLogger, requestLogging } from './application-log';
 import { DiskAwareStorageExporter } from './backup/guard';
 import { ossBackupObjects } from './backup/objects';
 import { backupConfig, startBackups } from './backup/service';
@@ -435,6 +436,8 @@ ${creatorLanguagePolicy}
   });
   const threadSubscriptions = createThreadSubscriptionDrain();
   const mastra = new Mastra({
+    logger: applicationLogger,
+    loggerOptions: { correlation: true, export: false },
     ...sharedMessaging(),
     // Keep workspace packages intact so pnpm resolves each package's own dependencies.
     bundler: {
@@ -446,6 +449,7 @@ ${creatorLanguagePolicy}
         '@mastra/duckdb',
         '@mastra/editor',
         '@mastra/libsql',
+        '@mastra/loggers',
         '@mastra/memory',
         '@mastra/observability',
         '@mastra/redis',
@@ -486,6 +490,7 @@ ${creatorLanguagePolicy}
       port: Number(process.env.STUDIO_PORT ?? 4111),
       auth: accounts.auth,
       middleware: [
+        requestLogging,
         threadSubscriptions.middleware,
         ...(creatorGatewayClient ? [creatorOperationCancellation(accounts, creatorGatewayClient)] : []),
         protectConversationResponses,
@@ -590,9 +595,14 @@ ${creatorLanguagePolicy}
     installProcessGuards({
       logger: mastra.getLogger(),
       hardExitMs: executionPolicy().drainTimeoutMs + 10_000,
-      onShutdown: () => threadSubscriptions.close(),
+      onShutdown: () => {
+        applicationLogger.info('service.shutdown', { event: 'service.shutdown' });
+        threadSubscriptions.close();
+      },
     });
   }
+  if (process.env.MASTRA_BACKUP_RUNTIME === 'true')
+    applicationLogger.info('service.initialized', { event: 'service.initialized' });
   return mastra;
 }
 
