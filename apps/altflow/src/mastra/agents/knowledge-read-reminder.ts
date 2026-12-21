@@ -24,11 +24,18 @@ function currentRunCalls(args: Pick<ProcessInputStepArgs, 'messageList'>) {
   return calls;
 }
 
+/**
+ * Only calls after the first script skill load count: a page read earlier in the same run (for an outline, say,
+ * before an ask_user answer resumed it) was read for another purpose and must not suppress the reminder.
+ */
 export function needsKnowledgeReadReminder(args: Pick<ProcessInputStepArgs, 'messageList'>) {
   const calls = currentRunCalls(args);
+  const loaded = calls.findIndex(
+    call => (call.tool === 'skill' || call.tool === 'skill_read') && scriptSkills.has(call.skill ?? ''),
+  );
   return (
-    calls.some(call => (call.tool === 'skill' || call.tool === 'skill_read') && scriptSkills.has(call.skill ?? '')) &&
-    !calls.some(call => knowledgeTools.has(call.tool) || call.tool === 'deliver_interactive_script')
+    loaded >= 0 &&
+    !calls.slice(loaded + 1).some(call => knowledgeTools.has(call.tool) || call.tool === 'deliver_interactive_script')
   );
 }
 

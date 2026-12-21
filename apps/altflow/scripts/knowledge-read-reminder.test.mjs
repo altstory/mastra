@@ -93,7 +93,7 @@ test('skill loads from an earlier user turn do not trigger a reminder', () => {
   assert.deepEqual(run(list), []);
 });
 
-test('an ask_user answer resumes the same run: it does not reset the span, so earlier reads still count', () => {
+test('an ask_user answer resumes the same run: it does not reset the span, so reads after the skill load still count', () => {
   const list = fresh();
   call(list, 'skill', { name: 'interactive-script-writing' });
   call(list, 'knowledge_read', { page: 'x' });
@@ -103,6 +103,21 @@ test('an ask_user answer resumes the same run: it does not reset the span, so ea
   call(asked, 'skill', { name: 'interactive-script-writing' });
   call(asked, 'ask_user', { question: '选哪个方向？' });
   assert.deepEqual(run(asked), [knowledgeReadReminder]);
+});
+
+test('reads before the script skill load in the same run do not count (ask_user resume)', () => {
+  const list = fresh();
+  call(list, 'knowledge_search', {});
+  call(list, 'knowledge_read', { page: 'episode-open-close' });
+  call(list, 'ask_user', { question: '选哪个方向？' });
+  call(list, 'skill', { name: 'interactive-script-writing' });
+  assert.deepEqual(run(list), [knowledgeReadReminder]);
+  call(list, 'knowledge_read', { page: 'scene-delivery' });
+  assert.deepEqual(run(list), []);
+  const delivered = fresh();
+  call(delivered, 'deliver_interactive_script', {});
+  call(delivered, 'skill', { name: 'screenplay-polish' });
+  assert.deepEqual(run(delivered), [knowledgeReadReminder]);
 });
 
 test('malformed messages never throw', () => {
