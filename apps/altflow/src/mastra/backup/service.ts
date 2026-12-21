@@ -131,7 +131,7 @@ export function createBackupRunner({
   storage,
 }: {
   config: NonNullable<ReturnType<typeof backupConfig>>;
-  db: DuckDBStore['db'];
+  db?: DuckDBStore['db'];
   root: string;
   userFiles?: string;
   storage: ObjectStorage;
@@ -158,18 +158,24 @@ export function createBackupRunner({
         log.warn('trace.capacity.warning', { event: 'trace.capacity.warning', stage: 'staging' });
       await rm(directory, { recursive: true, force: true });
       await mkdir(directory, { mode: 0o700 });
-      stage = 'trace';
-      const trace = await backupTraces({ db, objects, directory, database, now, ...config });
-      log.info('trace.backup.completed', {
-        event: 'trace.backup.completed',
-        archived_rows: trace.archivedRows,
-        before_bytes: trace.before,
-        after_bytes: trace.after,
-        duration_ms: Math.round(performance.now() - started),
-        outcome: 'success',
-      });
-      if (trace.after > config.diskWarningBytes)
-        log.warn('trace.capacity.warning', { event: 'trace.capacity.warning', stage: 'database', bytes: trace.after });
+      if (db) {
+        stage = 'trace';
+        const trace = await backupTraces({ db, objects, directory, database, now, ...config });
+        log.info('trace.backup.completed', {
+          event: 'trace.backup.completed',
+          archived_rows: trace.archivedRows,
+          before_bytes: trace.before,
+          after_bytes: trace.after,
+          duration_ms: Math.round(performance.now() - started),
+          outcome: 'success',
+        });
+        if (trace.after > config.diskWarningBytes)
+          log.warn('trace.capacity.warning', {
+            event: 'trace.capacity.warning',
+            stage: 'database',
+            bytes: trace.after,
+          });
+      }
       if (userFiles && businessDay !== today) {
         stage = 'business';
         await backupBusiness({ root, directory, objects, userFiles, now, getUserFile: key => storage.get(key) });

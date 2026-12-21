@@ -181,6 +181,7 @@ LABEL org.opencontainers.image.revision=${RELEASE_SHA}
 
 WORKDIR /opt/mastra/apps/altflow
 COPY --from=slim --chown=1000:1000 /opt/slim /opt/mastra
+COPY --from=pruner /opt/mastra/migrations/002_trace_archive.sql /opt/mastra/migrations/002_trace_archive.sql
 
 RUN mkdir -p /var/lib/altflow \
     && chown -R 1000:1000 /var/lib/altflow

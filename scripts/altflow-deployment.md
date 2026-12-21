@@ -83,9 +83,13 @@ Agent 收到停止信号时主动断开会话订阅，让正在生成内容的�
 
 容器默认带 `--memory 6g`，可用 `ALTFLOW_AGENT_MEMORY_LIMIT` 调整。超出部分先用宿主机 swap。追踪库合并大日志时的内存用量不受 `ALTFLOW_TRACE_MEMORY_LIMIT` 约束，上限设得过低会让容器在合并时被杀。
 
-## 追踪库体积与日志合并
+## 集中式 Trace
 
-追踪库（`data/observability.duckdb`）里，`processor_run`、`skill_action`、`workspace_action` 三类 span 的 input/output 带着完整对话，且存储层每个 span 会把同一份 input 写三遍，是库体积的主要来源。应用现在在导出前把这三类 span 中超过阈值的 input/output 换成一个小对象（含 `truncated: true`、原始字节数 `_originalBytes` 和开头 512 个字符的 `preview`）。模型调用、工具调用、Agent 等其他 span 不受影响。截断只对新写入的 span 生效，已有的大数据仍靠启动前压缩回收。
+`ALTFLOW_TRACE_STORE=postgres` 使用独立数据库，复用同一 RDS 实例时仍须隔离账号和连接池。发布脚本在停服前用新镜像预检分区、权限与归档前缀；失败保留旧服务。初始化和维护操作见 [运行手册](../apps/altflow/docs/trace-storage-operations.md)。
+
+## 本地 DuckDB 体积与日志合并
+
+追踪库（`data/observability.duckdb`）里，`processor_run`、`skill_action`、`workspace_action` 三类 span 的 input/output 带着完整对话，且存储层每个 span 会把同一份 input 写三遍，是库体积的主要来源。应用现在在导出前把这三类 span 中超过阈值的 input/output 换成一个小对象（含 `truncated: true`、原始字节数 `_originalBytes` 和开头 512 个字符的 `preview`）。模型调用、工具调用、Agent 等其他 span 不受影响。截断只对新写入的 span 生效，存量数据仅在停机维护窗口执行离线整理。
 
 - `ALTFLOW_TRACE_PROCESSOR_PAYLOAD_LIMIT`：截断阈值，单位字节，默认 `8192`。取值不是正整数时回退默认值。
 
@@ -122,7 +126,7 @@ docker run --rm --network host --user 1000:1000 --entrypoint node --env-file /ap
 
 ## 持久化应用日志
 
-日志页读取 `/var/lib/altflow/data/observability.duckdb` 的 `log_events`，调用追踪读取同一数据库的 `span_events`。该目录挂载在容器外，替换容器不会删除历史记录。`docker logs altflow-agent` 只包含当前容器的标准输出，不能用它判断历史日志是否存在。
+集中模式下，日志与调用追踪均从 Trace 专用 PostgreSQL 库查询，已释放的 Span 正文按需从 OSS 回读。本地模式下，日志页读取 `/var/lib/altflow/data/observability.duckdb` 的 `log_events`，调用追踪读取同一数据库的 `span_events`。该目录挂载在容器外，替换容器不会删除历史记录。`docker logs altflow-agent` 只包含当前容器的标准输出，不能用它判断历史日志是否存在。
 
 ## Studio 静态部署
 

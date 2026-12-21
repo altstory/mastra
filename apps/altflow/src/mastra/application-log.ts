@@ -25,6 +25,7 @@ const measures = [
   'after_bytes',
   'bytes',
   'discarded_tools',
+  'dropped_events',
 ] as const;
 const events = new Map<string, string>([
   ['service.initialized', 'Agent application initialized'],

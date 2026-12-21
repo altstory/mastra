@@ -122,6 +122,13 @@ deploy_release() {
   flock -n 9 || { echo '已有 Agent 发布正在执行。' >&2; exit 1; }
 
   docker pull "$image" >/dev/null
+  if grep -Eq '^ALTFLOW_TRACE_STORE=postgres$' "$env_file"; then
+    docker run --rm --network host --user 1000:1000 --env-file "$env_file" \
+      --volume "$runtime_dir:$runtime_dir:ro" --entrypoint node "$image" --import tsx scripts/trace-storage.mjs preflight || {
+      echo 'Trace 数据库预检未通过，旧容器保持运行。' >&2
+      exit 1
+    }
+  fi
   publish_shared_content "$image" "$env_file" || { echo 'skill 与知识库发布失败，已中止发布，旧容器保持运行。' >&2; exit 1; }
   new_image_id="$(docker image inspect --format '{{.Id}}' "$image")"
   state_file="$runtime_dir/.agent-healthy-images"

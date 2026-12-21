@@ -5,6 +5,7 @@ import type { MastraCompositeStore } from '@mastra/core/storage';
 import { AuthUpstreamError } from '../altflow-auth';
 import type { createAltFlowAuth } from '../altflow-auth';
 import { productModelId, productModelRoute } from '../model-policy';
+import { TracePostgres } from '../trace/store';
 
 function publicModelRoute(route: string | undefined) {
   if (!route) return undefined;
@@ -53,7 +54,10 @@ export function conversationMetricsRoute(
             listed.spans.map(async span => {
               if (span.threadId !== threadId || span.resourceId !== resourceId || span.entityId !== 'creator-agent')
                 return null;
-              const trace = await traces.getTrace({ traceId: span.traceId });
+              const trace =
+                traces instanceof TracePostgres
+                  ? await traces.getTraceForMetrics({ traceId: span.traceId })
+                  : await traces.getTrace({ traceId: span.traceId });
               if (!trace || !trace.spans.some(candidate => candidate.spanId === span.spanId)) return null;
               const { outcome: _outcome, models, context, ...run } = projectRunMetrics(trace);
               return {

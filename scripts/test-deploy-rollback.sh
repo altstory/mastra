@@ -221,8 +221,16 @@ run_case no_publish "$old_id" ""
 expect 退出码 "$rc" 0
 [[ ! -s "$case_dir/fake/publish.log" ]] || fail "未配置 PostgreSQL 时不应发布"
 
+run_case trace_unavailable "$old_id" "" FAKE_ENV_LINE='ALTFLOW_TRACE_STORE=postgres' FAKE_PUBLISH_FAIL=1
+expect 退出码 "$rc" 1
+expect 运行镜像 "$running_image" "$old_id"
+expect 容器运行中 "$running_flag" true
+grep -q 'scripts/trace-storage.mjs preflight' "$case_dir/fake/calls.log" || fail "未执行 Trace 预检"
+! grep -q "docker stop" "$case_dir/fake/calls.log" || fail "Trace 预检失败不应停止旧容器"
+out_has 'Trace 数据库预检未通过'
+
 if (( failures )); then
   echo "共 $failures 项失败" >&2
   exit 1
 fi
-echo 'PASS: 健康发布、回滚成功、无上一个镜像、回滚也失败、docker run 失败、重复发布失败、共享库发布成功与失败、未配置共享库；退出码/运行镜像/状态文件/重启策略/run 参数一致均符合预期。'
+echo 'PASS: 健康发布、回滚成功、无上一个镜像、回滚也失败、docker run 失败、重复发布失败、Trace 预检失败、共享库发布成功与失败、未配置共享库；退出码/运行镜像/状态文件/重启策略/run 参数一致均符合预期。'

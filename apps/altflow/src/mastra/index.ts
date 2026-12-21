@@ -14,7 +14,6 @@ import { MastraEditor } from '@mastra/editor';
 import { LibSQLVector } from '@mastra/libsql';
 import { Observability, MastraStorageExporter } from '@mastra/observability';
 import { KNOWLEDGE_ROUTES } from '@mastra/server/server-adapter';
-import OSS from 'ali-oss';
 import { z } from 'zod';
 import { creativeMemoryProcessor } from './agents/creative-memory-processor';
 import { creatorCollaborationPolicy } from './agents/creator-collaboration';
@@ -78,6 +77,10 @@ import { createCreatorTools } from './tools';
 import { conversationToolPolicy } from './tools/conversation-policy';
 import { interactiveScriptFormat, interactiveScriptInstructions } from './tools/deliver-interactive-script';
 import { createDocumentTools } from './tools/read-document';
+import { ossClient, traceConfig } from './trace/config';
+import { TraceExporter } from './trace/exporter';
+import { TraceObjects } from './trace/objects';
+import { TracePostgres } from './trace/store';
 import { startTraceCheckpoint, traceCheckpointMinutes } from './trace-checkpoint';
 import { createTracePayloadLimiter } from './trace-payload-limit';
 import { UserStorage } from './user-storage';
@@ -86,7 +89,11 @@ import { userStorageRoutes } from './user-storage-routes';
 async function createAltFlow() {
   const previewPath = (...parts: string[]) =>
     resolve(process.env.ALTFLOW_RUNTIME_ROOT ?? process.env.MASTRA_PREVIEW_ROOT ?? process.cwd(), ...parts);
-  const backups = process.env.MASTRA_BACKUP_RUNTIME === 'true' ? backupConfig(process.env) : undefined;
+  const trace = traceConfig();
+  const backups =
+    (!trace || !contentDatabaseUrl()) && process.env.MASTRA_BACKUP_RUNTIME === 'true'
+      ? backupConfig(process.env)
+      : undefined;
   const accountsOrigins = (
     process.env.STUDIO_ALLOWED_ORIGINS ??
     'http://127.0.0.1:5174,http://127.0.0.1:4111,http://localhost:5174,http://localhost:4111'
@@ -121,19 +128,32 @@ async function createAltFlow() {
   // Fresh checkouts have no ignored database directories yet. Create them before opening stores.
   await mkdir(previewPath('src/mastra/public'), { recursive: true });
   await mkdir(previewPath('data'), { recursive: true });
-  const traceStore = new DuckDBStore({
-    path: previewPath('data/observability.duckdb'),
-    memoryLimit: process.env.ALTFLOW_TRACE_MEMORY_LIMIT ?? '1GB',
-    threads: 2,
-  });
+  const oss = ossClient();
+  const pgTrace = trace
+    ? new TracePostgres(trace.url, new TraceObjects(ossBackupObjects(oss), trace.prefix))
+    : undefined;
+  const traceStore = trace
+    ? undefined
+    : new DuckDBStore({
+        path: previewPath('data/observability.duckdb'),
+        memoryLimit: process.env.ALTFLOW_TRACE_MEMORY_LIMIT ?? '1GB',
+        threads: 2,
+      });
   const databaseUrl = contentDatabaseUrl();
   const sharedContent = databaseUrl ? createContentPostgres(databaseUrl) : undefined;
   const stateUrl = (file: string) => databaseUrl ?? `file:${previewPath(file)}`;
+  const domain = pgTrace ?? traceStore?.observability;
+  if (!domain) throw Error('Trace domain missing');
+  const exporter = pgTrace
+    ? new TraceExporter()
+    : backups
+      ? new DiskAwareStorageExporter(previewPath(), backups.diskReserveBytes)
+      : new MastraStorageExporter({ maxBatchWaitMs: 500 });
   const storage = new MastraCompositeStore({
     id: 'creator-preview-storage',
     default: sharedContent?.store ?? createPreviewStore(`file:${previewPath('src/mastra/public/preview.db')}`),
     domains: {
-      observability: traceStore.observability,
+      observability: domain,
     },
   });
   const projectMemory = await storage.getStore('memory');
@@ -153,19 +173,6 @@ async function createAltFlow() {
     }
   }
   await mkdir(previewPath('data'), { recursive: true });
-  const ossKey = process.env.ALTFLOW_OSS_ACCESS_KEY_ID;
-  const ossSecret = process.env.ALTFLOW_OSS_ACCESS_KEY_SECRET;
-  if (!ossKey || !ossSecret)
-    throw new Error('Configure server-only ALTFLOW_OSS_ACCESS_KEY_ID and ALTFLOW_OSS_ACCESS_KEY_SECRET');
-  const oss = new OSS({
-    accessKeyId: ossKey,
-    accessKeySecret: ossSecret,
-    region: process.env.ALTFLOW_OSS_REGION ?? 'oss-cn-beijing',
-    bucket: process.env.ALTFLOW_OSS_BUCKET ?? 'altflow-harness',
-    endpoint: process.env.ALTFLOW_OSS_ENDPOINT ?? 'https://oss-cn-beijing.aliyuncs.com',
-    authorizationV4: true,
-    timeout: 30000,
-  });
   const fileDatabaseUrl = process.env.ALTFLOW_FILES_DATABASE_URL ?? stateUrl('data/user-files.db');
   const userFiles = new UserStorage({
     client: oss,
@@ -474,11 +481,7 @@ ${creatorLanguagePolicy}
         default: {
           serviceName: 'creator-preview',
           spanOutputProcessors: [createTracePayloadLimiter()],
-          exporters: [
-            backups
-              ? new DiskAwareStorageExporter(previewPath(), backups.diskReserveBytes)
-              : new MastraStorageExporter({ maxBatchWaitMs: 500 }),
-          ],
+          exporters: [exporter],
         },
       },
     }),
@@ -491,6 +494,7 @@ ${creatorLanguagePolicy}
       auth: accounts.auth,
       middleware: [
         requestLogging,
+        ...(domain instanceof TracePostgres ? [domain.availability] : []),
         threadSubscriptions.middleware,
         ...(creatorGatewayClient ? [creatorOperationCancellation(accounts, creatorGatewayClient)] : []),
         protectConversationResponses,
@@ -580,16 +584,17 @@ ${creatorLanguagePolicy}
       config: backups,
       root: previewPath(),
       userFiles: sharedContent ? undefined : resolve(fileDatabaseUrl.slice(5)),
-      db: traceStore.db,
+      db: traceStore?.db,
       storage: ossBackupObjects(oss),
     });
   }
   // Merge the trace log while running, alongside backup cleanup checkpoints.
-  startTraceCheckpoint({
-    db: traceStore.db,
-    minutes: traceCheckpointMinutes(),
-    warn: message => mastra.getLogger().warn(message),
-  });
+  if (traceStore)
+    startTraceCheckpoint({
+      db: traceStore.db,
+      minutes: traceCheckpointMinutes(),
+      warn: message => mastra.getLogger().warn(message),
+    });
   if (process.env.ALTFLOW_PROCESS_GUARDS !== 'off') {
     // Allow the drain plus core teardown (about 6.5s) to finish before forcing exit.
     installProcessGuards({

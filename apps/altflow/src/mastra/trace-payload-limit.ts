@@ -17,7 +17,7 @@ export function tracePayloadLimit(env: NodeJS.ProcessEnv = process.env): number 
   return Number.isSafeInteger(value) && value > 0 ? value : DEFAULT_TRACE_PAYLOAD_LIMIT;
 }
 
-function limited(value: unknown, limit: number) {
+export function limited(value: unknown, limit: number) {
   if (value === undefined || value === null) return value;
   // Skip the stringify cost for values that are already our placeholder.
   if (typeof value === 'object' && (value as { truncated?: unknown }).truncated === true && '_originalBytes' in value) {

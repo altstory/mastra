@@ -39,7 +39,11 @@ pnpm exec turbo build --filter=@internal/altflow --concurrency=1
 
 源码合并不移动现有安装的数据库、环境文件、上传资料或工作区。切换服务前，停止旧进程并备份数据；通过 `ALTFLOW_RUNTIME_ROOT` 指向原有数据根目录，即可沿用原目录下的 `src/mastra/public/preview.db`、`data/`和 `workspace/`。`MASTRA_PREVIEW_ROOT` 作为旧配置别名继续兼容。不要让两个进程同时打开同一个 DuckDB 文件。
 
-### OSS 增量备份和 Trace 保留
+### 集中式 Trace
+
+设置 `ALTFLOW_TRACE_STORE=postgres` 后，所有副本仅访问专用 PostgreSQL 数据库，按 UTC 日期归档至 OSS。服务启动不扫描本地历史库。可复用业务 RDS 实例，须分库、分权限，并核查共享 I/O 预算。初始化、迁移、维护和回退见 [Trace 运行手册](docs/trace-storage-operations.md)。
+
+### 本地 DuckDB 模式的 OSS 增量备份和 Trace 保留
 
 在 Agent 的 `.env` 设置 `ALTFLOW_BACKUP_PREFIX=altflow-backups/production-agent`，然后用 `start` 或 `start:prebuilt` 启动。每套部署使用独立前缀，只运行一个写入进程。备份复用应用的私有 OSS 配置，凭证需要对备份前缀有读取、写入、列举和清理权限。
 
@@ -111,7 +115,7 @@ Web 会话副本复用 Mastra `memory.copyThread()` 复制所选历史、工作�
 
 `workspace/` 是本机文件区，初始为空。自定义稿件和技能按需放入，不随源码提交。首次启动创建共享创作指南，不覆盖已有资料。知识库、工作区和会话的语义检索统一使用 ModelHub 的 `qwen3.7-text-embedding-flash-openai`，向量为 1024 维。配置沿用 `ALTFLOW_MODELHUB_API_KEY` 和 `ALTFLOW_MODELHUB_BASE_URL`，启动和检索无需下载本地模型。
 
-`src/mastra/public/preview.db` 保存会话、知识、工作流和编辑器配置；`data/vectors.db` 保存向量，`data/observability.duckdb` 保存追踪等数据。数据库、环境文件、缓存、工作区都不纳入 Git，部署时须单独持久化和备份。
+`src/mastra/public/preview.db` 保存会话、知识、工作流和编辑器配置；`data/vectors.db` 保存向量，仅本地 Trace 模式使用 `data/observability.duckdb`。数据库、环境文件、缓存、工作区都不纳入 Git，部署时须单独持久化和备份。
 
 从本地 MiniLM 升级时，先停服务，删除 `data/vectors.db` 及其 `-wal`、`-shm` 文件，在原来的 `ALTFLOW_RUNTIME_ROOT` 下运行 `pnpm --filter @internal/altflow rebuild:embeddings`，再启动 Agent。重建只读取 `preview.db` 的知识页、笔记和会话原文。工作区会在之后索引文件时使用网关生成向量。
 
@@ -350,7 +354,7 @@ DeepSeek 聊天有工具时默认请求 ModelHub 的 deepseek-strict-v1，设置
 
 主创作 Agent 的 `knowledge-read-reminder` 输入处理器只看最近一条用户消息之后的步骤：已加载 `interactive-script-writing` 或 `screenplay-polish`，且尚未调用 `knowledge_read`、`knowledge_search` 和 `deliver_interactive_script` 时，追加一条固定的系统提醒，条件满足后自动消失。它不阻断、不强制工具选择，消息结构异常时不做任何事。
 
-效果统计：先复制 `data/observability.duckdb`（不要直接打开线上文件），再导出工具 span 行，交给 `node scripts/knowledge-read-stats.mjs`。只统计 `eventType = 'end'` 的行，输出按 UTC 日期和全部合计的「有交付的会话数、首次交付前读过知识页的会话数及比例、每会话读取数」。
+本地 DuckDB 模式的效果统计：先复制 `data/observability.duckdb`（不要直接打开线上文件），再导出工具 span 行，交给 `node scripts/knowledge-read-stats.mjs`。只统计 `eventType = 'end'` 的行，输出按 UTC 日期和全部合计的「有交付的会话数、首次交付前读过知识页的会话数及比例、每会话读取数」。
 
 ```
 duckdb copy.duckdb -c "COPY (SELECT eventType, timestamp, traceId, spanId, threadId, spanType, name FROM span_events WHERE eventType = 'end' AND spanType = 'tool_call' AND (name LIKE '%deliver_interactive_script%' OR name LIKE '%knowledge_read%' OR name LIKE '%knowledge_search%')) TO '/dev/stdout' (FORMAT json)" | node scripts/knowledge-read-stats.mjs
