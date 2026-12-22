@@ -553,9 +553,16 @@ export abstract class SchemaCompatLayer {
    */
   protected defaultAllOfHandler(schema: JSONSchema7): JSONSchema7 {
     if (!schema.allOf || !Array.isArray(schema.allOf)) return schema;
+    if (
+      (schema.type !== undefined && schema.type !== 'object') ||
+      !schema.allOf.every(
+        child => typeof child === 'object' && (child.type === 'object' || child.properties !== undefined),
+      )
+    )
+      return schema;
 
-    const mergedProperties: Record<string, JSONSchema7> = {};
-    const mergedRequired: string[] = [];
+    const mergedProperties: Record<string, JSONSchema7 | boolean> = { ...schema.properties };
+    const mergedRequired: string[] = [...(schema.required ?? [])];
 
     for (const subSchema of schema.allOf as JSONSchema7[]) {
       if (subSchema.properties) {

@@ -94,21 +94,23 @@ export async function modelHubFixture() {
             !body.messages.some(message => message.role === 'tool')
               ? firstCall
               : undefined));
-      const callTool = plannedCall && body.tools?.some(tool => tool.function?.name === plannedCall.name);
+      const plannedCalls = (Array.isArray(plannedCall) ? plannedCall : [plannedCall]).filter(Boolean);
+      const calls = plannedCalls.filter(
+        call => state.allowUnknownTool || body.tools?.some(tool => tool.function?.name === call.name),
+      );
+      const callTool = calls.length > 0;
       const message = callTool
         ? {
             role: 'assistant',
             content: null,
-            tool_calls: [
-              {
-                id: plannedCall.id ?? 'count-test',
-                type: 'function',
-                function: {
-                  name: plannedCall.name,
-                  arguments: plannedCall.rawArguments ?? JSON.stringify(plannedCall.args),
-                },
+            tool_calls: calls.map(call => ({
+              id: call.id ?? 'count-test',
+              type: 'function',
+              function: {
+                name: call.name,
+                arguments: call.rawArguments ?? JSON.stringify(call.args),
               },
-            ],
+            })),
           }
         : { role: 'assistant', content: summarizing ? state.summaryText : (state.replyParts?.join('') ?? 'verified') };
       if (!summarizing && state.reasoningText) message.reasoning_content = state.reasoningText;
@@ -187,7 +189,7 @@ export async function modelHubFixture() {
         const delta = callTool
           ? {
               role: 'assistant',
-              tool_calls: message.tool_calls.map(tool => ({ index: 0, ...tool })),
+              tool_calls: message.tool_calls.map((tool, index) => ({ index, ...tool })),
             }
           : { ...message, reasoning_content: undefined };
         for (const part of callTool && state.toolArgumentParts

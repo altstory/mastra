@@ -1,9 +1,17 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { MiddlewareHandler } from '@mastra/core/server';
 import { PinoLogger } from '@mastra/loggers';
+import { routePath } from 'hono/route';
 
-type LogIds = { trace_id: string; request_id?: string; job_id?: string; generation_id?: string };
+type LogIds = {
+  trace_id: string;
+  request_id?: string;
+  job_id?: string;
+  generation_id?: string;
+  http_route?: string;
+  http_path_hash?: string;
+};
 const context = new AsyncLocalStorage<LogIds & { started: number; failureLogged?: boolean }>();
 
 export const newTraceId = () => randomUUID().replaceAll('-', '');
@@ -24,8 +32,8 @@ export function withLogJob<T>(job_id: string, run: () => T) {
 export function logIds(): Partial<LogIds> {
   const request = context.getStore();
   if (!request) return {};
-  const { request_id, trace_id, job_id, generation_id } = request;
-  return { request_id, trace_id, job_id, generation_id };
+  const { request_id, trace_id, job_id, generation_id, http_route, http_path_hash } = request;
+  return { request_id, trace_id, job_id, generation_id, http_route, http_path_hash };
 }
 
 const identifiers = [
@@ -114,6 +122,10 @@ const frameworkMessages = new Set([
 
 function fields(input: Record<string, unknown>) {
   const output: Record<string, unknown> = {};
+  if (typeof input.http_path_hash === 'string' && /^[a-f0-9]{64}$/.test(input.http_path_hash))
+    output.http_path_hash = input.http_path_hash;
+  if (typeof input.http_route === 'string' && /^[A-Za-z0-9_.*:/-]{1,256}$/.test(input.http_route))
+    output.http_route = input.http_route;
   for (const key of identifiers) {
     const value = input[key];
     if (typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(value)) output[key] = value;
@@ -221,7 +233,10 @@ export const requestLogging: MiddlewareHandler = async (c, next) => {
   const request_id = supplied && /^[A-Za-z0-9_.:-]{1,128}$/.test(supplied) ? supplied : randomUUID();
   c.header('x-request-id', request_id);
   const start = performance.now();
-  return context.run({ request_id, trace_id: newTraceId(), started: start }, async () => {
+  const route = routePath(c, -1);
+  const http_route = route && route !== '*' && route !== '/*' ? route : 'unmatched';
+  const http_path_hash = http_route === 'unmatched' ? createHash('sha256').update(c.req.path).digest('hex') : undefined;
+  return context.run({ request_id, trace_id: newTraceId(), started: start, http_route, http_path_hash }, async () => {
     let failed = false;
     let thrown: unknown;
     try {

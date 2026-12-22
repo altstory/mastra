@@ -1,7 +1,7 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, it, expect } from 'vitest';
 import { z } from 'zod';
-import { standardSchemaToJSONSchema } from '../schema';
+import { standardSchemaToJSONSchema, toStandardSchema } from '../schema';
 import type { SchemaCompatLayer } from '../schema-compatibility';
 
 type SuccessResult<T = unknown> = StandardSchemaV1.SuccessResult<T>;
@@ -13,6 +13,23 @@ type SuccessResult<T = unknown> = StandardSchemaV1.SuccessResult<T>;
  */
 export function createSuite(layer: SchemaCompatLayer) {
   describe('Basic Transformations', () => {
+    it('keeps a Chinese collaborator name with intersecting string constraints usable', async () => {
+      const schema = z.object({
+        name: z
+          .string()
+          .min(1)
+          .max(128)
+          .regex(/^[\p{L}\p{N}_-]+$/u)
+          .regex(/[\p{Script=Han}]/u),
+      });
+      const compatible = layer.processToCompatSchema(schema);
+      const advertised = standardSchemaToJSONSchema(compatible, { io: 'input' });
+      const name = advertised.properties?.name;
+      expect(name && typeof name === 'object' && name.type).toBe('string');
+      expect((await toStandardSchema(advertised)['~standard'].validate({ name: '开头复核' })).issues).toBeUndefined();
+      expect((await compatible['~standard'].validate({ name: '开头复核' })).issues).toBeUndefined();
+      expect((await compatible['~standard'].validate({ name: 'review' })).issues).toBeDefined();
+    });
     it('should keep nullable as nullable without transform', () => {
       const schema = z.object({
         name: z.string(),

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -62,6 +63,7 @@ if (process.argv.includes('--serve-fixture')) {
     return c.text('ok');
   });
   app.post('/denied', c => c.text('no', 403));
+  app.get('/files/:filename/content', c => c.text('missing', 404));
   app.post('/failed', c => c.text('unavailable', 503));
   app.post('/throws', () => {
     throw new Error(secret);
@@ -134,6 +136,12 @@ if (process.argv.includes('--serve-fixture')) {
         assert.match(response.headers.get('x-request-id'), /^[a-f0-9-]{36}$/);
       }
       const converted = await fetch('http://127.0.0.1:' + port + '/converted', { method: 'POST' });
+      const missing = await fetch(
+        `http://127.0.0.1:${port}/files/SENSITIVE_FIXTURE_CONTENT/content?secret=SENSITIVE_FIXTURE_CONTENT`,
+      );
+      assert.equal(missing.status, 404);
+      const scan = await fetch(`http://127.0.0.1:${port}/api/v2.0/systeminfo?secret=SENSITIVE_FIXTURE_CONTENT`);
+      assert.equal(scan.status, 404);
       assert.equal(converted.status, 503);
       assert.deepEqual(await converted.json(), { error: 'Creator service unavailable' });
       const unreadable = await fetch('http://127.0.0.1:' + port + '/unreadable', { method: 'POST' });
@@ -192,6 +200,16 @@ if (process.argv.includes('--serve-fixture')) {
       assert.equal(lines.find(log => log.http_status === 403).level, 'warn');
       assert.equal(lines.find(log => log.http_status === 503).level, 'error');
       const convertedLogs = lines.filter(log => log.request_id === converted.headers.get('x-request-id'));
+      assert.equal(
+        lines.find(log => log.request_id === missing.headers.get('x-request-id')).http_route,
+        '/files/:filename/content',
+      );
+      assert.equal(lines.find(log => log.request_id === scan.headers.get('x-request-id')).http_route, 'unmatched');
+      assert.equal(
+        lines.find(log => log.request_id === scan.headers.get('x-request-id')).http_path_hash,
+        createHash('sha256').update('/api/v2.0/systeminfo').digest('hex'),
+      );
+      assert.equal(convertedLogs[0].http_route, '/converted');
       assert.equal(convertedLogs.length, 1, 'one final error per HTTP request');
       assert.equal(convertedLogs[0].error_type, 'TypeError');
       assert.equal(convertedLogs[0].error_code, 'CREATOR_ROUTE_FAILED');

@@ -7,10 +7,122 @@ import { z } from 'zod';
 import { OutputRecovery } from '../src/mastra/agents/output-recovery.ts';
 import { ToolInputRecovery } from '../src/mastra/agents/tool-input-recovery.ts';
 import { ModelHubGateway } from '../src/mastra/modelhub-gateway.ts';
+import { createSubagentTools } from '../src/mastra/subagents/tools.ts';
 import { creativeWorkTool } from '../src/mastra/tools/creative-work.ts';
 import { createCreatorQuestionTool } from '../src/mastra/tools/creator-question.ts';
 import { modelHubFixture } from './modelhub-fixture.mjs';
 import { context, fixture } from './tool-fixture.mjs';
+
+test('Chinese collaboration arguments survive advertised schema checks and JSON repair without a model retry', async t => {
+  const f = await fixture(t);
+  const hub = await modelHubFixture();
+  t.after(hub.close);
+  let requests = 0;
+  hub.state.nextToolCall = () =>
+    ++requests === 1
+      ? {
+          id: 'chinese-collaborator',
+          name: 'subagent',
+          rawArguments: '{name:"开头复核",description:"复核第一章",prompt:"Read chapter one."}',
+        }
+      : undefined;
+  const gateway = new ModelHubGateway({ apiKey: 'fixture', baseURL: hub.baseURL });
+  const schema = createSubagentTools(f.tree.runtime, 'zh').subagent.inputSchema;
+  const executed = [];
+  const agent = new Agent({
+    id: 'chinese-schema',
+    name: 'Creator',
+    instructions: 'Ask a collaborator to review.',
+    model: await gateway.resolveLanguageModel({ modelId: 'deepseek-v4-pro' }),
+    memory: f.memory,
+    inputProcessors: [new ToolInputRecovery()],
+    tools: {
+      subagent: createTool({
+        id: 'subagent',
+        description: 'Review',
+        inputSchema: schema,
+        execute: async input => {
+          executed.push(input);
+          return { ok: true };
+        },
+      }),
+    },
+  });
+  const output = await agent.stream('复核第一章', {
+    memory: { thread: 'chinese-schema', resource: 'alice' },
+    maxSteps: 5,
+  });
+  const events = [];
+  for await (const chunk of output.fullStream)
+    if (chunk.type === 'data-creator-tool-input-recovery') events.push(chunk.data);
+  assert.equal(hub.state.requests[0].body.tools[0].function.parameters.properties.name.type, 'string');
+  assert.equal(executed.length, 1);
+  assert.equal(executed[0].name, '开头复核');
+  assert.equal(requests, 2);
+  assert.deepEqual(events, []);
+});
+
+for (const mode of ['same', 'different', 'failed', 'mixed']) {
+  test(`a misspelled tool is recovered only by its isolated successful correction: ${mode}`, async t => {
+    const sameAction = mode !== 'different';
+    const f = await fixture(t);
+    const hub = await modelHubFixture();
+    t.after(hub.close);
+    hub.state.allowUnknownTool = true;
+    let request = 0;
+    hub.state.nextToolCall = () =>
+      [
+        mode === 'mixed'
+          ? [
+              { id: 'unknown', name: 'mastr_workspace_edit_file', args: { content: '原操作' } },
+              { id: 'neighbor', name: 'mastra_workspace_edit_file', args: { content: '其他成功操作' } },
+            ]
+          : { id: 'unknown', name: 'mastr_workspace_edit_file', args: { content: '原操作' } },
+        { id: 'corrected', name: 'mastra_workspace_edit_file', args: { content: sameAction ? '原操作' : '另一操作' } },
+      ][request++];
+    const gateway = new ModelHubGateway({ apiKey: 'fixture', baseURL: hub.baseURL });
+    const writes = [];
+    const agent = new Agent({
+      id: 'unknown-recovery',
+      name: 'Write',
+      instructions: 'Use exact tool names.',
+      model: await gateway.resolveLanguageModel({ modelId: 'deepseek-v4-pro' }),
+      memory: f.memory,
+      inputProcessors: [new ToolInputRecovery()],
+      tools: {
+        mastra_workspace_edit_file: createTool({
+          id: 'mastra_workspace_edit_file',
+          description: 'Edit',
+          inputSchema: z.object({ content: z.string() }),
+          execute: async input => {
+            writes.push(input.content);
+            return { ok: mode !== 'failed' };
+          },
+        }),
+      },
+    });
+    const output = await agent.stream('继续', {
+      memory: { thread: 'unknown-recovery', resource: 'alice' },
+      maxSteps: 5,
+    });
+    const events = [];
+    for await (const chunk of output.fullStream)
+      if (chunk.type === 'data-creator-tool-input-recovery') events.push(chunk.data);
+    assert.deepEqual(writes, [...(mode === 'mixed' ? ['其他成功操作'] : []), sameAction ? '原操作' : '另一操作']);
+    const recovered = events.filter(e => e.status === 'recovered');
+    assert.equal(recovered.length, sameAction && mode !== 'failed' ? 1 : 0);
+    if (recovered.length) {
+      assert.equal(recovered[0].call, 'unknown');
+      assert.equal(recovered[0].replacement, 'corrected');
+      const saved = await f.memory.recall({ threadId: 'unknown-recovery', resourceId: 'alice', perPage: 100 });
+      assert.ok(
+        saved.messages
+          .flatMap(m => m.content.parts)
+          .some(p => p.type === 'data-creator-tool-input-recovery' && p.data.status === 'recovered'),
+      );
+    }
+  });
+}
 
 test('invalid input retries are bounded, never execute a guessed reference, and preserve streamed text', async t => {
   const f = await fixture(t);

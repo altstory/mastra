@@ -379,6 +379,8 @@ Agent 文件工具复用 Mastra 的 ThreadStateFileReadTracker。读取正文后
 
 ### 应用结构化日志
 
+HTTP 日志记录注册路由模板 `http_route`，动态文件名和查询参数不进入日志。未匹配请求标记为 `unmatched`，附带不含查询参数的路径 SHA-256 `http_path_hash`，供运维与访问日志核对；未知路径仍返回 404。路由内部转译的错误沿用同一字段和请求 ID，避免重复记录。
+
 应用复用 @mastra/loggers 的 PinoLogger，输出单行 JSON 到 stdout，由现有 Docker / LoongCollector 转发 SLS。配置 ALTFLOW_ENV=dev 或 prod；默认等级 info，ALTFLOW_LOG_LEVEL=debug 用于临时诊断。未新增 SLS SDK、日志文件或云凭证。
 
 字段包括 UTC 毫秒 timestamp、字符串 level、service=altflow-agent、配置环境 env、固定 event 和 message。请求校验或生成 request_id，响应返回 x-request-id，包括通过独立签名鉴权的创作接口。入口生成内部 trace_id，随任务回执保存，审批和跨进程恢复后继续沿用；operation ID 为 job_id，执行 run ID 为 generation_id，协作唤醒开启新运行时更换 generation_id。模型原生 Trace 与业务链路不同时，额外记录 model_trace_id，保留两者关联。

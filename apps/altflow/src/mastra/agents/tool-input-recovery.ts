@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type { Processor, ProcessInputStepArgs } from '@mastra/core/processors';
 import { toStandardSchema, standardSchemaToJSONSchema } from '@mastra/schema-compat/schema';
 import { applicationLogger } from '../application-log';
@@ -9,6 +10,7 @@ const event = 'data-creator-tool-input-recovery';
 const invalidInput = /provided JSON could not be parsed|^Tool input validation failed/;
 
 type Failure = { tool: string; count: number; call: string; calls: string[] };
+type Pending = Failure & { correction?: { tool: string; args: unknown } };
 export const questionRetryKey = 'altflow-question-retry';
 
 export function recoveryEvent(
@@ -17,7 +19,8 @@ export function recoveryEvent(
   status: 'recovered' | 'retrying' | 'exhausted',
   replacement?: string,
 ) {
-  const data = { runId, ...failure, status, replacement };
+  const { tool, count, call, calls } = failure;
+  const data = { runId, tool, count, call, calls, status, replacement };
   const action = 'tool.input.recovery';
   applicationLogger[status === 'recovered' ? 'info' : status === 'retrying' ? 'warn' : 'error'](action, {
     event: action,
@@ -51,10 +54,11 @@ export class ToolInputRecovery implements Processor {
     args.state.priorCalls = priorCalls;
 
     const failed = new Map<string, Failure>();
-    const pending = args.state.pending as Failure | undefined;
+    const pending = args.state.pending as Pending | undefined;
     args.requestContext?.delete(questionRetryKey);
     const previousIds = new Set((args.state.seenIds as string[] | undefined) ?? []);
-    const fresh: { tool: string; id: string; success: boolean }[] = [];
+    const fresh: { tool: string; id: string; args: unknown; success: boolean }[] = [];
+    const corrections = new Map<string, { tool: string; args: unknown }>();
     const completed = new Set((args.state.completed as string[] | undefined) ?? []);
     const announce = async (failure: Failure, status: 'recovered' | 'retrying' | 'exhausted', replacement?: string) => {
       await args.writer?.custom(recoveryEvent(runId, failure, status, replacement));
@@ -87,6 +91,7 @@ export class ToolInputRecovery implements Processor {
           fresh.push({
             tool: call.toolName,
             id: call.toolCallId,
+            args: call.args,
             success:
               call.state === 'result' &&
               !result?.error &&
@@ -99,13 +104,20 @@ export class ToolInputRecovery implements Processor {
           });
         }
         const errorText = ('errorText' in call ? call.errorText : undefined) ?? result?.content ?? result?.message;
+        const unknownTool = typeof errorText === 'string' && errorText.startsWith(`Tool "${call.toolName}" not found.`);
+        if (unknownTool && call.toolName.startsWith('mastr_workspace_')) {
+          const tool = call.toolName.replace(/^mastr_workspace_/, 'mastra_workspace_');
+          if (Object.hasOwn(args.tools ?? {}, tool) && (!args.activeTools || args.activeTools.includes(tool)))
+            corrections.set(call.toolCallId, { tool, args: call.args });
+        }
         if (
           completed.has(call.toolCallId) ||
           !(result?.isError || result?.error || 'errorText' in call) ||
           !(
             (typeof errorText === 'string' && invalidInput.test(errorText)) ||
             result?.code === 'INVALID_TOOL_REFERENCE' ||
-            result?.code === 'LEDGER_CONFLICT'
+            result?.code === 'LEDGER_CONFLICT' ||
+            unknownTool
           )
         )
           continue;
@@ -126,7 +138,8 @@ export class ToolInputRecovery implements Processor {
     if (
       pending &&
       fresh.length === 1 &&
-      fresh[0].tool === pending.tool &&
+      fresh[0].tool === (pending.correction?.tool ?? pending.tool) &&
+      (!pending.correction || isDeepStrictEqual(fresh[0].args, pending.correction.args)) &&
       fresh[0].success &&
       failed.get(pending.tool)?.call === pending.call
     ) {
@@ -155,7 +168,10 @@ export class ToolInputRecovery implements Processor {
       if (!announced.has(failure.call) && fresh.some(c => c.id === failure.call)) {
         await announce(failure, failure.count >= 3 ? 'exhausted' : 'retrying');
         if (failure.count < 3 && failed.size === 1 && fresh.filter(c => c.tool === failure.tool).length === 1)
-          args.state.pending = failure;
+          args.state.pending = {
+            ...failure,
+            ...(corrections.has(failure.call) && { correction: corrections.get(failure.call) }),
+          };
       }
       if (failure.count >= 3) {
         delete tools[failure.tool];
