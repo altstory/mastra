@@ -4,7 +4,7 @@
 
 Agent 的 Nginx HTTPS `server` 块必须设置 `client_max_body_size 20m;`，与 Go 和 Agent 的文件上传上限一致。Dev ECS 的配置文件是 `/etc/nginx/conf.d/harness-dev.conf`。修改后先执行 `nginx -t`，再执行 `systemctl reload nginx`；等待新 worker 接管后验证。不配置时 Nginx 默认的 1 MiB 上限会在文件到达 Agent 前返回 413。
 
-云效 `harness-dev` 使用 `instanceType: MEDIUM_2C4G`。在线流水线和仓库 YAML 保持一致，避免同步配置时恢复成其他计费规格。
+云效 `harness-dev` 使用 `instanceType: LARGE_4C8G`。在线流水线和仓库 YAML 保持一致，避免同步配置时恢复成其他计费规格。
 
 ## 镜像保留
 
@@ -26,24 +26,15 @@ Agent 的 Nginx HTTPS `server` 块必须设置 `client_max_body_size 20m;`，与
 
 `AGENT_HEALTH_CHECK_ATTEMPTS`（默认 450）和 `AGENT_HEALTH_CHECK_INTERVAL`（默认 2 秒）可缩短健康检查等待，仅用于测试。运行 `bash scripts/test-deploy-rollback.sh` 用假 `docker` 和 `flock` 验证健康发布、回滚成功、无上一个镜像、回滚也失败等场景，不需要真实 Docker 或服务器。
 
-## 构建缓存
+## 云效 DEV 构建与发布
 
-云效 `harness-dev`（5423072）的镜像构建步骤保留原有远程缓存，并在 `options` 增加以下固定缓存引用：
+云效 5423072 的在线 YAML 与 .yunxiao/altflow-agent.yml 需要同步保存。发布分支须包含 scripts/build-flow-agent.sh。该脚本从同一 Git 提交生成运行代码、依赖和内容三个指纹，使用 ACR 的 flow-runtime-<指纹> 复用运行镜像。只改 skills 或 knowledge/library 时重新生成内容包并保留提交对应的镜像标签，无需重新打包服务。
 
-```text
---cache-from type=registry,ref=altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/altflow-agent:flow-intermediate-cache
---cache-to type=registry,ref=altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/altflow-agent:flow-intermediate-cache,mode=max,image-manifest=true,oci-mediatypes=true,compression=zstd,compression-level=1
-```
+依赖指纹未命中时，云效原生 DockerBuildPushACREE 构建 flow-deps-release，包含生产依赖、字体和由 Mastra CLI 模板生成的服务入口，不包含工作区、pnpm 缓存和应用源码。应用层用 COPY --link 叠加当前提交，启动时通过 tsx 加载 TypeScript。应用变更无需重新安装或打包，框架、锁文件、运行入口生成脚本或应用依赖改变时重建基础镜像。构建成功后用 Docker manifest 保存 flow-deps-<指纹> 与 flow-runtime-<指纹>，后续相同输入仅复用已有镜像。公共集群使用 enableDockerDaemon: true 提供 Docker API；不创建 docker-container 驱动的 BuildKit 容器。普通业务构建不再导出全部应用中间缓存。直接调用项目 Node 脚本，避免 pnpm run 重新安装 workspace。入口脚本在运行层最后复制。
 
-缓存导出使用 `compression=zstd,compression-level=1`。默认 gzip 在 4C8G 构建机上压缩中间层很慢，一次完整导出约 280 秒，大部分花在压缩而不是上传。zstd 低级别压缩更快，产物略大。切换后第一次构建导入的仍是旧的 gzip 缓存，可以正常复用。验证时看日志 `exporting cache to registry` 一步的 `preparing build cache for export` 耗时。镜像本身的压缩由云效构建步骤自带的 `--push` 决定，这里没有改。
+DEV 使用共享 PostgreSQL。每次通过独立制品交付部署脚本、提交时间、版本、校验清单、知识库与技能。ECS 在发布锁内核对提交号、文件校验和、构建序号和提交时间。上次成功记录位于 /apps/altflow/.flow-release。镜像 ID、运行指纹、环境文件摘要和健康状态均匹配才跳过重启；内容指纹也相同时跳过导入。改动环境或切换镜像时仍执行预检和发布。旧提交应在最新 altflow 上做回退提交后重新发布。
 
-`Dockerfile.flow` 先用裁剪后的锁文件、workspace 配置和依赖补丁执行 `pnpm fetch`。包缓存和供应链校验所需的 registry 元数据保存为普通构建层，由 ACR `mode=max` 导出。随后复制各包清单，挂载这两份缓存执行 `pnpm install --offline --frozen-lockfile`。这些缓存只供安装步骤使用，最终镜像只包含安装后的依赖。
-
-依赖安装使用裁剪后的清单，其中省略 Agent 的 `test` 和 `test:tools` 命令。依赖包编译完成后再复制 Agent 源码和完整清单，因此只改 Agent 源码或 Skill 时，可以同时复用依赖下载、安装和 workspace 编译层。只改各包的 `package.json` 脚本时，安装重新执行，但下载层仍可复用。首次构建、裁剪后的锁文件或下载配置变化、以及 ACR 缓存缺失时，需重新执行 `pnpm fetch`。改 workspace 包源码时，可通过 Turbo cache hit/miss 日志确认哪些编译任务得到复用。
-
-云效公共构建集群按同一流水线任务恢复 BuildKit 缓存，云效文档注明缓存超过 5 GB 时不会上传。Turbo 编译缓存和 `pnpm dlx` 的缓存挂载依赖这条恢复链路。ACR 则保存普通 Docker 构建层，依赖下载层可以独立恢复。验证时先检查成功运行是否导出 `flow-intermediate-cache`，再检查下一次是否导入同一标签。只改 `package.json` 脚本的构建应显示 `dependency-fetch` 的 `pnpm fetch` 为 `CACHED`，安装步骤的 `downloaded` 为 `0`。只改 Agent 源码时，安装和 `build:deps` 也应显示 `CACHED`。
-
-参考：[Docker registry cache](https://docs.docker.com/build/cache/backends/registry/)。
+发布以只读挂载传入 ALTFLOW_CONTENT_DIR，成功后以 ALTFLOW_CONTENT_MANAGED=1 启动，避免再导入。失败时尝试从上次成功的内容包重新导入；原导入器按条更新，不会自动撤销仅在失败版本中新建的条目，需核查共享库。没有发布包的 Jenkins 与本地启动沿用原流程。
 
 ## workspace 编译被终止时的排查
 
@@ -60,6 +51,8 @@ Hono 的 `build` 显式依赖 Core、Server 和类型构建工具；测试任务
 运行 `node --test apps/altflow/scripts/agent-build.test.mjs` 验证真实 Turbo 任务图：Agent 服务及其打包入口齐全，Studio、Factory、MCP 页面组件和 UI 类型检查均不存在，普通 Studio 模式仍包含完整 CLI 与 UI。此验证不执行编译，也不需要模型或 OSS 凭证。镜像能否成功启动仍需构建镜像并通过健康检查。
 
 `Dockerfile.flow` 在依赖编译前执行这组回归检查，防止后续依赖变化重新引入 UI 编译。云效 YAML 显式选择 `runtime` 镜像阶段；构建模式由 Dockerfile 设置，无需再增加流水线环境变量。流水线步骤名中的“构建范围校验”指这组检查，不代表完整应用测试。`dist-agent` 与普通 `dist` 一样排除在 Docker 构建上下文之外，避免本机产物进入镜像；CLI 的 `clean` 会清理两种产物。
+
+最终运行镜像还会以服务账号直接导入 `application-log.ts`，验证生产依赖裁剪后的模块解析。Trace 维护脚本会加载该模块，所以它使用的 `hono` 必须声明为运行依赖；开发环境安装成功或应用打包成功都不能代替这项检查。
 
 `Dockerfile.flow` 在 workspace 阶段设置 `ALTFLOW_AGENT_RUNTIME_BUILD=1`。此模式跳过共享类型构建器的声明编译、声明内联和导入校验，也关闭 Editor 及内部工具包的声明输出、CommonJS 声明兼容文件生成、发布 JS 字符扫描和浏览器入口检查。JS 编译、运行时 JSON/静态资源复制、Agent 应用打包和容器健康检查仍然执行。`.d.ts` 是给 TypeScript 开发者使用的声明，并非 Node 服务执行的代码；这个模式仅用于运行镜像，不可用于发布 SDK 或执行依赖完整声明的类型检查。
 
@@ -103,11 +96,7 @@ ECS 的 `/apps/altflow/.env` 配置 `ALTFLOW_DATABASE_URL`（旧名 `ALTFLOW_CON
 
 `deploy-altflow-agent.sh` 在拉取新镜像后、停止旧容器前，用新镜像执行 `node --import tsx scripts/publish-content.mjs`（`--entrypoint node`，不触发容器入口脚本），把镜像里的 skill 与知识库写入库。发布失败则中止，旧容器保持运行。未配置 PostgreSQL 地址时跳过这一步。
 
-只改 skill 或知识库、不发新镜像时，在 ECS 上用当前镜像执行同一条命令：
-
-```bash
-docker run --rm --network host --user 1000:1000 --entrypoint node --env-file /apps/altflow/.env <当前镜像> --import tsx scripts/publish-content.mjs
-```
+云效只更新内容时也从对应提交的制品发布。不要直接用旧镜像内置的内容重新导入共享库。
 
 旧的 OSS 内容包发布和定时拉取已移除。云数据库是技能和知识库的共享来源；运行实例直接读取已发布版本，不再配置 `ALTFLOW_CONTENT_PREFIX` 或 `ALTFLOW_CONTENT_SYNC_MINUTES`。用户文件和备份继续使用各自的 OSS 存储。
 

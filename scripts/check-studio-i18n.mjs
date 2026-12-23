@@ -82,6 +82,7 @@ const isCopy = text =>
   !/^\s*(?:https?:\/\/|[\w./-]+\.(?:ts|tsx|js|json)|\/?api\/|--|@mastra\/)/.test(text);
 
 export function findHardcodedCopy(file, source) {
+  file = file.replaceAll('\\', '/');
   const sf = ts.createSourceFile(
     file,
     source,

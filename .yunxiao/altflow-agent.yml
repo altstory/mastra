@@ -22,10 +22,41 @@ stages:
           group: public/cn-hongkong
           container: build-steps-public-registry.cn-hongkong.cr.aliyuncs.com/build-steps/alinux3:latest
           instanceType: LARGE_4C8G
+        enableDockerDaemon: true
         timeoutMinutes: 90
         steps:
-          push_image:
-            name: 校验构建范围并推送 Agent 服务镜像
+          prepare_image:
+            name: 生成版本清单与原生构建配置
+            step: Command
+            with:
+              run: |
+                set -eu
+                export DOCKER_CONFIG="$PWD/.flow-auth"
+                mkdir -p "$DOCKER_CONFIG"
+                printf '%s' "$ACR_PASSWORD" | docker login altstory-registry.cn-beijing.cr.aliyuncs.com \
+                  --username "$ACR_USERNAME" --password-stdin
+                bash scripts/build-flow-agent.sh
+          deps_image:
+            name: 复用或生成版本化依赖镜像
+            step: DockerBuildPushACREE
+            with:
+              serviceConnection: u6jeotmwgzxzuqs9
+              artifact: altflow_agent_deps
+              region: cn-beijing
+              instance: altstory
+              namespace: altflow
+              dockerRegistry: altflow-agent
+              dockerTag: flow-deps-${CI_COMMIT_SHA}
+              dockerfilePath: .flow-build/deps.Dockerfile
+              contextPath: .
+              cacheType: remote
+              options: >-
+                --target flow-deps-release
+                --platform linux/amd64
+                --provenance=false
+                --cache-from type=registry,ref=altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/altflow-agent:flow-intermediate-cache
+          runtime_image:
+            name: 复用依赖构建并推送运行镜像
             step: DockerBuildPushACREE
             with:
               serviceConnection: u6jeotmwgzxzuqs9
@@ -35,7 +66,7 @@ stages:
               namespace: altflow
               dockerRegistry: altflow-agent
               dockerTag: ${CI_COMMIT_SHA}
-              dockerfilePath: Dockerfile.flow
+              dockerfilePath: .flow-build/runtime.Dockerfile
               contextPath: .
               cacheType: remote
               options: >-
@@ -43,18 +74,24 @@ stages:
                 --platform linux/amd64
                 --provenance=false
                 --cache-from type=registry,ref=altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/altflow-agent:flow-intermediate-cache
-                --cache-to type=registry,ref=altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/altflow-agent:flow-intermediate-cache,mode=max,image-manifest=true,oci-mediatypes=true,compression=zstd,compression-level=1
-                --secret id=modelhub_api_key,env=ALTFLOW_MODELHUB_API_KEY
                 -t altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/altflow-agent:dev-latest
+          finalize_image:
+            name: 保存依赖及运行镜像指纹
+            step: Command
+            with:
+              run: |
+                set -eu
+                export DOCKER_CONFIG="$PWD/.flow-auth"
+                bash scripts/build-flow-agent.sh finalize
           upload_deploy_script:
-            name: 上传 ECS 部署脚本
+            name: 上传版本清单、知识库、技能和部署脚本
             step: ArtifactUpload
             with:
               uploadType: packages
               serviceConnection: piwye43frjfrjxz3
               repo: repo-ogybr
               artifact: default
-              filePath: 'scripts/deploy-altflow-agent.sh'
+              filePath: 'flow-release'
               version: '${BUILD_NUMBER}'
 
   deploy:
@@ -66,7 +103,7 @@ stages:
         with:
           artifact: $[stages.build.image.upload_deploy_script.artifacts.default]
           downloadArtifact: true
-          artifactDownloadPath: /tmp/altflow-agent-deploy-script.tar.gz
+          artifactDownloadPath: /tmp/altflow-agent-${BUILD_NUMBER}.tar.gz
           machineGroup: harness_ecs
           executeUser: root
           run: |
@@ -74,18 +111,21 @@ stages:
             app_dir=/apps/altflow
             runtime_dir=/var/lib/altflow
             image="altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/altflow-agent:${CI_COMMIT_SHA}"
-            archive=/tmp/altflow-agent-deploy-script.tar.gz
-            script_dir=/tmp/altflow-agent-deploy-script
+            archive=/tmp/altflow-agent-${BUILD_NUMBER}.tar.gz
+            script_dir=$(mktemp -d)
+            trap 'rm -rf "$script_dir"' EXIT
+            export DOCKER_CONFIG="$script_dir/docker"
 
             test -s "$app_dir/.env"
             test -d "$runtime_dir"
             command -v docker >/dev/null
-            mkdir -p "$script_dir"
+            mkdir -p "$DOCKER_CONFIG"
             tar -xf "$archive" -C "$script_dir"
             deploy_script="$(find "$script_dir" -type f -name deploy-altflow-agent.sh -print -quit)"
             test -n "$deploy_script"
+            release_dir=$(dirname "$(dirname "$deploy_script")")
+            test -s "$release_dir/release.txt"
 
             printf '%s' "$ACR_PASSWORD" | docker login altstory-registry.cn-beijing.cr.aliyuncs.com \
               --username "$ACR_USERNAME" --password-stdin
-            trap 'docker logout altstory-registry.cn-beijing.cr.aliyuncs.com >/dev/null 2>&1 || true' EXIT
-            bash "$deploy_script" "$image" "$app_dir" altflow-agent "$runtime_dir"
+            bash "$deploy_script" "$image" "$app_dir" altflow-agent "$runtime_dir" "$release_dir" "$BUILD_NUMBER"

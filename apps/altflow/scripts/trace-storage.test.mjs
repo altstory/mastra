@@ -190,6 +190,17 @@ test(
           await old.observability.createSpan({
             span: { ...base, traceId: 'legacy', threadId: 'old', spanId: 'legacy', startedAt: now, endedAt: now },
           });
+          await old.observability.batchCreateSpans({
+            records: Array.from({ length: 205 }, (_, index) => ({
+              ...base,
+              traceId: 'legacy-large',
+              threadId: 'old',
+              spanId: 'part-' + index,
+              startedAt: now,
+              endedAt: now,
+              output: 'large history '.repeat(4000),
+            })),
+          });
           await old.observability.batchCreateMetrics({
             metrics: Array.from({ length: 105 }, (_, index) => ({
               metricId: 'legacy-' + index,
@@ -201,8 +212,12 @@ test(
             })),
           });
           await old.close();
-          assert.equal((await importLegacy(pool, db, path, 'old')).inserted, 106);
-          assert.equal((await importLegacy(pool, db, path, 'old')).skipped, 106);
+          assert.equal((await importLegacy(pool, db, path, 'old')).inserted, 311);
+          assert.equal((await importLegacy(pool, db, path, 'old')).skipped, 311);
+          const imported = await a.getTrace({ traceId: 'legacy-large' });
+          assert.equal(imported.spans.length, 205);
+          assert.equal(new Set(imported.spans.map(span => span.spanId)).size, 205);
+          assert.ok(imported.spans.every(span => span.output.truncated === true));
           assert.deepEqual(
             (
               await db.query(

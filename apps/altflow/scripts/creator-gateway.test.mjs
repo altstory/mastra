@@ -119,6 +119,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
     getRootAgent: () => agent,
   });
   t.after(() => tree.runtime.close());
+  let failMemory = false;
   const agent = new Agent({
     id: 'creator-agent',
     name: 'Creator',
@@ -132,6 +133,12 @@ test('signed creator admission, native thread delivery and billed model usage sh
       save_project_document: createSaveProjectDocumentTool(files),
     },
     inputProcessors: [
+      {
+        id: 'failing-memory-step',
+        processInputStep: ({ abort }) => {
+          if (failMemory) abort('Encountered error during memory observation: Creator billing service unavailable');
+        },
+      },
       creatorOutputLanguage,
       tree.processor,
       turnFileChangesProcessor(),
@@ -1872,6 +1879,34 @@ test('signed creator admission, native thread delivery and billed model usage sh
     });
     assert.equal(result.title, '我手动修改的名字');
     assert.equal(titleRequests().length, before + 1);
+  });
+  await t.test('a turn stopped before the model answers is interrupted, not completed', async () => {
+    hub.state.nextToolCall = undefined;
+    const conversation = 'fc_' + randomUUID();
+    const operation = randomUUID();
+    await assertStatus(await request('/creator-gateway/thread', { method: 'POST', conversation }), 200);
+    failMemory = true;
+    try {
+      await assertStatus(
+        await request('/creator-gateway/send', {
+          method: 'POST',
+          operation,
+          conversation,
+          body: { ...body, threadId: 'free:' + conversation, message: { contents: '继续写第二集' } },
+        }),
+        200,
+      );
+      const result = await until(async () => {
+        const current = await (await request('/creator-gateway/operation', { operation, conversation })).json();
+        return ['completed', 'interrupted', 'cancelled'].includes(current.state) && current;
+      });
+      assert.equal(result.state, 'interrupted');
+      const progress = await (await request('/creator-gateway/subagents', { conversation })).json();
+      assert.equal(progress.lastExecution.signalId, operation);
+      assert.equal(progress.lastExecution.state, 'interrupted');
+    } finally {
+      failMemory = false;
+    }
   });
   await t.test('greeting stays untitled until a concrete topic arrives', async () => {
     hub.state.nextToolCall = undefined;

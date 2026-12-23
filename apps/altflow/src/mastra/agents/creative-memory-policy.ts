@@ -9,5 +9,9 @@ export const CREATIVE_MEMORY_POLICY = `记忆内容规则：
 - 工作记忆只用于接续当前会话，不是长期事实来源。已完成或取消的事项及时移出待办；区分“已确认”“候选/假设”“待用户决定”。用户改变话题时不要强行推进旧任务。
 - 当前用户的明确更正优先于旧笔记；已失效、被替代或来源文档已变化的条目不能继续当成事实。历史记录与压缩摘要不自动升级为长期记忆。`;
 
+/** Lines around the session state in the system prompt; the output guard uses them to recognise user content. */
+export const SESSION_STATE_START = '当前会话工作状态：';
+export const SESSION_STATE_END = '仅在当前会话状态变化时调用 updateWorkingMemory';
+
 export const SESSION_MEMORY_TEMPLATE =
   '# 当前目标\n\n# 本轮已确认事项（含来源）\n\n# 候选方案与假设（未确认）\n\n# 待用户决定\n\n# 执行进度与下一步\n\n# 相关文档与版本\n';

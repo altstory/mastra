@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { z } from 'zod';
 import type { ZodType as ZodTypeV3 } from 'zod/v3';
 import type { ZodType as ZodTypeV4 } from 'zod/v4';
-import type { Schema } from './json-schema';
+import type { JSONSchema7, Schema } from './json-schema';
 import { jsonSchema } from './json-schema';
 import { SchemaCompatLayer } from './schema-compatibility';
 import type { ModelInformation } from './types';
@@ -121,6 +121,27 @@ describe('Builder Functions', () => {
   });
 
   describe('convertSchemaToZod', () => {
+    describe('when a JSON Schema declares its dialect through a string URI', () => {
+      it.each(['http://json-schema.org/draft-07/schema#', 'https://example.com/schemas/custom-draft-7'])(
+        'preserves validation constraints for %s',
+        dialect => {
+          const schema: JSONSchema7 = {
+            $schema: dialect,
+            type: 'object',
+            properties: { count: { type: 'integer', minimum: 1 } },
+            required: ['count'],
+            additionalProperties: false,
+          };
+          const result = convertSchemaToZod(schema);
+          expect(result.parse({ count: 2 })).toEqual({ count: 2 });
+          expect(result.safeParse({ count: 0 }).success).toBe(false);
+          expect(result.safeParse({ count: 1.5 }).success).toBe(false);
+          expect(result.safeParse({}).success).toBe(false);
+          expect(schema.$schema).toBe(dialect);
+        },
+      );
+    });
+
     it('should return Zod schema unchanged', () => {
       const zodSchema = z.object({
         name: z.string(),

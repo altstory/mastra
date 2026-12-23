@@ -947,6 +947,54 @@ test('Mastra memory mode observes stored history, reuses observations after rest
   assert.equal((await store.getObservationalMemory('thread', 'owner')).activeObservations, originalObservation);
 });
 
+test('the observer summarises the story without seeing what the reference tools returned', async t => {
+  const { hub, agent, store, seed } = await setup(t);
+  await seed(24, 18000);
+  const reference = '每集开头先给出一个尚未回答的问题，再让人物为它付出代价。'.repeat(6);
+  await store.saveMessages({
+    messages: [
+      {
+        id: 'reference',
+        threadId: 'thread',
+        resourceId: 'owner',
+        role: 'assistant',
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, 5, 500)),
+        content: {
+          format: 2,
+          parts: [
+            {
+              type: 'tool-invocation',
+              toolInvocation: {
+                state: 'result',
+                toolCallId: 'read-1',
+                toolName: 'knowledge_read',
+                args: { ref: 'opening-hook' },
+                result: { content: reference },
+              },
+            },
+          ],
+        },
+      },
+    ],
+  });
+  hub.state.onRequest = body => {
+    hub.state.replyParts = JSON.stringify(body.messages).includes('CRITICAL: DISTINGUISH USER ASSERTIONS')
+      ? ['<observations>\nDate: Jan 1, 2026\n* 🔴 (00:00) STORY_FACT\n</observations>']
+      : ['verified'];
+  };
+  await (await agent({}, undefined, {}, {}, 'mastra')).generate('Continue the story.', options);
+  const observer = hub.state.requests
+    .map(request => JSON.stringify(request.body.messages))
+    .filter(text => text.includes('Tool Call knowledge_read'));
+  assert.ok(observer.length > 0, 'the observer still sees that a page was read');
+  for (const text of observer) {
+    assert.ok(!text.includes(reference.slice(0, 24)));
+    assert.match(text, /old-5: original fact/);
+  }
+  const { messages } = await store.listMessagesById({ messageIds: ['reference'] });
+  assert.ok(JSON.stringify(messages).includes(reference), 'the stored history keeps the result');
+});
+
 test('Disabling account memory also disables native observations without deleting the transcript', async t => {
   const { hub, store, agent, seed } = await setup(t, false, true);
   await seed(24, 18000);

@@ -107,14 +107,8 @@ export async function importLegacy(pool: pg.Pool, db: pg.PoolClient, path: strin
     );
     if (info.isFile()) await legacy.db.execute('DROP VIEW span_events');
     for (const [index, { traceId, n }] of ids.entries()) {
-      if (info.isFile()) {
-        await legacy.db.execute(
-          'CREATE OR REPLACE TABLE span_events AS SELECT * FROM snapshot.span_events WHERE traceId=?',
-          [traceId],
-        );
-      }
       const keys = await legacy.db.query<{ spanId: string; bytes: number }>(
-        `SELECT spanId,sum(coalesce(strlen(input),0)+coalesce(strlen(output),0)+coalesce(strlen(attributes),0)+coalesce(strlen(metadata),0)+coalesce(strlen(requestContext),0)) AS bytes FROM span_events WHERE traceId=? GROUP BY spanId ORDER BY min(timestamp),spanId`,
+        `SELECT spanId,sum(coalesce(strlen(input),0)+coalesce(strlen(output),0)+coalesce(strlen(attributes),0)+coalesce(strlen(metadata),0)+coalesce(strlen(requestContext),0)) AS bytes FROM ${info.isFile() ? 'snapshot.' : ''}span_events WHERE traceId=? GROUP BY spanId ORDER BY min(timestamp),spanId`,
         [traceId],
       );
       if (keys.length !== Number(n)) throw Error('Missing legacy spans');
@@ -126,6 +120,13 @@ export async function importLegacy(pool: pg.Pool, db: pg.PoolClient, path: strin
           const key = keys[offset++];
           spanIds.push(key.spanId);
           bytes += Number(key.bytes);
+        }
+        if (info.isFile()) {
+          await legacy.db.execute('DROP TABLE IF EXISTS span_events');
+          await legacy.db.execute(
+            `CREATE TABLE span_events AS SELECT * FROM snapshot.span_events WHERE traceId=? AND spanId IN (${spanIds.map(() => '?').join(',')})`,
+            [traceId, ...spanIds],
+          );
         }
         const { spans } = await legacy.observability.getSpans({ traceId, spanIds });
         if (spans.length !== spanIds.length) throw Error('Missing span batch');

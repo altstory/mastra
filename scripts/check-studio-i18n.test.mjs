@@ -3,6 +3,13 @@ import { describe, it } from 'node:test';
 import { checkDictionaries, findHardcodedCopy } from './check-studio-i18n.mjs';
 
 describe('Studio copy check', () => {
+  describe('when source paths use Windows separators', () => {
+    it('preserves technical tokens while still rejecting visible English copy', () => {
+      const file = 'packages\\playground-ui\\src\\ds\\tokens\\colors.ts';
+      assert.deepEqual(findHardcodedCopy(file, "const color = { placeholder: 'var(--placeholder)' };"), []);
+      assert.equal(findHardcodedCopy(file, "const action = { title: 'Save changes' };").length, 1);
+    });
+  });
   describe('when a component adds untranslated labels', () => {
     it('reports text, accessible labels, and toasts', () => {
       const issues = findHardcodedCopy(

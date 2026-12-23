@@ -195,3 +195,53 @@ test('text keeps streaming while a presentation tool input is open', async () =>
   source.close();
   assert.ok(seen.includes('text-delta'), seen.join(','));
 });
+
+const story =
+  '林晚在旧码头等到凌晨三点，船没有来，来的是三年前就该死去的哥哥。他把一只生锈的怀表塞进她手里，说表停的那一刻就是当年沉船的真相，' +
+  '而她身后的灯塔忽然亮了，照出甲板上一排还没有干透的脚印，每一枚都朝着她家的方向，一直延伸到那扇从来没有锁过的门前。';
+
+for (const [kind, memory] of [
+  ['observations', `<observations>\n## Group \`a1\`\n* ${story}\n</observations>`],
+  ['current task', `<current-task>\n${story}\n</current-task>`],
+  ['working memory', `Rules first.\n<working_memory_data>\n${story}\n</working_memory_data>\nNotes.`],
+  ['saved preferences', `Policy.\n${JSON.stringify({ project: null, entries: [{ content: story }] })}`],
+]) {
+  test(`a reply may retell the user's own story kept in ${kind}`, async () => {
+    const blocks = [];
+    const guard = () =>
+      referenceOutputGuard(
+        [
+          { role: 'system', content: internalReferencePolicy },
+          { role: 'system', content: memory },
+          { role: 'user', content: [{ type: 'text', text: '分析第二十五集' }] },
+        ],
+        blocks.push.bind(blocks),
+      );
+    const chunks = [...textChunks([story.slice(0, 50), story.slice(50)]), { type: 'text-end', id: 'txt-0' }, finish];
+    const events = await Array.fromAsync(guard().stream({ stream: ReadableStream.from(chunks) }).stream);
+    assert.equal(joined(events, 'text-delta', 'delta'), story);
+    const saved = {
+      type: 'tool-call',
+      toolCallId: 's',
+      toolName: 'save_project_document',
+      input: JSON.stringify({ content: story }),
+    };
+    const result = { content: [saved], finishReason: finish.finishReason, usage: {} };
+    assert.equal(guard().generate(result), result);
+    assert.deepEqual(blocks, []);
+  });
+}
+
+test('instructions next to user memory stay protected', () => {
+  const blocks = [];
+  const guard = referenceOutputGuard(
+    [
+      { role: 'system', content: internalReferencePolicy },
+      { role: 'system', content: `${secret}\n<working_memory_data>\n${story}\n</working_memory_data>` },
+      { role: 'user', content: [{ type: 'text', text: 'Write a scene' }] },
+    ],
+    blocks.push.bind(blocks),
+  );
+  guard.generate({ content: [{ type: 'text', text: secret }], finishReason: finish.finishReason, usage: {} });
+  assert.equal(blocks[0].reason, 'excerpt_overlap');
+});

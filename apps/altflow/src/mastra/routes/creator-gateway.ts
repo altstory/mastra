@@ -30,6 +30,7 @@ import {
   creatorAllowance,
   grantCreatorAllowance,
   trackCreatorBackground,
+  creatorFinishReason,
 } from '../creator-meter';
 import type { CreatorMeter } from '../creator-meter';
 import { defaultConversationModel } from '../model-policy';
@@ -473,6 +474,7 @@ export async function creatorGatewayRoutes({
     output: {
       consumeStream: () => Promise<void>;
       finishReason: PromiseLike<string | undefined>;
+      tripwire?: unknown;
     },
     settled?: () => Promise<void>,
   ) => {
@@ -496,7 +498,7 @@ export async function creatorGatewayRoutes({
     heartbeat.unref();
     void output
       .consumeStream()
-      .then(() => output.finishReason)
+      .then(() => creatorFinishReason(output))
       .then(async reason => {
         const meter = meters.get(id);
         if (reason === 'aborted') meter?.controller?.abort();

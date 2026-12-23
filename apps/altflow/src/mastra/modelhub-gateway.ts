@@ -555,10 +555,14 @@ export class ModelHubGateway extends MastraModelGateway {
       function fail(error: unknown) {
         finish(undefined, [], undefined, error);
       }
-      const guard = (_event: GuardEvent) =>
+      const guard = ({ reason, source, action, tool }: GuardEvent) =>
         applicationLogger.warn('model.reference.recovered', {
           ...common,
           event: 'model.reference.recovered',
+          operation: action,
+          stage: source,
+          tool,
+          error_code: 'REFERENCE_GUARD_' + reason.toUpperCase(),
           outcome: 'retry',
         });
       return { finish, fail, guard };

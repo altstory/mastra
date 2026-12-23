@@ -3,6 +3,7 @@ import type { MastraCompositeStore } from '@mastra/core/storage';
 import { z } from 'zod';
 import { ContextCompaction } from './context-compaction';
 import type { ModelHubGateway } from './modelhub-gateway';
+import { hideReferencesFromObserver } from './agents/memory-references';
 import { SESSION_MEMORY_TEMPLATE } from './agents/creative-memory-policy';
 
 /** Load the full transcript so ContextCompaction owns the provider's history budget. */
@@ -44,6 +45,8 @@ export function configureContextMemory({
             // Keep observation calls within the creator operation's metering lifecycle.
             observation: { messageTokens: 60_000, bufferTokens: false, observeReasoning: false },
             reflection: { observationTokens: 40_000 },
+            // @mastra/memory reads the hooks; the core option type does not declare them.
+            ...{ hooks: { beforeObservation: hideReferencesFromObserver } },
           },
         }
       : CONTEXT_MEMORY_OPTIONS;

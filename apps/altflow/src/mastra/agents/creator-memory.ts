@@ -1,6 +1,6 @@
 import { parseMemoryRequestContext } from '@mastra/core/memory';
 import { isTransientEmbeddingError } from '../embedding';
-import { CREATIVE_MEMORY_POLICY } from './creative-memory-policy';
+import { CREATIVE_MEMORY_POLICY, SESSION_STATE_END, SESSION_STATE_START } from './creative-memory-policy';
 import { HistoryMemory } from './history-memory';
 
 export class CreatorMemory extends HistoryMemory {
@@ -37,9 +37,9 @@ export class CreatorMemory extends HistoryMemory {
     data,
   }: Parameters<HistoryMemory['getWorkingMemoryToolInstruction']>[0]) {
     return `${CREATIVE_MEMORY_POLICY}
-当前会话工作状态：
+${SESSION_STATE_START}
 ${data || template.content}
-仅在当前会话状态变化时调用 updateWorkingMemory，memory 参数传入完整 Markdown 字符串。
+${SESSION_STATE_END}，memory 参数传入完整 Markdown 字符串。
 不要在这里复制作者长期偏好或其他项目记忆；用户未确认的内容必须放在候选、假设或待决定部分。
 旧格式笔记视为当前会话背景，不能视为已确认的长期事实。`;
   }

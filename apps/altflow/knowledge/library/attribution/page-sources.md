@@ -405,10 +405,10 @@ drama-skills 的完整来源版本为提交 028d8698c5ce。该仓库的 MIT 许�
 | `library:creator#method/interactive-script/role-opposition-and-turn` 对立与转折角色：敌人、难关、竞争者、契机与贤者     | PDF第107–116页、第137–143页（第3章 3-3、3-5）                                                     |
 | `library:creator#method/interactive-script/role-ally-family` 同阵营角色：伙伴、情侣与家人的用法与保鲜                   | PDF第117–136页（第3章 3-4）                                                                       |
 | `library:creator#method/interactive-script/character-story-link` 角色设定与故事的衔接：个人理由、定位型性格与可用设定项 | PDF第52–81页、第88–89页、第153–155页（第2章 2-1至2-2；第3章 3-7）                                 |
-| `library:creator#method/interactive-script/role-rotation` 换主角、换定位：从一组角色里推出故事 | PDF第156–159页（第3章 3-8） |
+| `library:creator#method/interactive-script/role-rotation` 换主角、换定位：从一组角色里推出故事                          | PDF第156–159页（第3章 3-8）                                                                       |
 | `library:creator#method/interactive-script/world-rules` 世界设定的取舍与规则：一致比详细更重要                          | PDF第161–172页（第4章）                                                                           |
 | `library:creator#method/interactive-script/three-part-structure` 三段结构与四段切分：开头、发展、高潮与结局             | PDF第176–192页、第197–198页、第203–208页、第228–230页（5-1、5-2、6-2失败设定、6-3、6-4、7-3专栏） |
-| `library:creator#method/interactive-script/plot-skeleton-reskin` 情节骨架起稿与换题材：把元素逐项反过来 | PDF第264–265页、第284–285页（第8章、第9章章末专栏） |
+| `library:creator#method/interactive-script/plot-skeleton-reskin` 情节骨架起稿与换题材：把元素逐项反过来                 | PDF第264–265页、第284–285页（第8章、第9章章末专栏）                                               |
 | `library:creator#method/interactive-script/information-order` 信息的排序：先立目的，再设障碍，最后给结论                | PDF第210–225页（7-1、7-2）                                                                        |
 | `library:creator#method/interactive-script/opening-setup` 开端的三件事、主人公初始状态与前置准备                        | PDF第194–196页、第226–227页、第267–274页（6-1、7-3、9-1、9-2）                                    |
 | `library:creator#method/interactive-script/chapter-types` 中段章节的四类作用与主线支线                                  | PDF第197–202页、第277–278页（6-2、9-4支线）                                                       |
@@ -419,7 +419,7 @@ drama-skills 的完整来源版本为提交 028d8698c5ce。该仓库的 MIT 许�
 | `library:creator#method/interactive-script/tension-techniques` 让段落更有张力的六种手法                                 | PDF第275–276页、第278–283页（9-3、9-4中的伏笔、下饵、预告、假动作、回想）                         |
 | `library:creator#method/interactive-script/text-three-parts` 台词、旁白、指示的分工与场景指示写法                       | PDF第289–306页（第10章 10-1至10-4）                                                               |
 | `library:creator#method/interactive-script/screen-fit` 按一屏容量写：断句、翻页与句尾重点                               | PDF第308–313页（11-1），第336–337页（11-4中“句尾放重点”部分）                                     |
-| `library:creator#method/interactive-script/line-context` 让同一句台词有意思：表情、语境、情景与关系                     | PDF第314–327页（11-2、11-3），第338–341页（11-4中“捧哏与逗哏”部分）                                                                      |
+| `library:creator#method/interactive-script/line-context` 让同一句台词有意思：表情、语境、情景与关系                     | PDF第314–327页（11-2、11-3），第338–341页（11-4中“捧哏与逗哏”部分）                               |
 | `library:creator#method/interactive-script/explain-in-dialogue` 把说明性台词拆进一来一往的对话                          | PDF第328–338页（11-4）                                                                            |
 
 ## 游戏叙事书借鉴：互动短剧改写（5 篇新页、5 篇补充）
@@ -428,15 +428,27 @@ drama-skills 的完整来源版本为提交 028d8698c5ce。该仓库的 MIT 许�
 
 - 《扣人心弦：游戏叙事技巧与实践》（中译本）。页码为所用 PDF 的页序，不是纸书页码。
 
-| 知识页 | 书中位置 |
-| --- | --- |
+| 知识页                                                                                                                | 书中位置                                        |
+| --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | `library:creator#craft/screenwriting/coincidence-and-surprise` 巧合与惊喜的可信度检查：六个特征、三种补救与惊喜四条件 | PDF第98–99页、第104–120页、第178–179页、第184页 |
-| `library:creator#craft/screenwriting/planting-and-setup` 植入：为后面才用的东西提前种下 | PDF第91–97页、第186–187页 |
-| `library:creator#method/interactive-script/exposition-triage` 前置信息三级筛选：需要知道、可以等待、次要 | PDF第78–90页 |
-| `library:creator#method/interactive-script/choice-persona-alignment` 选项的三方对齐：观众想要、角色想要与选项要求 | PDF第56–58页、第174–177页 |
-| `library:creator#craft/screenwriting/character-arc-types` 角色弧的两种类型与配角小弧 | PDF第46页、第72–77页 |
-| 补充：`library:creator#craft/screenwriting/protagonist-footing`（把利害落到具体的人身上） | PDF第25–26页、第59–61页 |
-| 补充：`library:creator#craft/screenwriting/antagonist-stance`（从欲望推行动、五问、第一人称检验、正面交手） | PDF第66–72页 |
-| 补充：`library:creator#craft/screenwriting/story-structure-options`（英雄旅程作检查工具） | PDF第43–55页 |
-| 补充：`library:creator#theory/supplement-emotion/emotion-curve-design`（互动节点情绪标注表） | PDF第172–174页、第219页 |
-| 补充：`library:creator#method/interactive-script/text-three-parts`（选项相关提示单独成句） | PDF第80–86页、第125–126页 |
+| `library:creator#craft/screenwriting/planting-and-setup` 植入：为后面才用的东西提前种下                               | PDF第91–97页、第186–187页                       |
+| `library:creator#method/interactive-script/exposition-triage` 前置信息三级筛选：需要知道、可以等待、次要              | PDF第78–90页                                    |
+| `library:creator#method/interactive-script/choice-persona-alignment` 选项的三方对齐：观众想要、角色想要与选项要求     | PDF第56–58页、第174–177页                       |
+| `library:creator#craft/screenwriting/character-arc-types` 角色弧的两种类型与配角小弧                                  | PDF第46页、第72–77页                            |
+| 补充：`library:creator#craft/screenwriting/protagonist-footing`（把利害落到具体的人身上）                             | PDF第25–26页、第59–61页                         |
+| 补充：`library:creator#craft/screenwriting/antagonist-stance`（从欲望推行动、五问、第一人称检验、正面交手）           | PDF第66–72页                                    |
+| 补充：`library:creator#craft/screenwriting/story-structure-options`（英雄旅程作检查工具）                             | PDF第43–55页                                    |
+| 补充：`library:creator#theory/supplement-emotion/emotion-curve-design`（互动节点情绪标注表）                          | PDF第172–174页、第219页                         |
+| 补充：`library:creator#method/interactive-script/text-three-parts`（选项相关提示单独成句）                            | PDF第80–86页、第125–126页                       |
+
+## 提前结局、重复选项与误解中的选择（3 篇新页、4 处补充）
+
+核对日期：2026-12-22。根据公司内部对第三方互动短片的写法研究整理。研究所用的作品未取得授权，仅限内部分析，记录不在本仓库；这里只保留归纳出的方法，用自己的话写，不含作品名、情节和原句。示例为 Altflow 新写。研究只涉及一位作者的短篇作品，能说明一种写法成立，不能证明观众更喜欢。
+
+- `library:creator#method/interactive-script/early-endings` 提前结局的写法：每个早退都给观众一点东西
+- `library:creator#method/interactive-script/repeated-choice` 同一个选项再次出现，意思变了
+- `library:creator#method/interactive-script/choosing-under-misreading` 让观众带着误解做选择
+- 补充：`library:creator#method/interactive-script/choice-kinds`（有意让所有选项相同的三个条件）
+- 补充：`library:creator#method/interactive-script/choice-design-rules`（不放盲选）
+- 补充：`library:creator#method/spindle-structure`（不依赖状态的合流）
+- 补充：`library:creator#method/meaningful-choices`（竖屏的短选项）

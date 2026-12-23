@@ -566,6 +566,9 @@ importers:
       ali-oss:
         specifier: ^6.23.0
         version: 6.23.0(supports-color@10.2.2)
+      hono:
+        specifier: 4.13.18
+        version: 4.13.18
       ioredis:
         specifier: ^6.0.0
         version: 6.0.0(supports-color@10.2.2)
@@ -600,9 +603,6 @@ importers:
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
-      hono:
-        specifier: 4.13.18
-        version: 4.13.18
       mastra:
         specifier: workspace:*
         version: link:../../packages/cli

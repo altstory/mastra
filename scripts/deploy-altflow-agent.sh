@@ -49,7 +49,11 @@ memory_limit="${ALTFLOW_AGENT_MEMORY_LIMIT:-6g}"
 # 首次启动与回滚共用同一组 docker run 参数，仅镜像不同。
 start_agent_container() {
   local target_image="$1" name="$2" env_file="$3" runtime_dir="$4"
-  docker run -d \
+  local -a managed_args=()
+  if [[ -n "${flow_dir:-}" ]]; then
+    managed_args=(--env ALTFLOW_CONTENT_MANAGED=1 --label "cn.altflow.environment=$env_key")
+  fi
+  docker run -d ${managed_args[@]+"${managed_args[@]}"} \
     --name "$name" \
     --network host \
     --init \
@@ -66,7 +70,11 @@ start_agent_container() {
 # 环境文件配置了共享 PostgreSQL 时，skill 与知识库由发布步骤写入库，容器启动不再各自播种。
 # 在停止旧容器之前用新镜像发布一次；失败则中止发布，旧容器保持运行。
 publish_shared_content() {
-  local target_image="$1" env_file="$2"
+  local target_image="$1" env_file="$2" content="${3:-}"
+  local -a mount_args=()
+  if [[ -n "$content" ]]; then
+    mount_args=(--volume "$content:/opt/release:ro" --env ALTFLOW_CONTENT_DIR=/opt/release)
+  fi
   grep -Eq '^(ALTFLOW_DATABASE_URL|ALTFLOW_CONTENT_DATABASE_URL)=.+' "$env_file" || return 0
   echo '发布 skill 与知识库到共享 PostgreSQL。'
   docker run --rm \
@@ -74,7 +82,7 @@ publish_shared_content() {
     --user 1000:1000 \
     --memory "$memory_limit" \
     --env-file "$env_file" \
-    --entrypoint node \
+    ${mount_args[@]+"${mount_args[@]}"} --entrypoint node \
     "$target_image" --import tsx scripts/publish-content.mjs
 }
 
@@ -109,11 +117,53 @@ select_rollback_image() {
   printf '%s\n' "$candidate"
 }
 
+verify_flow_release() {
+  local dir="$1" sha="$2" number="$3" state="$4" last_number last_time last_sha
+  [[ "$sha" =~ ^[0-9a-f]{40}$ && "$number" =~ ^[1-9][0-9]*$ ]] || return 1
+  [[ -s "$dir/apps/altflow/knowledge/library/manifest.json" && -d "$dir/apps/altflow/skills" ]] || return 1
+  [[ -z $(find "$dir" -type l -print -quit) ]] || return 1
+  (cd "$dir" && sha256sum -c checksums >/dev/null) || return 1
+  read -r release_sha runtime_key content_key < "$dir/release.txt" || return 1
+  commit_time=$(cat "$dir/commit-time") || return 1
+  [[ "$release_sha" == "$sha" && "$runtime_key" =~ ^[a-f0-9]{64}$ && "$content_key" =~ ^[a-f0-9]{64}$ && "$commit_time" =~ ^[0-9]+$ ]] || return 1
+  if [[ -f "$state" ]]; then
+    read -r last_number last_time last_sha previous_key previous_id < "$state" || return 1
+    [[ "$last_number" =~ ^[0-9]+$ && "$last_time" =~ ^[0-9]+$ && "$previous_key" =~ ^[a-f0-9]{64}$ && "$previous_id" =~ ^sha256:[a-f0-9]{64}$ ]] || return 1
+    if (( number < last_number || commit_time < last_time )) || [[ "$number" == "$last_number" && "$sha" != "$last_sha" ]]; then
+      echo '拒绝覆盖更新的 DEV 发布。' >&2
+      return 1
+    fi
+  fi
+}
+
+record_flow_release() {
+  local tmp
+  tmp=$(mktemp "$release_state.XXXXXX")
+  printf '%s %s %s %s %s\n' "$number" "$commit_time" "$release_sha" "$content_key" "$new_image_id" > "$tmp"
+  mv "$tmp" "$release_state"
+  if [[ -n "$previous_key" && "$previous_key" != "$content_key" ]]; then
+    rm -rf -- "$history/$previous_key"
+  fi
+}
+
+restore_flow_content() {
+  [[ -n "$flow_dir" && "$published" == yes && -n "$old_id" ]] || return 0
+  local prior=''
+  if [[ "$previous_id" == "$old_id" && -d "$history/$previous_key" ]]; then
+    prior="$history/$previous_key"
+  fi
+  echo '尝试重新发布前一版本的知识库与技能。' >&2
+  publish_shared_content "$old_id" "$env_file" "$prior" || echo '恢复旧内容失败，需要人工核对共享库。' >&2
+}
+
 deploy_release() {
   local image="$1" app_dir="$2" container_name="$3" runtime_dir="$4"
   local repository='altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/altflow-agent'
   local env_file state_file new_image_id rollback_image='' current_image previous_image
 
+  local flow_dir="${5:-}" number="${6:-}" release_sha runtime_key content_key commit_time env_key
+  local previous_key='' previous_id='' old_id='' content='' published=no reuse=no
+  local history="$app_dir/.flow-content" release_state="$app_dir/.flow-release"
   env_file="$app_dir/.env"
   [[ -s "$env_file" ]] || { echo 'Agent 环境文件缺失或为空。' >&2; exit 2; }
   [[ -d "$runtime_dir" ]] || { echo 'Agent 持久化目录不存在。' >&2; exit 2; }
@@ -121,16 +171,56 @@ deploy_release() {
   exec 9>"$runtime_dir/.agent-deploy.lock"
   flock -n 9 || { echo '已有 Agent 发布正在执行。' >&2; exit 1; }
 
-  docker pull "$image" >/dev/null
-  if grep -Eq '^ALTFLOW_TRACE_STORE=postgres$' "$env_file"; then
+  if [[ -n "$flow_dir" ]]; then
+    verify_flow_release "$flow_dir" "${image##*:}" "$number" "$release_state" || { echo '发布包或版本校验失败。' >&2; exit 1; }
+    grep -Eq '^(ALTFLOW_DATABASE_URL|ALTFLOW_CONTENT_DATABASE_URL)=.+' "$env_file" || { echo '独立内容发布要求配置共享数据库。' >&2; exit 1; }
+    env_key=$(sha256sum "$env_file" | cut -d' ' -f1)
+    old_id=$(docker container inspect --format '{{.Image}}' "$container_name" 2>/dev/null || true)
+    if [[ -n "$old_id" && "$old_id" == "$previous_id" ]] &&
+      [[ $(docker container inspect --format '{{.State.Health.Status}} {{index .Config.Labels "cn.altflow.runtime-key"}} {{index .Config.Labels "cn.altflow.environment"}}' "$container_name") == "healthy $runtime_key $env_key" ]]; then
+      reuse=yes
+      new_image_id="$old_id"
+      image="$old_id"
+    fi
+    mkdir -p -m 700 "$history"
+    content="$history/$content_key"
+    if [[ ! -d "$content" ]]; then
+      local stage
+      stage=$(mktemp -d "$history/.incoming.XXXXXX")
+      cp -R "$flow_dir/apps/altflow/." "$stage/"
+      chmod -R a+rX "$stage"
+      mv "$stage" "$content"
+    fi
+  fi
+  if [[ "$reuse" == no ]]; then
+    docker pull "$image" >/dev/null
+    new_image_id="$(docker image inspect --format '{{.Id}}' "$image")"
+    if [[ -n "$flow_dir" ]]; then
+      [[ $(docker image inspect --format '{{index .Config.Labels "cn.altflow.runtime-key"}}' "$new_image_id") == "$runtime_key" ]] || { echo '镜像与发布包代码不一致。' >&2; exit 1; }
+      image="$new_image_id"
+    fi
+  fi
+  if [[ "$reuse" == no ]] && grep -Eq '^ALTFLOW_TRACE_STORE=postgres$' "$env_file"; then
     docker run --rm --network host --user 1000:1000 --env-file "$env_file" \
       --volume "$runtime_dir:$runtime_dir:ro" --entrypoint node "$image" --import tsx scripts/trace-storage.mjs preflight || {
       echo 'Trace 数据库预检未通过，旧容器保持运行。' >&2
       exit 1
     }
   fi
-  publish_shared_content "$image" "$env_file" || { echo 'skill 与知识库发布失败，已中止发布，旧容器保持运行。' >&2; exit 1; }
-  new_image_id="$(docker image inspect --format '{{.Id}}' "$image")"
+  if [[ "$reuse" == no || "$content_key" != "$previous_key" ]]; then
+    published=yes
+    if ! publish_shared_content "$image" "$env_file" "$content"; then
+      restore_flow_content
+      echo 'skill 与知识库发布失败，已中止发布，旧容器保持运行。' >&2
+      exit 1
+    fi
+  fi
+  if [[ "$reuse" == yes ]]; then
+    wait_for_agent_healthy "$container_name" || { restore_flow_content; exit 1; }
+    record_flow_release
+    echo "复用健康 Agent，内容发布完成，未重启：$release_sha"
+    return 0
+  fi
   state_file="$runtime_dir/.agent-healthy-images"
   if docker container inspect "$container_name" >/dev/null 2>&1; then
     if [[ "$(docker container inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$container_name")" == 'healthy' ]]; then
@@ -151,6 +241,7 @@ deploy_release() {
     docker stop --time "$stop_timeout" "$container_name" >/dev/null 2>&1 || true
     # 失败容器仍占用容器名，回滚前必须移除。
     docker rm -f "$container_name" >/dev/null 2>&1 || true
+    restore_flow_content
     if [[ -z "$rollback_image" ]]; then
       echo '没有可用的上一个已验证镜像（首次部署、状态文件为空或镜像已被清理），无法回滚；Agent 服务保持停止，需要人工处理。' >&2
       exit 1
@@ -170,6 +261,9 @@ deploy_release() {
 
   docker update --restart unless-stopped "$container_name" >/dev/null
   record_healthy_image "$state_file" "$(docker container inspect --format '{{.Image}}' "$container_name")"
+  if [[ -n "$flow_dir" ]]; then
+    record_flow_release
+  fi
   read -r current_image previous_image < "$state_file"
   cleanup_agent_images "$repository" "$current_image" "$previous_image" || echo '旧镜像清理未完成，下次发布时重试；当前 Agent 已健康运行。' >&2
   echo "Agent 已运行：$image"
@@ -201,4 +295,4 @@ if [[ ! "$health_check_attempts" =~ ^[0-9]+$ || ! "$health_check_interval" =~ ^[
   exit 2
 fi
 
-deploy_release "$image" "$app_dir" "$container_name" "$runtime_dir"
+deploy_release "$@"

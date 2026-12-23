@@ -27,6 +27,17 @@ export interface CreatorMeter {
   rootFinishReason?: string;
   controller?: AbortController;
 }
+/**
+ * A processor that stops the run (for example when memory cannot be prepared) makes the core report the finish
+ * reason 'other'. Keep it distinguishable, or a turn that never answered is recorded as completed.
+ */
+export async function creatorFinishReason(output: {
+  finishReason: PromiseLike<string | undefined>;
+  tripwire?: unknown;
+}) {
+  const reason = await output.finishReason;
+  return output.tripwire && reason !== 'aborted' && reason !== 'suspended' ? 'tripwire' : reason;
+}
 export const creatorMeterContext = new AsyncLocalStorage<CreatorMeter>();
 
 export function trackCreatorBackground(work: Promise<unknown>, controller?: AbortController) {

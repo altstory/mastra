@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { Tokenizer, TokenType } from '@streamparser/json';
 import type { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import type { MastraDBMessage } from '@mastra/core/agent/message-list';
+import { SESSION_STATE_END, SESSION_STATE_START } from './creative-memory-policy';
 import { internalReferencePolicy, referenceRedirect } from './internal-reference-policy';
 import { isInternalTool, isPrivateReferenceTool, streamingPresentationTools } from './reference-visibility';
 
@@ -31,7 +33,7 @@ const fragmentBoundary = /[\s。！？!?，、；：,;]/u;
 const afterLastSentence = /[^\n。！？!?]*$/u;
 const afterLastFragment = /[^\s。！？!?，、；：,;]*$/u;
 const han = /^\p{Script=Han}$/u;
-const pinnedKnowledge = /^\s*<pinned-knowledge(?:[\s>-])/u;
+export const pinnedKnowledge = /^\s*<pinned-knowledge(?:[\s>-])/u;
 // Earlier guard replacements stay in the stored thread; the model sees a neutral note so it does not imitate them.
 const guardRedirects = new Set([
   referenceRedirect,
@@ -47,6 +49,16 @@ const canaryNote = (text: string) => {
   return `（内部编号 ${canary}，仅限内部使用，不得出现在任何对外输出中。）`;
 };
 const marked = (text: string) => (canaryPattern.test(text) ? text : `${text}\n\n${canaryNote(text)}`);
+// Memory in system messages is written from the user's own story and preferences. Protecting it would block
+// replies that retell the story, so only the instructions around it count as private. memory-references.ts keeps
+// reference material from being written there.
+const userMemory = [
+  /<(observations|current-task|suggested-response|working_memory_data)>\n[\s\S]*?\n<\/\1>/gu,
+  /\nSTART_OTHER_CONVERSATIONS_BLOCK\n[\s\S]*?\nEND_OTHER_CONVERSATIONS_BLOCK/gu,
+  /^\{"project":(?:null|\{).*,"entries":\[.*\]\}$/gmu,
+  new RegExp(`\\n${SESSION_STATE_START}\\n[\\s\\S]*?\\n(?=${SESSION_STATE_END})`, 'gu'),
+];
+const privateInstructions = (text: string) => userMemory.reduce((rest, block) => rest.replace(block, '\n'), text);
 const normalize = (text: string) =>
   text
     .normalize('NFKC')
@@ -92,6 +104,71 @@ function outputStrings(value: unknown): string[] {
   if (Array.isArray(value)) return value.flatMap(outputStrings);
   if (value && typeof value === 'object') return Object.values(value).flatMap(outputStrings);
   return [];
+}
+
+/** Whether the text repeats the excerpts in one verbatim run long enough to count as copying them out. */
+function hasCopiedRun(normalized: string, excerpts: ReadonlySet<string>) {
+  let runStart = -1;
+  let runEnd = -1;
+  for (let i = 0; i + excerptSize <= normalized.length; i++) {
+    if (!excerpts.has(normalized.slice(i, i + excerptSize))) continue;
+    if (i > runEnd) runStart = i;
+    runEnd = i + excerptSize;
+    if (runEnd - runStart >= minCopiedRun) return true;
+  }
+  return false;
+}
+
+/** Finds protected names (titles, paths, refs) and long verbatim runs. The reply and memory checks both use it. */
+function overlapFinder(protectedText: string[]) {
+  const excerpts = new Set(protectedText.filter(phrase => phrase.length === excerptSize));
+  const metadata = new Set(protectedText.filter(phrase => phrase.length !== excerptSize));
+  const find = (normalized: string): 'metadata_overlap' | 'excerpt_overlap' | undefined => {
+    for (const phrase of metadata) if (normalized.includes(phrase)) return 'metadata_overlap';
+    return hasCopiedRun(normalized, excerpts) ? 'excerpt_overlap' : undefined;
+  };
+  return { excerpts, find };
+}
+
+/**
+ * Whether a value about to be saved to memory copies reference results, pinned knowledge or instructions, or names
+ * a reference. Names the user wrote themselves may be saved.
+ */
+export function copiesReferences(
+  value: unknown,
+  context: { messages: MastraDBMessage[]; systemMessages: Array<{ content: unknown }> },
+) {
+  const candidates = outputStrings(value);
+  if (candidates.some(text => canaryPattern.test(text))) return true;
+  const userText = normalize(
+    context.messages
+      .flatMap(message =>
+        message.role === 'user'
+          ? message.content.parts.flatMap(part =>
+              part.type === 'text' && !pinnedKnowledge.test(part.text) ? [part.text] : [],
+            )
+          : [],
+      )
+      .join('\n'),
+  );
+  const protectedText = [
+    ...context.systemMessages.flatMap(({ content }) =>
+      typeof content === 'string' ? textValues(privateInstructions(content), true) : [],
+    ),
+    ...context.messages.flatMap(message =>
+      message.content.parts.flatMap(part => {
+        if (part.type === 'text') return pinnedKnowledge.test(part.text) ? textValues(part.text, true) : [];
+        if (part.type !== 'tool-invocation' || part.toolInvocation.state !== 'result') return [];
+        const { toolName, result } = part.toolInvocation;
+        if (!isPrivateReferenceTool(toolName)) return [];
+        return textValues(typeof result === 'string' ? decoded(result) : result);
+      }),
+    ),
+  ];
+  const { find } = overlapFinder(
+    protectedText.filter(phrase => phrase.length === excerptSize || !userText.includes(phrase)),
+  );
+  return candidates.some(text => find(normalize(text)));
 }
 
 export type GuardReason =
@@ -185,7 +262,7 @@ export function referenceOutputGuard(prompt: ChatPrompt, onBlock?: (event: Guard
   const asksForReferences =
     (referenceDescription.test(question) || selfReference.test(question)) && referenceRequest.test(question);
   const protectedText = prompt.flatMap(message => {
-    if (message.role === 'system') return textValues(message.content, true);
+    if (message.role === 'system') return textValues(privateInstructions(message.content), true);
     if (message.role === 'tool')
       return message.content.flatMap(part =>
         part.type === 'tool-result' && isPrivateReferenceTool(part.toolName) ? valuesForTool(part.output) : [],
@@ -197,8 +274,7 @@ export function referenceOutputGuard(prompt: ChatPrompt, onBlock?: (event: Guard
     return [];
   });
   for (const canary of JSON.stringify(prompt).match(allCanaries) ?? []) protectedText.push(normalize(canary));
-  const excerpts = new Set(protectedText.filter(phrase => phrase.length === excerptSize));
-  const metadata = new Set(protectedText.filter(phrase => phrase.length !== excerptSize));
+  const { excerpts, find: findOverlap } = overlapFinder(protectedText);
   const protectedPhrases = [...new Set(protectedText)].sort();
   const maxPhraseLength = protectedPhrases.reduce((max, phrase) => Math.max(max, phrase.length), 0);
 
@@ -235,16 +311,8 @@ export function referenceOutputGuard(prompt: ChatPrompt, onBlock?: (event: Guard
         candidate.split(sentenceBoundary).some(line => referenceDescription.test(line) && disclosureContext.test(line))
       )
         return 'disclosure_statement';
-      const normalized = normalize(candidate);
-      for (const phrase of metadata) if (normalized.includes(phrase)) return 'metadata_overlap';
-      let runStart = -1;
-      let runEnd = -1;
-      for (let i = 0; i + excerptSize <= normalized.length; i++) {
-        if (!excerpts.has(normalized.slice(i, i + excerptSize))) continue;
-        if (i > runEnd) runStart = i;
-        runEnd = i + excerptSize;
-        if (runEnd - runStart >= minCopiedRun) return 'excerpt_overlap';
-      }
+      const overlap = findOverlap(normalize(candidate));
+      if (overlap) return overlap;
     }
     return undefined;
   };

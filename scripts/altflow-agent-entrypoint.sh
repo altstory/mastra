@@ -2,6 +2,9 @@
 set -eu
 
 export ALTFLOW_RUNTIME_ROOT="${ALTFLOW_RUNTIME_ROOT:-/var/lib/altflow}"
+# DuckDB queries and DNS lookups share Node's thread pool. With the default 4 threads, a burst of trace work
+# blocks every outgoing request by host name (billing timed out this way in production).
+export UV_THREADPOOL_SIZE="${UV_THREADPOOL_SIZE:-16}"
 mkdir -p "$ALTFLOW_RUNTIME_ROOT/src/mastra/public" "$ALTFLOW_RUNTIME_ROOT/data"
 
 if [ -z "${ALTFLOW_DATABASE_URL:-}${ALTFLOW_CONTENT_DATABASE_URL:-}" ]; then

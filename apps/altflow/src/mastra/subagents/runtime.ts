@@ -13,7 +13,7 @@ import type { MemoryStorage } from '@mastra/core/storage';
 import { z } from 'zod';
 import { collaboratorLocaleKey, creatorLocaleKey } from '../agents/creator-output-language';
 import { withGeneration } from '../application-log';
-import { creatorMeterContext, trackCreatorBackground } from '../creator-meter';
+import { creatorFinishReason, creatorMeterContext, trackCreatorBackground } from '../creator-meter';
 import type { SubagentStore, Child, Mail, Tree } from './store';
 
 export const CHILD_ROOT = 'mastra__altflowSubagentRoot';
@@ -385,7 +385,7 @@ export class SubagentRuntime {
       if (accepted.action === 'wake') {
         await meter?.onRootWake?.(accepted.runId);
         await accepted.output.consumeStream();
-        if (meter) meter.rootFinishReason = await accepted.output.finishReason;
+        if (meter) meter.rootFinishReason = await creatorFinishReason(accepted.output);
       }
       // The step processor acknowledges the outbox after admitting its signal, not before.
     } catch {

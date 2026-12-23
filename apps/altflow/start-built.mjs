@@ -38,13 +38,18 @@ const built = skipBuild
     ? await run(process.execPath, [resolve(root, '../../packages/cli/dist-agent/agent-build.js')])
     : await run(resolve(root, 'node_modules/.bin/mastra'), ['build']);
 if (!interrupted && built === 0 && !process.argv.includes('--build-only')) {
-  const prepared = await run(process.execPath, ['scripts/prepare-references.mjs']);
-  if (interrupted || prepared !== 0) {
-    process.exitCode = prepared || 1;
-  } else {
-    process.exitCode = interrupted
-      ? 1
-      : await run(process.execPath, ['.mastra/output/index.mjs'], { MASTRA_BACKUP_RUNTIME: 'true' });
+  const managed =
+    skipBuild &&
+    env.ALTFLOW_CONTENT_MANAGED === '1' &&
+    (env.ALTFLOW_DATABASE_URL?.trim() || env.ALTFLOW_CONTENT_DATABASE_URL?.trim());
+  if (!managed) {
+    const prepared = await run(process.execPath, ['scripts/prepare-references.mjs']);
+    if (prepared !== 0) process.exitCode = prepared || 1;
+  }
+  if (!interrupted && !process.exitCode) {
+    process.exitCode = await run(process.execPath, ['.mastra/output/index.mjs'], { MASTRA_BACKUP_RUNTIME: 'true' });
+  } else if (interrupted) {
+    process.exitCode = 1;
   }
 } else {
   process.exitCode = built;

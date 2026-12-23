@@ -102,7 +102,8 @@ export function convertSchemaToZod(schema: Schema | ZodSchema | JSONSchema7): Zo
   const jsonSchemaToConvert = 'jsonSchema' in schema ? schema.jsonSchema : schema;
   try {
     if ('toJSONSchema' in z) {
-      return convertJsonSchemaToZod(jsonSchemaToConvert);
+      // The public draft-7 type permits custom $schema URIs; the converter accepts them at runtime.
+      return convertJsonSchemaToZod(jsonSchemaToConvert as Parameters<typeof convertJsonSchemaToZod>[0]);
     }
     // @ts-expect-error - type issue in convertJsonSchemaToZodV3
     return convertJsonSchemaToZodV3(jsonSchemaToConvert);

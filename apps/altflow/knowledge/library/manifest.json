@@ -1554,6 +1554,24 @@
     "description": "决定一段剧情里选项放哪几处、哪些选项最重要、怎样用选项替代心理描写时用；选项太多或太随意时参考。"
   },
   {
+    "file": "interactive-script-early-endings",
+    "path": "method/interactive-script/early-endings",
+    "name": "提前结局的写法：每个早退都给观众一点东西",
+    "description": "路线早早结束却只有一句失败、不知道很快结束的分支该写什么、观众进了坏结局就离开时用；含失败、回避、错误结论与另一种完整结局四种写法。"
+  },
+  {
+    "file": "interactive-script-repeated-choice",
+    "path": "method/interactive-script/repeated-choice",
+    "name": "同一个选项再次出现，意思变了",
+    "description": "主题与坚持、习惯、服从或麻木有关，单个选项撑不起来，或想少做分支又要有分量时用；讲同一组选项重复出现时每次改什么、怎样收住。"
+  },
+  {
+    "file": "interactive-script-choosing-under-misreading",
+    "path": "method/interactive-script/choosing-under-misreading",
+    "name": "让观众带着误解做选择",
+    "description": "反转说出来观众没感觉、要靠大段解释，或主角其实有责任却不知怎么让观众感受到时用；讲误解的来源、对不上的细节与揭开方式。"
+  },
+  {
     "file": "interactive-script-flag-management",
     "path": "method/interactive-script/flag-management",
     "name": "分支标记与标记管理表",

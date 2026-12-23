@@ -25,6 +25,7 @@ import { executionPolicy } from './agents/execution-policy';
 import { HistoryMemory } from './agents/history-memory';
 import { internalReferencePolicy } from './agents/internal-reference-policy';
 import { knowledgeReadReminderProcessor } from './agents/knowledge-read-reminder';
+import { protectMemoryWrites } from './agents/memory-references';
 import { OutputRecovery } from './agents/output-recovery';
 import { createPrivateWorkspace } from './agents/private-workspace';
 import {
@@ -87,6 +88,7 @@ import { UserStorage } from './user-storage';
 import { userStorageRoutes } from './user-storage-routes';
 
 async function createAltFlow() {
+  const started = performance.now();
   const previewPath = (...parts: string[]) =>
     resolve(process.env.ALTFLOW_RUNTIME_ROOT ?? process.env.MASTRA_PREVIEW_ROOT ?? process.cwd(), ...parts);
   const trace = traceConfig();
@@ -126,8 +128,9 @@ async function createAltFlow() {
   process.env.AUTO_BLOCK_EXTERNAL_PROVIDERS = 'true';
   const model = defaultConversationModel;
   // Fresh checkouts have no ignored database directories yet. Create them before opening stores.
-  await mkdir(previewPath('src/mastra/public'), { recursive: true });
-  await mkdir(previewPath('data'), { recursive: true });
+  await Promise.all(
+    [previewPath('src/mastra/public'), previewPath('data')].map(path => mkdir(path, { recursive: true })),
+  );
   const oss = ossClient();
   const pgTrace = trace
     ? new TracePostgres(trace.url, new TraceObjects(ossBackupObjects(oss), trace.prefix))
@@ -158,7 +161,6 @@ async function createAltFlow() {
   });
   const projectMemory = await storage.getStore('memory');
   if (!projectMemory) throw new Error('Conversation storage is unavailable');
-  await mkdir(previewPath('data'), { recursive: true });
   const conversationProjects = new ConversationProjects(stateUrl('data/conversation-projects.db'), projectMemory);
   await conversationProjects.init();
   const accountPreferences = new AccountPreferences(stateUrl('data/account-preferences.db'), projectMemory);
@@ -172,7 +174,6 @@ async function createAltFlow() {
       );
     }
   }
-  await mkdir(previewPath('data'), { recursive: true });
   const fileDatabaseUrl = process.env.ALTFLOW_FILES_DATABASE_URL ?? stateUrl('data/user-files.db');
   const userFiles = new UserStorage({
     client: oss,
@@ -352,6 +353,7 @@ async function createAltFlow() {
         turnFileChanges,
         creatorOutputLanguage,
         isolateConversationReferences,
+        protectMemoryWrites,
         toolPolicy,
         fileScope,
         ...contextMemory.processors,
@@ -431,6 +433,7 @@ ${creatorLanguagePolicy}
       creatorOutputLanguage,
       knowledgeReadReminderProcessor,
       isolateConversationReferences,
+      protectMemoryWrites,
       toolPolicy,
       fileScope,
       ...contextMemory.processors,
@@ -607,7 +610,10 @@ ${creatorLanguagePolicy}
     });
   }
   if (process.env.MASTRA_BACKUP_RUNTIME === 'true')
-    applicationLogger.info('service.initialized', { event: 'service.initialized' });
+    applicationLogger.info('service.initialized', {
+      event: 'service.initialized',
+      duration_ms: Math.round(performance.now() - started),
+    });
   return mastra;
 }
 
