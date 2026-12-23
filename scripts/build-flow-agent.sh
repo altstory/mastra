@@ -1,15 +1,26 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+# Both keys must ignore the same non-runtime inputs, or an unchanged base still causes a rollout.
+flow_inputs() {
+  git -c core.quotePath=false ls-tree -r "$1" | awk -F '\t' -v layer="$2" '
+    $2 ~ /^(\.yunxiao|\.changeset|\.github)\// { next }
+    $2 ~ /^(README|AGENTS|CONTRIBUTING|CODE_OF_CONDUCT|CHANGELOG)\.md$/ { next }
+    $2 ~ /^scripts\/(deploy-altflow-agent\.sh|altflow-deployment\.md|test-flow-agent\.sh)$/ { next }
+    $2 ~ /^apps\/altflow\/(skills\/|knowledge\/library\/|docs\/|README\.md$)/ { next }
+    $2 ~ /^(docs|packages\/playground(-ui)?|mastracode\/factory-ui)\// && $2 !~ /\/(package\.json|turbo\.json|pnpm-workspace\.yaml|pnpm-lock\.yaml)$/ { next }
+    layer == "deps" && $2 ~ /^scripts\/(altflow-agent-entrypoint|build-flow-agent)\.sh$/ { next }
+    layer == "deps" && $2 ~ /^apps\/altflow\// && $2 !~ /^apps\/altflow\/(package\.json|scripts\/(build-deps|build-flow-runtime|agent-build\.test)\.mjs)$/ { next }
+    { print }
+  '
+}
+
 flow_keys() {
   local commit="$1"
   export LC_ALL=C
-  runtime_key=$(git -c core.quotePath=false ls-tree -r "$commit" | awk -F '\t' '$2 !~ /^(\.yunxiao\/|scripts\/(deploy-altflow-agent\.sh|altflow-deployment\.md|test-flow-agent\.sh)$)/ && $2 !~ /^apps\/altflow\/(skills|knowledge\/library)\//' | sha256sum | cut -d' ' -f1)
+  runtime_key=$(flow_inputs "$commit" runtime | sha256sum | cut -d' ' -f1)
   content_key=$(git -c core.quotePath=false ls-tree -r "$commit" -- apps/altflow/skills apps/altflow/knowledge/library | sha256sum | cut -d' ' -f1)
-  deps_key=$(git -c core.quotePath=false ls-tree -r "$commit" | awk -F '\t' '
-    $2 ~ /^scripts\/(altflow-agent-entrypoint|deploy-altflow-agent|build-flow-agent|test-flow-agent)\.sh$/ || $2 ~ /^(\.yunxiao\/|scripts\/altflow-deployment\.md$)/ {next}
-    $2 !~ /^apps\/altflow\// || $2 ~ /^apps\/altflow\/(package.json|scripts\/(build-deps|build-flow-runtime|agent-build.test).mjs)$/
-  ' | sha256sum | cut -d' ' -f1)
+  deps_key=$(flow_inputs "$commit" deps | sha256sum | cut -d' ' -f1)
 }
 
 prepare_release() {
