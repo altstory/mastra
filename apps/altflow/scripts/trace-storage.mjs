@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { applicationLogger, withLogJob } from '../src/mastra/application-log.ts';
-import { ossBackupObjects } from '../src/mastra/backup/objects.ts';
 import { poolFor, traceConfig, ossClient } from '../src/mastra/trace/config.ts';
 import { drainDeletions, checkPrefix } from '../src/mastra/trace/database.ts';
 import {
@@ -15,7 +14,6 @@ import {
   preflight,
   restorePayloads,
 } from '../src/mastra/trace/maintenance.ts';
-import { TraceObjects } from '../src/mastra/trace/objects.ts';
 const [command, argument, source] = process.argv.slice(2);
 await withLogJob(randomUUID(), async () => {
   const started = performance.now();
@@ -69,6 +67,8 @@ await withLogJob(randomUUID(), async () => {
         const { importLegacy } = await import('../src/mastra/trace/legacy.ts');
         return importLegacy(pool, db, argument, source);
       }
+      const { TraceObjects } = await import('../src/mastra/trace/objects.ts');
+      const { ossBackupObjects } = await import('../src/mastra/backup/objects.ts');
       const objects = new TraceObjects(ossBackupObjects(ossClient()), prefix);
       if (command === 'archive') return archive(db, objects);
       if (command === 'verify') return verify(db, objects);

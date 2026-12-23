@@ -1,5 +1,4 @@
 import { readFile } from 'node:fs/promises';
-import { ObservabilityStoragePostgresVNext } from '@mastra/pg';
 import type pg from 'pg';
 import { schemaName, signals, table, timestamp } from './config';
 import { checkPrefix, transaction } from './database';
@@ -27,6 +26,10 @@ export async function maintain<T>(
     db.release(true);
   }
 }
+async function partitionStore(pool: pg.Pool) {
+  const { ObservabilityStoragePostgresVNext } = await import('@mastra/pg');
+  return new ObservabilityStoragePostgresVNext({ pool, schemaName, partitioning: { mode: 'native' } });
+}
 export async function initialize(pool: pg.Pool, db: pg.PoolClient, prefix: string, runtime: string) {
   if (!/^[a-z][a-z0-9_]{2,62}$/.test(runtime) || runtime === 'public') throw Error('Invalid runtime role');
   const role = await db.query(
@@ -36,7 +39,7 @@ export async function initialize(pool: pg.Pool, db: pg.PoolClient, prefix: strin
   if (!role.rowCount) throw Error('Expected restricted runtime role');
   if ((await db.query(`SELECT 1 FROM pg_namespace WHERE nspname IN ('altflow_content','altflow_state')`)).rowCount)
     throw Error('Refusing to initialize business database');
-  const domain = new ObservabilityStoragePostgresVNext({ pool, schemaName, partitioning: { mode: 'native' } });
+  const domain = await partitionStore(pool);
   await domain.init();
   await db.query(await readFile(new URL('../../../../../migrations/002_trace_archive.sql', import.meta.url), 'utf8'));
   await db.query('INSERT INTO altflow_trace.trace_config(prefix) VALUES($1) ON CONFLICT DO NOTHING', [prefix]);
@@ -48,7 +51,7 @@ export async function initialize(pool: pg.Pool, db: pg.PoolClient, prefix: strin
  GRANT INSERT ON altflow_trace.trace_erasure TO "${runtime}"`);
 }
 export async function ensure(pool: pg.Pool, db: pg.PoolClient, lookback = 8) {
-  const domain = new ObservabilityStoragePostgresVNext({ pool, schemaName, partitioning: { mode: 'native' } });
+  const domain = await partitionStore(pool);
   await domain.ensurePartitions();
   const now = Date.parse((await db.query('SELECT current_date::text AS today')).rows[0].today);
   for (let i = 2; i <= lookback; i++)
