@@ -11,7 +11,7 @@ printf 'initial\n' > packages/core/src/agent.ts
 git add .
 base=$(git write-tree)
 flow_keys "$base"
-deps=$deps_key runtime=$runtime_key content=$content_key
+deps=$deps_key runtime=$runtime_key content=$content_key publisher=$publisher_key
 
 check() {
   local path="$1" expected="$2" changes=''
@@ -25,6 +25,7 @@ check() {
   [[ "$deps_key" == "$deps" ]] || changes+=D
   [[ "$runtime_key" == "$runtime" ]] || changes+=R
   [[ "$content_key" == "$content" ]] || changes+=C
+  [[ "$publisher_key" == "$publisher" ]] || changes+=P
   [[ "$changes" == "$expected" ]] || { echo "FAIL: $path expected '$expected', got '$changes'"; exit 1; }
 }
 
@@ -38,9 +39,14 @@ check apps/altflow/skills/剧本/SKILL.md C
 check apps/altflow/src/mastra/index.ts R
 check apps/altflow/src/prompts/指令.md R
 check scripts/altflow-agent-entrypoint.sh R
+check apps/altflow/scripts/trace-storage.mjs R
+for path in apps/altflow/scripts/{publish-content,prepare-references,import-library,publish-creator-skills,environment}.mjs \
+  apps/altflow/src/mastra/{content-storage,embedding,modelhub-url,services/shared-skills}.ts; do
+  check "$path" RP
+done
 for path in packages/core/src/agent.ts -packages/core/src/agent.ts packages/deployer/src/server/index.ts \
   packages/playground/package.json pnpm-lock.yaml apps/altflow/package.json Dockerfile.flow \
   apps/altflow/scripts/build-flow-runtime.mjs integrations/altflow-tools/src/index.ts; do
-  check "$path" DR
+  check "$path" DRP
 done
 echo 'PASS: docs, Studio, content, application, framework, dependencies and deletion'

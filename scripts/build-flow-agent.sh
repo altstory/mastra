@@ -21,6 +21,12 @@ flow_keys() {
   runtime_key=$(flow_inputs "$commit" runtime | sha256sum | cut -d' ' -f1)
   content_key=$(git -c core.quotePath=false ls-tree -r "$commit" -- apps/altflow/skills apps/altflow/knowledge/library | sha256sum | cut -d' ' -f1)
   deps_key=$(flow_inputs "$commit" deps | sha256sum | cut -d' ' -f1)
+  publisher_key=$({
+    printf '%s\n' "$deps_key"
+    git -c core.quotePath=false ls-tree -r "$commit" -- \
+      apps/altflow/scripts/{publish-content,prepare-references,import-library,publish-creator-skills,environment}.mjs \
+      apps/altflow/src/mastra/{content-storage,embedding,modelhub-url,services/shared-skills}.ts
+  } | sha256sum | cut -d' ' -f1)
 }
 
 prepare_release() {
@@ -30,7 +36,7 @@ prepare_release() {
   git archive "$commit" -- apps/altflow/skills apps/altflow/knowledge/library scripts/deploy-altflow-agent.sh | tar -xf - -C "$dir"
   [[ -z $(find "$dir" -type l -print -quit) ]] || return 1
   git show -s --format=%ct "$commit" > "$dir/commit-time"
-  printf '%s %s %s\n' "$commit" "$runtime_key" "$content_key" > "$dir/release.txt"
+  printf '%s %s %s %s\n' "$commit" "$runtime_key" "$content_key" "$publisher_key" > "$dir/release.txt"
   (cd "$dir" && find apps scripts release.txt commit-time -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > checksums)
   echo "Agent 代码 $runtime_key 内容 $content_key 依赖 $deps_key"
 }

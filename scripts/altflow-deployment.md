@@ -28,13 +28,15 @@ Agent 的 Nginx HTTPS `server` 块必须设置 `client_max_body_size 20m;`，与
 
 ## 云效 DEV 构建与发布
 
-云效 5423072 的在线 YAML 与 .yunxiao/altflow-agent.yml 需要同步保存。发布分支须包含 scripts/build-flow-agent.sh。该脚本从同一 Git 提交生成运行代码、依赖和内容三个指纹，使用 ACR 的 flow-runtime-<指纹> 复用运行镜像。只改 skills 或 knowledge/library 时重新生成内容包并保留提交对应的镜像标签，无需重新打包服务。
+云效 5423072 的在线 YAML 与 .yunxiao/altflow-agent.yml 需要同步保存。发布分支须包含 scripts/build-flow-agent.sh。该脚本从同一 Git 提交生成运行代码、依赖、内容和导入程序四个指纹，使用 ACR 的 flow-runtime-<指纹> 复用运行镜像。只改 skills 或 knowledge/library 时重新生成内容包并保留提交对应的镜像标签，无需重新打包服务。
 
 文档站、Studio 和 Factory UI 的界面资源、变更说明与流水线配置不参与 Agent 镜像指纹。工作区清单、依赖锁文件、Turbo 配置、框架实现和构建入口仍会触发基础镜像校验。业务源码变更仅更新应用层。不要全局忽略 Markdown：技能、知识库和运行时提示词可能使用该格式。修改构建范围时运行 bash scripts/test-flow-agent.sh，核对新增、修改、删除和中文路径的行为。
 
 依赖指纹未命中时，云效原生 DockerBuildPushACREE 构建 flow-deps-release，包含生产依赖、字体和由 Mastra CLI 模板生成的服务入口，不包含工作区、pnpm 缓存和应用源码。应用层用 COPY --link 叠加当前提交，启动时通过 tsx 加载 TypeScript。应用变更无需重新安装或打包，框架、锁文件、运行入口生成脚本或应用依赖改变时重建基础镜像。构建成功后用 Docker manifest 保存 flow-deps-<指纹> 与 flow-runtime-<指纹>，后续相同输入仅复用已有镜像。公共集群使用 enableDockerDaemon: true 提供 Docker API；不创建 docker-container 驱动的 BuildKit 容器。普通业务构建不再导出全部应用中间缓存。直接调用项目 Node 脚本，避免 pnpm run 重新安装 workspace。入口脚本在运行层最后复制。
 
-DEV 使用共享 PostgreSQL。每次通过独立制品交付部署脚本、提交时间、版本、校验清单、知识库与技能。ECS 在发布锁内核对提交号、文件校验和、构建序号和提交时间。上次成功记录位于 /apps/altflow/.flow-release。镜像 ID、运行指纹、环境文件摘要和健康状态均匹配才跳过重启；内容指纹也相同时跳过导入。改动环境或切换镜像时仍执行预检和发布。旧提交应在最新 altflow 上做回退提交后重新发布。
+DEV 使用共享 PostgreSQL。每次通过独立制品交付部署脚本、提交时间、版本、校验清单、知识库与技能。ECS 在发布锁内核对提交号、文件校验和、构建序号和提交时间。上次成功记录位于 /apps/altflow/.flow-release。镜像 ID、运行指纹、环境文件摘要和健康状态均匹配才跳过重启。切换镜像仍执行 Trace 预检。启动期每 2 秒探测健康状态，健康后恢复 20 秒间隔（Docker Engine 25+）。各环节耗时写入流水线日志，最近一次成功记录见 /apps/altflow/.flow-timing。旧提交应在最新 altflow 上做回退提交后重新发布。
+
+只有当前健康容器与上次成功记录一致、环境未变、上次内容目录仍在且 .flow-published 中的内容和导入程序指纹匹配时才跳过导入。导入程序指纹覆盖基础镜像、发布脚本及其存储、向量和技能模块；增加本地依赖时同步更新 flow_keys 与测试。首次升级或导入中断后会重新发布。原地恢复或清空数据库后，在下一次发布前移除 /apps/altflow/.flow-published 或给部署脚本设置 ALTFLOW_FORCE_CONTENT_PUBLISH=1，强制重导。
 
 发布以只读挂载传入 ALTFLOW_CONTENT_DIR，成功后以 ALTFLOW_CONTENT_MANAGED=1 启动，避免再导入。失败时尝试从上次成功的内容包重新导入；原导入器按条更新，不会自动撤销仅在失败版本中新建的条目，需核查共享库。没有发布包的 Jenkins 与本地启动沿用原流程。
 
@@ -96,7 +98,7 @@ Agent 收到停止信号时主动断开会话订阅，让正在生成内容的�
 
 ECS 的 `/apps/altflow/.env` 配置 `ALTFLOW_DATABASE_URL`（旧名 `ALTFLOW_CONTENT_DATABASE_URL` 同样有效）后，线程、记忆、skill、知识库、向量和各自写的状态库都在 PostgreSQL，容器启动不再各自播种。连接串带密码，只写在服务器 `.env`，不进云效、镜像或仓库。RDS 白名单需包含这台 ECS 的内网 IP。
 
-`deploy-altflow-agent.sh` 在拉取新镜像后、停止旧容器前，用新镜像执行 `node --import tsx scripts/publish-content.mjs`（`--entrypoint node`，不触发容器入口脚本），把镜像里的 skill 与知识库写入库。发布失败则中止，旧容器保持运行。未配置 PostgreSQL 地址时跳过这一步。
+`deploy-altflow-agent.sh` 需要发布内容时，在停止旧容器前用目标镜像执行 `node --import tsx scripts/publish-content.mjs`（`--entrypoint node`，不触发容器入口脚本），把发布包或镜像里的 skill 与知识库写入库。发布失败则中止，旧容器保持运行。未配置 PostgreSQL 地址时跳过这一步。
 
 云效只更新内容时也从对应提交的制品发布。不要直接用旧镜像内置的内容重新导入共享库。
 
