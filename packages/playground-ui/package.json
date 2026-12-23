@@ -1,6 +1,6 @@
 {
   "name": "@mastra/playground-ui",
-  "version": "75.2.0-alpha.2",
+  "version": "75.2.0-alpha.13",
   "description": "Mastra Playground components",
   "keywords": [
     "components",
@@ -283,7 +283,7 @@
     "@types/mdast": "^4.0.4",
     "@types/node": "22.20.8",
     "@types/papaparse": "^5.5.2",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "@vitest/ui": "catalog:",
@@ -310,7 +310,7 @@
   "peerDependencies": {
     "@mastra/ai-sdk": "workspace:^",
     "@mastra/client-js": "workspace:^",
-    "@mastra/core": ">=1.88.0-alpha.4 <2.0.0-0",
+    "@mastra/core": ">=1.92.0-alpha.10 <2.0.0-0",
     "@mastra/memory": ">=1.21.0-0 <2.0.0-0",
     "@mastra/react": "workspace:*",
     "@tanstack/react-query": "^5.90.21",

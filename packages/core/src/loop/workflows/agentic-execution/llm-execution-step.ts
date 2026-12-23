@@ -13,7 +13,7 @@ import { createSignal } from '../../../agent/signals';
 import { TripWire } from '../../../agent/trip-wire';
 import { isSupportedLanguageModel, supportedLanguageModelSpecifications } from '../../../agent/utils';
 import { ErrorCategory, ErrorDomain, MastraError } from '../../../error';
-import { providerErrorLogLine, providerModelId, singleLineLogText } from '../../../error/provider-error';
+import { providerErrorLogArgs, providerModelId, singleLineLogText } from '../../../error/provider-error';
 import { getErrorFromUnknown } from '../../../error/utils.js';
 import type { MastraModelSettings } from '../../../llm/model/model-settings';
 import { validateModelTimeoutSettings } from '../../../llm/model/model-settings';
@@ -33,6 +33,7 @@ import type {
 } from '../../../observability';
 import type { SpanTermination } from '../../../observability/types/outcome';
 import { executeWithContextSync, getRootExportSpan } from '../../../observability/utils';
+import { checkDurableStates } from '../../../processors/durable-state';
 import type {
   CachedLLMStepResponse,
   InputProcessorOrWorkflow,
@@ -85,6 +86,7 @@ import {
   BACKGROUND_TASK_MANAGER_KEY,
   DRAIN_PENDING_SIGNALS_KEY,
   EAGER_TOOL_EXECUTION_KEY,
+  FAILED_STEP_USAGE_KEY,
   GENERATE_ID_KEY,
   INITIAL_SIGNAL_ECHOES_KEY,
   MEMORY_CONFIG_KEY,
@@ -113,6 +115,7 @@ import { buildMemoryHeaders, mergeLlmCallHeaders } from '../../shared/merge-llm-
 import { describeNonSuccessFinishReason } from '../../shared/non-success-finish-reason';
 import { persistUnavailableAttachments } from '../../shared/persist-unavailable-attachments';
 import { recordTerminalErrorMessage } from '../../shared/record-terminal-error-message';
+import { remapReusedToolCallIds } from '../../shared/remap-reused-tool-call-ids';
 import { snapshotSignalOutcome } from '../../shared/signal-outcome';
 import { STEP_CONTENT_CHUNK_TYPES } from '../../shared/step-content-chunk-types';
 import { processAndEmitChunk } from '../../shared/steps/process-chunk-core';
@@ -1326,13 +1329,13 @@ function executeStreamWithFallbackModels<T>(
           if (nextModel) {
             const nextModelId = modelLogLabel(nextModel.model);
             logger?.warn(
-              providerErrorLogLine(
+              ...providerErrorLogArgs(
                 `Model ${modelId} failed; falling back to ${nextModelId} (attempt ${attempt + 1}/${order.length})`,
                 err,
               ),
             );
           } else {
-            logger?.error(providerErrorLogLine(`Error executing model ${modelId}`, err));
+            logger?.error(...providerErrorLogArgs(`Error executing model ${modelId}`, err));
           }
           logger?.debug('Upstream LLM API error details', { error: err });
         } else if (nextModel) {
@@ -1404,20 +1407,18 @@ export function createLLMExecutionStep<TOOLS extends ToolSet = ToolSet, OUTPUT =
   workspace,
   outputWriter,
   mastra,
+  snapshotMastra,
   tracingScope,
   rotateResponseMessageId: rotateLoopResponseMessageId,
   eagerCoordinator,
   eagerToolCallStep,
   runAbortSignal,
+  streamState,
 }: OuterLLMRun<TOOLS, OUTPUT> & {
   toolCallForeachOptions?: ToolCallForeachOptions;
   eagerCoordinator?: EagerToolExecutionCoordinator;
   eagerToolCallStep?: { execute: (context: any) => Promise<unknown> };
 }) {
-  // Captured on the first step execution rather than here: a resumed run
-  // restores its saved message list (including processor-added untagged system
-  // messages, #24844) after this closure is built.
-  let initialUntaggedSystemMessages: ReturnType<MessageList['getSystemMessages']> | undefined;
   const configuredToolCallConcurrency = resolveConfiguredToolCallConcurrency(toolCallConcurrency);
 
   let currentIteration = 0;
@@ -1461,7 +1462,7 @@ export function createLLMExecutionStep<TOOLS extends ToolSet = ToolSet, OUTPUT =
       currentIteration++;
       // Resolve run-scoped state from either the Mastra-managed RunScope or
       // the legacy `_internal` bag (back-compat for tests).
-      const scopeCtx: RunScopeContext = { mastra, runId, _internal };
+      const scopeCtx: RunScopeContext = { mastra: mastra ?? snapshotMastra, runId, _internal };
 
       // Input queued while this request has produced only reasoning cancels the request
       // (not the run), and the step returns so the loop asks again with that input.
@@ -1864,8 +1865,11 @@ export function createLLMExecutionStep<TOOLS extends ToolSet = ToolSet, OUTPUT =
         }
         // Reset the mutable untagged bucket before each step execution. Tagged
         // processor-owned buckets remain on messageList and are assembled later.
-        initialUntaggedSystemMessages ??= messageList.getSystemMessages();
-        messageList.replaceAllSystemMessages(initialUntaggedSystemMessages);
+        // Captured here rather than when the step is built, so it includes what
+        // processInput added (#24844). A resumed run gets it from the suspended
+        // state: its restored list also holds the suspended step's own messages.
+        streamState.initialUntaggedSystemMessages ??= messageList.getSystemMessages();
+        messageList.replaceAllSystemMessages(streamState.initialUntaggedSystemMessages);
 
         // Per-model modelSettings shallow-merge on top of call-time modelSettings,
         // resolved once here so that input processors see (and can override) the
@@ -2525,9 +2529,12 @@ export function createLLMExecutionStep<TOOLS extends ToolSet = ToolSet, OUTPUT =
         // Capture the provider boundary before processors can hold its finish chunk
         // or replace the logical result with a guardrail. A rejected buffered reply
         // does not retroactively reject the completed physical request.
-        const providerStream =
-          modelSpanTracker?.wrapInferenceStream?.(modelResult as ReadableStream<ChunkType<OUTPUT>>) ??
-          (modelResult as ReadableStream<ChunkType<OUTPUT>>);
+        const modelStream = remapReusedToolCallIds(
+          modelResult as ReadableStream<ChunkType<OUTPUT>>,
+          messageList,
+          toolName => currentStep.tools?.[toolName] || findProviderToolByName(currentStep.tools, toolName),
+        );
+        const providerStream = modelSpanTracker?.wrapInferenceStream?.(modelStream) ?? modelStream;
         const outputStream = new MastraModelOutput<OUTPUT>({
           model: {
             modelId: currentStep.model.modelId,
@@ -2961,7 +2968,7 @@ export function createLLMExecutionStep<TOOLS extends ToolSet = ToolSet, OUTPUT =
             const providerInfo = activeProvider ? ` from ${singleLineLogText(activeProvider, 100)}` : '';
             const requestedModelId = providerModelId(error) ?? currentStep.model.modelId;
             const modelInfo = requestedModelId ? ` (model: ${singleLineLogText(requestedModelId, 100)})` : '';
-            logger?.error(providerErrorLogLine(`Upstream LLM API error${providerInfo}${modelInfo}`, error, runId));
+            logger?.error(...providerErrorLogArgs(`Upstream LLM API error${providerInfo}${modelInfo}`, error, runId));
             logger?.debug('Upstream LLM API error details', { error, runId });
           } else if (isTerminalAttempt) {
             logger?.error('Error in LLM execution', {
@@ -3511,6 +3518,7 @@ export function createLLMExecutionStep<TOOLS extends ToolSet = ToolSet, OUTPUT =
         });
 
         safeEnqueue(controller, errorChunk);
+        tracingScope?.set(FAILED_STEP_USAGE_KEY, outputStream._getImmediateUsage());
         await options?.onError?.({ error: deferredError });
         runState.setState({ deferredErrorChunk: undefined });
       }
@@ -3643,6 +3651,8 @@ export function createLLMExecutionStep<TOOLS extends ToolSet = ToolSet, OUTPUT =
             // For now, we just capture the tripwire
           } else {
             logger?.error('Error in processOutputStep processors:', error);
+            // The model call finished, so the run's onError counts the tokens it reported.
+            tracingScope?.set(FAILED_STEP_USAGE_KEY, outputStream._getImmediateUsage());
             throw error;
           }
         }
@@ -3651,6 +3661,11 @@ export function createLLMExecutionStep<TOOLS extends ToolSet = ToolSet, OUTPUT =
       const finishReason = runState?.state?.stepResult?.reason ?? outputStream._getImmediateFinishReason();
       const hasErrored = runState.state.hasErrored;
       const usage = outputStream._getImmediateUsage();
+      // The model call finished. A tool call or anything else that ends the run before the step finishes reports
+      // this usage to onError.
+      tracingScope?.set(FAILED_STEP_USAGE_KEY, usage);
+      // Durable runs save durableState here, so a value storage can't keep fails on every engine.
+      checkDurableStates(processorStates);
       const responseMetadata = runState.state.responseMetadata;
       const text = outputStream._getImmediateText();
       const object = outputStream._getImmediateObject();

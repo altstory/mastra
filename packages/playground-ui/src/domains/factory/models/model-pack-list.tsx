@@ -16,11 +16,11 @@ import { IconPlusMedium } from '@/ds/icons/central/IconPlusMedium';
 import { t as studioT, useLocale } from '@/lib/i18n';
 
 import { cn } from '@/utils/cn';
-import { formatModelName } from '@/utils/model';
+import { formatModelName, formatProviderName } from '@/utils/model';
 
 function emptyPacksNote(startModelId: string | null | undefined): string {
   if (startModelId)
-    return `No model packs yet. New sessions start on ${formatModelName(startModelId)}, with no fallbacks.`;
+    return `No model packs yet. New sessions start on ${formatModelName(startModelId)}, the default for the connected ${formatProviderName(startModelId.split('/')[0] ?? '')} provider, with no fallbacks.`;
   if (startModelId === null) {
     return 'No model packs yet, and no start model is available here.';
   }

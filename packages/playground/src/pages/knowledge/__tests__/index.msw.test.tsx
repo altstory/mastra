@@ -26,6 +26,7 @@ import {
   paymentsPage,
   paymentsPageMarkdownView,
   paymentsPageView,
+  paymentsRestoredActivity,
   paymentsPageViewAfterEdit,
   paymentsUpdatedNotice,
   runbookSearch,
@@ -401,6 +402,17 @@ describe('Knowledge page', () => {
       expect(screen.queryByRole('tooltip')).toBeNull();
       expect(within(await within(detail).findByRole('region', { name: 'Details' })).getByText('Updated')).toBeTruthy();
       expect(document.querySelector('.react-flow')).toBeNull();
+    });
+
+    it('says in words that a deleted page was restored', async () => {
+      withInstance();
+      server.use(
+        http.get(`${api}/main/pages/page-payments`, () => HttpResponse.json(paymentsPageView)),
+        http.get(`${api}/main/activity`, () => HttpResponse.json(paymentsRestoredActivity)),
+      );
+      renderPage('/knowledge?page=page-payments');
+      const detail = await screen.findByRole('region', { name: 'Selected page' });
+      expect(await within(detail).findByText('Page restored')).toBeTruthy();
     });
 
     it('returns to the graph from the page', async () => {

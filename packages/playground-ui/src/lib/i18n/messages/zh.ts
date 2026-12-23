@@ -1,6 +1,20 @@
 import type { en } from './en';
 
 export const zh = {
+  'Worked by {agent}': '由 {agent} 处理',
+  'Save and continue': '保存并继续',
+  Decline: '拒绝',
+  "Couldn't save the credential": '无法保存凭据',
+  'The agent never sees it.': '智能体无法查看凭据。',
+  'Only sent to': '仅发送到',
+  'Allow sending to': '允许发送到',
+  'The agent needs this credential to continue.': '智能体需要此凭据才能继续。',
+  'Credential request': '凭据请求',
+  'Continuing…': '正在继续…',
+  'Credential saved to Vault.': '凭据已保存到保险库。',
+  'Review model routing': '检查模型路由',
+  'No pages match': '没有匹配的页面',
+  'Press Enter or Space to activate it.': '按回车键或空格键激活。',
   'Select values': '选择多个值',
   ' (unavailable)': '（不可用）',
   'Collapse children ({value0})': '折叠子项（{value0}）',

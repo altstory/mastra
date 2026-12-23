@@ -24,6 +24,7 @@ import { buildMemoryHeaders, mergeLlmCallHeaders } from '../../../../loop/shared
 import { persistUnavailableAttachments } from '../../../../loop/shared/persist-unavailable-attachments';
 import { readToolResultFromMessageList } from '../../../../loop/shared/read-tool-result';
 import { recordTerminalErrorMessage } from '../../../../loop/shared/record-terminal-error-message';
+import { remapReusedToolCallIds } from '../../../../loop/shared/remap-reused-tool-call-ids';
 import { snapshotSignalOutcome } from '../../../../loop/shared/signal-outcome';
 import { STEP_CONTENT_CHUNK_TYPES } from '../../../../loop/shared/step-content-chunk-types';
 import { processAndEmitChunk } from '../../../../loop/shared/steps/process-chunk-core';
@@ -54,6 +55,7 @@ import type { SpanTermination } from '../../../../observability/types/outcome';
 import { extractUsageMetrics } from '../../../../observability/usage';
 import { executeWithContextSync, getRootExportSpan } from '../../../../observability/utils';
 import type { CachedLLMStepResponse } from '../../../../processors';
+import { checkDurableStates } from '../../../../processors/durable-state';
 import { PrepareStepProcessor } from '../../../../processors/processors/prepare-step';
 import { resolveMaxProcessorRetries } from '../../../../processors/retry-budget';
 import type { ProcessorState } from '../../../../processors/runner';
@@ -64,11 +66,17 @@ import {
   removeTrailingAssistantGuardContinuations,
 } from '../../../../processors/trailing-assistant-guard';
 import { getToolDefinitionsForTracing } from '../../../../stream/aisdk/v5/compat/prepare-tools';
-import { execute, sendsNativeResponseFormat } from '../../../../stream/aisdk/v5/execute';
+import { execute, isRetryableModelError, sendsNativeResponseFormat } from '../../../../stream/aisdk/v5/execute';
 import { isTruncatedToolCall, MastraModelOutput, persistProcessorDataChunk } from '../../../../stream/base/output';
 import { StructuredOutputAccumulator } from '../../../../stream/base/output-format-handlers';
 import type { StructuredOutputFinalization } from '../../../../stream/base/output-format-handlers';
-import type { ChunkType, MastraFinishReason, TextDeltaPayload, ToolCallPayload } from '../../../../stream/types';
+import type {
+  ChunkType,
+  LanguageModelUsage,
+  MastraFinishReason,
+  TextDeltaPayload,
+  ToolCallPayload,
+} from '../../../../stream/types';
 import { ChunkFrom } from '../../../../stream/types';
 import { withToolPayloadTransformProviderMetadata } from '../../../../tools/payload-transform';
 import {
@@ -86,6 +94,7 @@ import type { DefaultEngineType } from '../../../../workflows/types';
 import { createStep } from '../../../../workflows/workflow';
 import { getInitialSignalEchoes } from '../../../helpers';
 import { isDownloadAssetsError } from '../../../message-list/prompt/download-assets';
+import { addRunHookUsage, runHookUsage } from '../../../run-hooks';
 import { startRunStep } from '../../../run-lease-fence';
 import { narrowDurableRunScopeGrant, restoreRunAgentScopes } from '../../../scopes';
 import { createSignal } from '../../../signals';
@@ -112,7 +121,7 @@ import {
   emitIterationStartEvent,
   publishStepStartChunk,
 } from '../../stream-adapter';
-import { toLiveStructuredOutputSchema } from '../../structured-output-null-transform';
+import { restoreStructuredOutputSchema, toLiveStructuredOutputSchema } from '../../structured-output-null-transform';
 import type {
   DurableAgenticWorkflowInput,
   DurableLLMStepOutput,
@@ -120,14 +129,25 @@ import type {
   SerializableDurableState,
 } from '../../types';
 import { leavesOutputProcessorsToCaller } from '../../utils/call-output-processors';
-import { resolveRuntimeDependencies, resolveModelFromListEntry } from '../../utils/resolve-runtime';
+import { applyCarriedProcessorState, readCarriedProcessorState } from '../../utils/carried-processor-state';
+import { fireDurableErrorHooks } from '../../utils/fire-run-hooks';
+import {
+  resolveRuntimeDependencies,
+  resolveModelFromListEntry,
+  restoreRequestContext,
+} from '../../utils/resolve-runtime';
 import { createRunMessageList } from '../../utils/run-message-list';
 import { loadAccumulatedSteps } from '../shared/accumulated-steps';
 import { carriedSpanClocks } from '../shared/iteration-state';
 import { readMessageListState, storeMessageListState } from '../shared/message-list-state';
 import { reportedCost } from '../shared/reported-cost';
 import { loadRunConstants } from '../shared/run-constants';
-import { baseIterationStateSchema, durableOptionsSchema, responseRecordSchema } from '../shared/schemas';
+import {
+  accumulatedUsageSchema,
+  baseIterationStateSchema,
+  durableOptionsSchema,
+  responseRecordSchema,
+} from '../shared/schemas';
 
 /**
  * Detect a run-level budget expiry (`modelSettings.timeout.totalMs`, #21724
@@ -169,6 +189,7 @@ const durableLLMInputSchema = z.object({
   agentVersionId: z.string().optional(),
   agentName: z.string().optional(),
   signalsStored: z.boolean().optional(),
+  holdsThreadInStorage: z.boolean().optional(),
   messageListState: z.any(), // SerializedMessageListState
   initialUntaggedSystemMessages: z.array(z.any()).optional(),
   modelConfig: z.object({
@@ -218,6 +239,8 @@ const durableLLMInputSchema = z.object({
   signalPreempted: z.boolean().optional(),
   // Step results from previous iterations, passed to processor hooks as `steps`
   accumulatedSteps: z.array(z.any()).optional(),
+  // Usage of the run's earlier steps, reported with a failure that ends the run here
+  accumulatedUsage: accumulatedUsageSchema.optional(),
 });
 
 /**
@@ -238,6 +261,7 @@ const durableLLMOutputSchema = z.object({
       toolCallId: z.string(),
       toolName: z.string(),
       args: z.record(z.string(), z.any()).optional(),
+      argsParseError: z.string().optional(),
       providerMetadata: z.record(z.string(), z.any()).optional(),
       providerExecuted: z.boolean().optional(),
       output: z.any().optional(),
@@ -302,6 +326,7 @@ type StepLifetime = {
   closed: boolean;
   onClose?: () => void;
   scopeGrant?: () => SerializableDurableState['scopeGrant'];
+  processorState?: () => SerializableDurableState['processorState'];
 };
 
 /** Close on failure too, so retained callbacks never write to an abandoned step. */
@@ -312,8 +337,16 @@ function withStepLifetime<Params, Result extends { state?: SerializableDurableSt
     const lifetime: StepLifetime = { closed: false };
     try {
       const result = await execute(params, lifetime);
-      return lifetime.scopeGrant && result.state
-        ? { ...result, state: { ...result.state, scopeGrant: lifetime.scopeGrant() } }
+      const processorState = lifetime.processorState?.();
+      return result.state && (lifetime.scopeGrant || processorState)
+        ? {
+            ...result,
+            state: {
+              ...result.state,
+              ...(lifetime.scopeGrant ? { scopeGrant: lifetime.scopeGrant() } : {}),
+              ...(processorState ? { processorState } : {}),
+            },
+          }
         : result;
     } finally {
       lifetime.closed = true;
@@ -396,6 +429,13 @@ export function createDurableLLMExecutionStep(_options?: DurableLLMExecutionStep
               : undefined,
         },
       });
+      // Another process may have run the earlier steps. Their processors' durableState then replaces this process's.
+      applyCarriedProcessorState(
+        getRunRegistryEntry(runId, mastra as Mastra | undefined),
+        typedInput.state?.processorState,
+      );
+      stepLifetime.processorState = () =>
+        readCarriedProcessorState(getRunRegistryEntry(runId, mastra as Mastra | undefined));
 
       const {
         messageList,
@@ -596,6 +636,7 @@ export function createDurableLLMExecutionStep(_options?: DurableLLMExecutionStep
           modelRejectedBeforeStream = false,
           structuredOutputError = false,
           attemptUsage,
+          failedAttemptUsage,
         }: {
           signalPreempted?: boolean;
           modelRejectedBeforeStream?: boolean;
@@ -603,6 +644,8 @@ export function createDurableLLMExecutionStep(_options?: DurableLLMExecutionStep
           structuredOutputError?: boolean;
           /** Usage of a model call that completed before the step failed; plain reports it. */
           attemptUsage?: any;
+          /** Usage a failed attempt reported; only run hooks count it, in the total onError reports. */
+          failedAttemptUsage?: LanguageModelUsage;
         } = {},
       ): Promise<DurableLLMStepOutput> => {
         ownership?.throwIfLost();
@@ -625,11 +668,13 @@ export function createDurableLLMExecutionStep(_options?: DurableLLMExecutionStep
         });
 
         // Emit the deferred error chunk so consumers see it
+        let reportedError: unknown = fatalError;
         if (pubsub) {
           const errorChunk = await processTerminalChunk(
             { type: 'error', runId, from: ChunkFrom.AGENT, payload: { error: fatalError } },
             processed => processed.payload?.error instanceof Error,
           );
+          reportedError = errorChunk.chunk.payload.error;
           await emitChunkEvent(
             pubsub,
             runId,
@@ -668,6 +713,32 @@ export function createDurableLLMExecutionStep(_options?: DurableLLMExecutionStep
             });
           }
         }
+
+        // The run ends here, before its FINISH reports the failure to the caller. The failed attempt's own
+        // usage is added to the run's usage so far.
+        const failedUsage = runHookUsage(attemptUsage ?? failedAttemptUsage);
+        await fireDurableErrorHooks(
+          {
+            mastra: mastra as Mastra | undefined,
+            agentId,
+            runId,
+            threadId: typedInput.state?.threadId,
+            resourceId: typedInput.state?.resourceId,
+            requestContext: restoreRequestContext(
+              typedInput.requestContextEntries,
+              params.requestContext,
+              liveRequestContext,
+              scopeGrant,
+            ),
+          },
+          { agentVersionId: typedInput.agentVersionId, logger },
+          reportedError,
+          // A failed attempt that reported no usage adds nothing; it must not leave earlier totals unknown.
+          Object.keys(failedUsage).length
+            ? addRunHookUsage(runHookUsage(typedInput.accumulatedUsage), failedUsage)
+            : typedInput.accumulatedUsage,
+          failedUsage,
+        );
 
         return {
           ...(await storeStepTranscript()),
@@ -807,6 +878,8 @@ export function createDurableLLMExecutionStep(_options?: DurableLLMExecutionStep
       // errors away from processors (#21738) — durable is immune by
       // construction, don't port that guard here.
       let lastError: Error | undefined;
+      // Usage the latest attempt's provider reported before that attempt failed.
+      let lastAttemptUsage: LanguageModelUsage | undefined;
       let modelRejectedBeforeStream = false;
       let skipUnavailableAttachments = false;
       const maxProcessorRetries = resolveMaxProcessorRetries({
@@ -1056,6 +1129,7 @@ export function createDurableLLMExecutionStep(_options?: DurableLLMExecutionStep
 
         for (let attempt = 0; attempt <= maxRetries; attempt++) {
           let modelRequestRejected = false;
+          lastAttemptUsage = undefined;
           ownership?.throwIfLost();
           request = {};
           // Capture this attempt before processors can rotate the active id. The
@@ -1280,7 +1354,7 @@ export function createDurableLLMExecutionStep(_options?: DurableLLMExecutionStep
             // Build structured output for AI SDK if configured. Held in a `let`
             // because `composeStepInput` (driven by input processors / prepareStep)
             // is allowed to replace `structuredOutput` for this iteration.
-            const structuredOutputConfig = execOptions.structuredOutput;
+            const structuredOutputConfig = restoreStructuredOutputSchema(execOptions.structuredOutput);
             let structuredOutput =
               structuredOutputConfig?.schema &&
               !structuredOutputConfig?.structuringModelConfig &&
@@ -2210,14 +2284,19 @@ export function createDurableLLMExecutionStep(_options?: DurableLLMExecutionStep
               }
             }
 
+            const modelStream = remapReusedToolCallIds(
+              modelResult as unknown as NodeReadableStream<ChunkType>,
+              messageList,
+              resolveToolDef,
+            );
             const providerStream =
               listensForSignals && !cachedResponse
                 ? watchInterruptibleStream(
-                    modelResult as unknown as NodeReadableStream<ChunkType>,
+                    modelStream as unknown as NodeReadableStream<ChunkType>,
                     interruption.signal,
                     () => (interruptible = false),
                   )
-                : modelResult;
+                : modelStream;
 
             // 10. Create output stream to process chunks
             // Note: We cast through any to handle the web/node ReadableStream type mismatch
@@ -3023,6 +3102,7 @@ export function createDurableLLMExecutionStep(_options?: DurableLLMExecutionStep
                       toolCallId: payload.toolCallId,
                       toolName: payload.toolName,
                       args: payload.args,
+                      ...(payload.argsParseError ? { argsParseError: payload.argsParseError } : {}),
                       providerMetadata: payload.providerMetadata,
                       providerExecuted: payload.providerExecuted,
                       output: payload.output,
@@ -3105,6 +3185,7 @@ export function createDurableLLMExecutionStep(_options?: DurableLLMExecutionStep
                     // in stepResult.reason and usage in output.usage.
                     finishReason = payload.stepResult?.reason || payload.finishReason || 'stop';
                     usage = payload.output?.usage || payload.usage || usage;
+                    lastAttemptUsage = usage;
 
                     // A provider can end the stream with finishReason 'error' without ever
                     // enqueueing an error part (e.g. Google reports MALFORMED_FUNCTION_CALL
@@ -3425,7 +3506,7 @@ export function createDurableLLMExecutionStep(_options?: DurableLLMExecutionStep
                 }
               }
 
-              if (attempt < maxRetries) continue; // retry same model
+              if (attempt < maxRetries && isRetryableModelError(lastError)) continue; // retry same model
               break; // exhausted retries, try next model
             } finally {
               releaseStreamActivity();
@@ -3486,7 +3567,7 @@ export function createDurableLLMExecutionStep(_options?: DurableLLMExecutionStep
 
               lastError = streamErrorObj;
               modelRejectedBeforeStream = modelRequestRejected;
-              if (attempt < maxRetries) continue; // retry same model
+              if (attempt < maxRetries && isRetryableModelError(lastError)) continue; // retry same model
               break; // exhausted retries, try next model
             }
 
@@ -3737,6 +3818,8 @@ export function createDurableLLMExecutionStep(_options?: DurableLLMExecutionStep
                 }
               }
             }
+            // The step saves durableState, so a value storage can't keep fails here, as a step processor's error does.
+            checkDurableStates(registryEntry?.processorStates);
             // The step processors ran over the streamed text and it is in the list; a deadline no longer cuts it off.
             // Publish the accepted step first, in the same tick, so a deadline before the mapping step's snapshot
             // still saves it (and never both the snapshot and the cut-off text). A rejected response is rolled
@@ -4078,6 +4161,7 @@ export function createDurableLLMExecutionStep(_options?: DurableLLMExecutionStep
 
       return emitFatalErrorBail(fatalError, modelList.at(-1)?.config.modelId ?? 'unknown', {
         modelRejectedBeforeStream,
+        failedAttemptUsage: lastAttemptUsage,
       });
     }),
   });

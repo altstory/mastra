@@ -224,6 +224,8 @@ export interface ToolCallPayload<TArgs = unknown, TOutput = unknown> {
   args?: TArgs & {
     __mastraMetadata?: MastraMetadata;
   };
+  /** Why `args` is missing, when the model's JSON could not be parsed. Never quotes the arguments. */
+  argsParseError?: string;
   /** True when the provider ran the tool itself (e.g. a provider-hosted search tool). */
   providerExecuted?: boolean;
   providerMetadata?: ProviderMetadata;
@@ -345,6 +347,7 @@ export interface ThreadHistoryPayload {
   /**
    * Run holding the thread lease at hydration, or null when idle. When the lease backend doesn't answer in time,
    * this is the run this process last saw take the thread, and it can be stale.
+   * Durable agents that hold threads through memory storage read it from there instead.
    */
   activeRunId: string | null;
 }

@@ -184,7 +184,7 @@ type InputShared_Auxiliary_292 =
           };
     };
 
-type InputShared_Auxiliary_748 =
+type InputShared_Auxiliary_749 =
   | {
       op: 'eq' | 'ne' | 'lt' | 'lte' | 'gt' | 'gte';
       left:
@@ -229,19 +229,19 @@ type InputShared_Auxiliary_748 =
     }
   | {
       op: 'and' | 'or';
-      args: InputShared_Auxiliary_748[];
+      args: InputShared_Auxiliary_749[];
     }
   | {
       op: 'not';
-      arg: InputShared_Auxiliary_748;
+      arg: InputShared_Auxiliary_749;
     };
 
-type InputShared_Auxiliary_822 = {
+type InputShared_Auxiliary_823 = {
   id?: string | undefined;
   name: string;
   type: 'file' | 'folder';
   content?: string | undefined;
-  children?: InputShared_Auxiliary_822[] | undefined;
+  children?: InputShared_Auxiliary_823[] | undefined;
 };
 
 type Shared_Auxiliary_885 = {
@@ -770,7 +770,10 @@ type InputShared_Type_20 =
   | 'executionSource'
   | 'serviceName'
   | 'threadId'
-  | 'resourceId';
+  | 'resourceId'
+  | 'userId'
+  | 'organizationId'
+  | 'sessionId';
 
 type InputShared_Type_21 = {
   /** Filter by timestamp range */
@@ -1858,7 +1861,7 @@ type InputShared_Type_90 = {
       }
     | undefined;
   steps: InputShared_Type_85[];
-  predicates: InputShared_Auxiliary_748[];
+  predicates: InputShared_Auxiliary_749[];
 };
 
 type InputShared_Type_91 = {
@@ -1872,7 +1875,7 @@ type InputShared_Type_91 = {
     | undefined;
   step: InputShared_Type_85;
   loopType: 'dowhile' | 'dountil';
-  predicate: InputShared_Auxiliary_748;
+  predicate: InputShared_Auxiliary_749;
 };
 
 type InputShared_Type_92 =
@@ -11418,6 +11421,8 @@ export interface GetObservabilityTracesTraceIdScoresScoreId_RouteContract {
 // ============================================================================
 // Route: POST /observability/traces/query
 // ============================================================================
+export type PostObservabilityTracesQuery_QueryParams = {};
+
 export type PostObservabilityTracesQuery_Body = {
   rootSource?: ('legacy' | 'aggregated') | undefined;
   timeRange: {
@@ -11489,7 +11494,11 @@ export type PostObservabilityTracesQuery_Response =
 
 export type PostObservabilityTracesQuery_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilityTracesQuery_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilityTracesQuery_QueryParams
+        ? { query?: PostObservabilityTracesQuery_QueryParams }
+        : { query: PostObservabilityTracesQuery_QueryParams }) &
     (PostObservabilityTracesQuery_Body extends never
       ? {}
       : {} extends PostObservabilityTracesQuery_Body
@@ -11499,7 +11508,7 @@ export type PostObservabilityTracesQuery_Request = Simplify<
 
 export interface PostObservabilityTracesQuery_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilityTracesQuery_QueryParams;
   body: PostObservabilityTracesQuery_Body;
   request: PostObservabilityTracesQuery_Request;
   response: PostObservabilityTracesQuery_Response;
@@ -11509,6 +11518,8 @@ export interface PostObservabilityTracesQuery_RouteContract {
 // ============================================================================
 // Route: POST /observability/traces/aggregate
 // ============================================================================
+export type PostObservabilityTracesAggregate_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilityTracesAggregate_Body = {
   timeRange: {
     from: string;
@@ -11590,7 +11601,11 @@ export type PostObservabilityTracesAggregate_Response = {
 
 export type PostObservabilityTracesAggregate_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilityTracesAggregate_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilityTracesAggregate_QueryParams
+        ? { query?: PostObservabilityTracesAggregate_QueryParams }
+        : { query: PostObservabilityTracesAggregate_QueryParams }) &
     (PostObservabilityTracesAggregate_Body extends never
       ? {}
       : {} extends PostObservabilityTracesAggregate_Body
@@ -11600,7 +11615,7 @@ export type PostObservabilityTracesAggregate_Request = Simplify<
 
 export interface PostObservabilityTracesAggregate_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilityTracesAggregate_QueryParams;
   body: PostObservabilityTracesAggregate_Body;
   request: PostObservabilityTracesAggregate_Request;
   response: PostObservabilityTracesAggregate_Response;
@@ -11610,6 +11625,8 @@ export interface PostObservabilityTracesAggregate_RouteContract {
 // ============================================================================
 // Route: POST /observability/spans/aggregate
 // ============================================================================
+export type PostObservabilitySpansAggregate_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilitySpansAggregate_Body = {
   timeRange: {
     from: string;
@@ -11631,7 +11648,11 @@ export type PostObservabilitySpansAggregate_Response = PostObservabilityTracesAg
 
 export type PostObservabilitySpansAggregate_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilitySpansAggregate_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilitySpansAggregate_QueryParams
+        ? { query?: PostObservabilitySpansAggregate_QueryParams }
+        : { query: PostObservabilitySpansAggregate_QueryParams }) &
     (PostObservabilitySpansAggregate_Body extends never
       ? {}
       : {} extends PostObservabilitySpansAggregate_Body
@@ -11641,7 +11662,7 @@ export type PostObservabilitySpansAggregate_Request = Simplify<
 
 export interface PostObservabilitySpansAggregate_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilitySpansAggregate_QueryParams;
   body: PostObservabilitySpansAggregate_Body;
   request: PostObservabilitySpansAggregate_Request;
   response: PostObservabilitySpansAggregate_Response;
@@ -11651,6 +11672,8 @@ export interface PostObservabilitySpansAggregate_RouteContract {
 // ============================================================================
 // Route: POST /observability/threads/query
 // ============================================================================
+export type PostObservabilityThreadsQuery_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilityThreadsQuery_Body =
   | {
       timeRange:
@@ -11737,7 +11760,11 @@ export type PostObservabilityThreadsQuery_Response =
 
 export type PostObservabilityThreadsQuery_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilityThreadsQuery_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilityThreadsQuery_QueryParams
+        ? { query?: PostObservabilityThreadsQuery_QueryParams }
+        : { query: PostObservabilityThreadsQuery_QueryParams }) &
     (PostObservabilityThreadsQuery_Body extends never
       ? {}
       : {} extends PostObservabilityThreadsQuery_Body
@@ -11747,7 +11774,7 @@ export type PostObservabilityThreadsQuery_Request = Simplify<
 
 export interface PostObservabilityThreadsQuery_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilityThreadsQuery_QueryParams;
   body: PostObservabilityThreadsQuery_Body;
   request: PostObservabilityThreadsQuery_Request;
   response: PostObservabilityThreadsQuery_Response;
@@ -11757,6 +11784,8 @@ export interface PostObservabilityThreadsQuery_RouteContract {
 // ============================================================================
 // Route: POST /observability/spans/query
 // ============================================================================
+export type PostObservabilitySpansQuery_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilitySpansQuery_Body = {
   timeRange: {
     from: string;
@@ -11829,7 +11858,11 @@ export type PostObservabilitySpansQuery_Response = {
 
 export type PostObservabilitySpansQuery_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilitySpansQuery_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilitySpansQuery_QueryParams
+        ? { query?: PostObservabilitySpansQuery_QueryParams }
+        : { query: PostObservabilitySpansQuery_QueryParams }) &
     (PostObservabilitySpansQuery_Body extends never
       ? {}
       : {} extends PostObservabilitySpansQuery_Body
@@ -11839,7 +11872,7 @@ export type PostObservabilitySpansQuery_Request = Simplify<
 
 export interface PostObservabilitySpansQuery_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilitySpansQuery_QueryParams;
   body: PostObservabilitySpansQuery_Body;
   request: PostObservabilitySpansQuery_Request;
   response: PostObservabilitySpansQuery_Response;
@@ -11849,6 +11882,8 @@ export interface PostObservabilitySpansQuery_RouteContract {
 // ============================================================================
 // Route: POST /observability/traces/query/fields
 // ============================================================================
+export type PostObservabilityTracesQueryFields_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilityTracesQueryFields_Body = {
   timeRange: {
     from: string;
@@ -11909,7 +11944,11 @@ export type PostObservabilityTracesQueryFields_Response = {
 
 export type PostObservabilityTracesQueryFields_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilityTracesQueryFields_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilityTracesQueryFields_QueryParams
+        ? { query?: PostObservabilityTracesQueryFields_QueryParams }
+        : { query: PostObservabilityTracesQueryFields_QueryParams }) &
     (PostObservabilityTracesQueryFields_Body extends never
       ? {}
       : {} extends PostObservabilityTracesQueryFields_Body
@@ -11919,7 +11958,7 @@ export type PostObservabilityTracesQueryFields_Request = Simplify<
 
 export interface PostObservabilityTracesQueryFields_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilityTracesQueryFields_QueryParams;
   body: PostObservabilityTracesQueryFields_Body;
   request: PostObservabilityTracesQueryFields_Request;
   response: PostObservabilityTracesQueryFields_Response;
@@ -11929,6 +11968,8 @@ export interface PostObservabilityTracesQueryFields_RouteContract {
 // ============================================================================
 // Route: POST /observability/traces/query/values
 // ============================================================================
+export type PostObservabilityTracesQueryValues_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilityTracesQueryValues_Body = {
   timeRange: {
     from: string;
@@ -11950,7 +11991,11 @@ export type PostObservabilityTracesQueryValues_Response = {
 
 export type PostObservabilityTracesQueryValues_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilityTracesQueryValues_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilityTracesQueryValues_QueryParams
+        ? { query?: PostObservabilityTracesQueryValues_QueryParams }
+        : { query: PostObservabilityTracesQueryValues_QueryParams }) &
     (PostObservabilityTracesQueryValues_Body extends never
       ? {}
       : {} extends PostObservabilityTracesQueryValues_Body
@@ -11960,7 +12005,7 @@ export type PostObservabilityTracesQueryValues_Request = Simplify<
 
 export interface PostObservabilityTracesQueryValues_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilityTracesQueryValues_QueryParams;
   body: PostObservabilityTracesQueryValues_Body;
   request: PostObservabilityTracesQueryValues_Request;
   response: PostObservabilityTracesQueryValues_Response;
@@ -12498,6 +12543,8 @@ export interface GetObservabilityScoresScoreId_RouteContract {
 // ============================================================================
 // Route: POST /observability/scores/aggregate
 // ============================================================================
+export type PostObservabilityScoresAggregate_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilityScoresAggregate_Body = {
   /** Identifier of the scorer (e.g., relevance, accuracy) */
   scorerId: string;
@@ -12522,7 +12569,11 @@ export type PostObservabilityScoresAggregate_Response = {
 
 export type PostObservabilityScoresAggregate_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilityScoresAggregate_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilityScoresAggregate_QueryParams
+        ? { query?: PostObservabilityScoresAggregate_QueryParams }
+        : { query: PostObservabilityScoresAggregate_QueryParams }) &
     (PostObservabilityScoresAggregate_Body extends never
       ? {}
       : {} extends PostObservabilityScoresAggregate_Body
@@ -12532,7 +12583,7 @@ export type PostObservabilityScoresAggregate_Request = Simplify<
 
 export interface PostObservabilityScoresAggregate_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilityScoresAggregate_QueryParams;
   body: PostObservabilityScoresAggregate_Body;
   request: PostObservabilityScoresAggregate_Request;
   response: PostObservabilityScoresAggregate_Response;
@@ -12542,6 +12593,8 @@ export interface PostObservabilityScoresAggregate_RouteContract {
 // ============================================================================
 // Route: POST /observability/scores/breakdown
 // ============================================================================
+export type PostObservabilityScoresBreakdown_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilityScoresBreakdown_Body = {
   /** Identifier of the scorer (e.g., relevance, accuracy) */
   scorerId: string;
@@ -12568,7 +12621,11 @@ export type PostObservabilityScoresBreakdown_Response = {
 
 export type PostObservabilityScoresBreakdown_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilityScoresBreakdown_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilityScoresBreakdown_QueryParams
+        ? { query?: PostObservabilityScoresBreakdown_QueryParams }
+        : { query: PostObservabilityScoresBreakdown_QueryParams }) &
     (PostObservabilityScoresBreakdown_Body extends never
       ? {}
       : {} extends PostObservabilityScoresBreakdown_Body
@@ -12578,7 +12635,7 @@ export type PostObservabilityScoresBreakdown_Request = Simplify<
 
 export interface PostObservabilityScoresBreakdown_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilityScoresBreakdown_QueryParams;
   body: PostObservabilityScoresBreakdown_Body;
   request: PostObservabilityScoresBreakdown_Request;
   response: PostObservabilityScoresBreakdown_Response;
@@ -12588,6 +12645,8 @@ export interface PostObservabilityScoresBreakdown_RouteContract {
 // ============================================================================
 // Route: POST /observability/scores/timeseries
 // ============================================================================
+export type PostObservabilityScoresTimeseries_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilityScoresTimeseries_Body = {
   /** Identifier of the scorer (e.g., relevance, accuracy) */
   scorerId: string;
@@ -12618,7 +12677,11 @@ export type PostObservabilityScoresTimeseries_Response = {
 
 export type PostObservabilityScoresTimeseries_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilityScoresTimeseries_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilityScoresTimeseries_QueryParams
+        ? { query?: PostObservabilityScoresTimeseries_QueryParams }
+        : { query: PostObservabilityScoresTimeseries_QueryParams }) &
     (PostObservabilityScoresTimeseries_Body extends never
       ? {}
       : {} extends PostObservabilityScoresTimeseries_Body
@@ -12628,7 +12691,7 @@ export type PostObservabilityScoresTimeseries_Request = Simplify<
 
 export interface PostObservabilityScoresTimeseries_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilityScoresTimeseries_QueryParams;
   body: PostObservabilityScoresTimeseries_Body;
   request: PostObservabilityScoresTimeseries_Request;
   response: PostObservabilityScoresTimeseries_Response;
@@ -12638,6 +12701,8 @@ export interface PostObservabilityScoresTimeseries_RouteContract {
 // ============================================================================
 // Route: POST /observability/scores/percentiles
 // ============================================================================
+export type PostObservabilityScoresPercentiles_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilityScoresPercentiles_Body = {
   /** Identifier of the scorer (e.g., relevance, accuracy) */
   scorerId: string;
@@ -12666,7 +12731,11 @@ export type PostObservabilityScoresPercentiles_Response = {
 
 export type PostObservabilityScoresPercentiles_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilityScoresPercentiles_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilityScoresPercentiles_QueryParams
+        ? { query?: PostObservabilityScoresPercentiles_QueryParams }
+        : { query: PostObservabilityScoresPercentiles_QueryParams }) &
     (PostObservabilityScoresPercentiles_Body extends never
       ? {}
       : {} extends PostObservabilityScoresPercentiles_Body
@@ -12676,7 +12745,7 @@ export type PostObservabilityScoresPercentiles_Request = Simplify<
 
 export interface PostObservabilityScoresPercentiles_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilityScoresPercentiles_QueryParams;
   body: PostObservabilityScoresPercentiles_Body;
   request: PostObservabilityScoresPercentiles_Request;
   response: PostObservabilityScoresPercentiles_Response;
@@ -13095,6 +13164,8 @@ export interface PatchObservabilityFeedbackFeedbackIdReviewStatus_RouteContract 
 // ============================================================================
 // Route: POST /observability/feedback/aggregate
 // ============================================================================
+export type PostObservabilityFeedbackAggregate_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilityFeedbackAggregate_Body = {
   /** Type of feedback (e.g., 'thumbs', 'rating', 'correction') */
   feedbackType: string;
@@ -13112,7 +13183,11 @@ export type PostObservabilityFeedbackAggregate_Response = PostObservabilityScore
 
 export type PostObservabilityFeedbackAggregate_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilityFeedbackAggregate_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilityFeedbackAggregate_QueryParams
+        ? { query?: PostObservabilityFeedbackAggregate_QueryParams }
+        : { query: PostObservabilityFeedbackAggregate_QueryParams }) &
     (PostObservabilityFeedbackAggregate_Body extends never
       ? {}
       : {} extends PostObservabilityFeedbackAggregate_Body
@@ -13122,7 +13197,7 @@ export type PostObservabilityFeedbackAggregate_Request = Simplify<
 
 export interface PostObservabilityFeedbackAggregate_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilityFeedbackAggregate_QueryParams;
   body: PostObservabilityFeedbackAggregate_Body;
   request: PostObservabilityFeedbackAggregate_Request;
   response: PostObservabilityFeedbackAggregate_Response;
@@ -13132,6 +13207,8 @@ export interface PostObservabilityFeedbackAggregate_RouteContract {
 // ============================================================================
 // Route: POST /observability/feedback/breakdown
 // ============================================================================
+export type PostObservabilityFeedbackBreakdown_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilityFeedbackBreakdown_Body = {
   /** Type of feedback (e.g., 'thumbs', 'rating', 'correction') */
   feedbackType: string;
@@ -13149,7 +13226,11 @@ export type PostObservabilityFeedbackBreakdown_Response = PostObservabilityScore
 
 export type PostObservabilityFeedbackBreakdown_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilityFeedbackBreakdown_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilityFeedbackBreakdown_QueryParams
+        ? { query?: PostObservabilityFeedbackBreakdown_QueryParams }
+        : { query: PostObservabilityFeedbackBreakdown_QueryParams }) &
     (PostObservabilityFeedbackBreakdown_Body extends never
       ? {}
       : {} extends PostObservabilityFeedbackBreakdown_Body
@@ -13159,7 +13240,7 @@ export type PostObservabilityFeedbackBreakdown_Request = Simplify<
 
 export interface PostObservabilityFeedbackBreakdown_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilityFeedbackBreakdown_QueryParams;
   body: PostObservabilityFeedbackBreakdown_Body;
   request: PostObservabilityFeedbackBreakdown_Request;
   response: PostObservabilityFeedbackBreakdown_Response;
@@ -13169,6 +13250,8 @@ export interface PostObservabilityFeedbackBreakdown_RouteContract {
 // ============================================================================
 // Route: POST /observability/feedback/timeseries
 // ============================================================================
+export type PostObservabilityFeedbackTimeseries_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilityFeedbackTimeseries_Body = {
   /** Type of feedback (e.g., 'thumbs', 'rating', 'correction') */
   feedbackType: string;
@@ -13199,7 +13282,11 @@ export type PostObservabilityFeedbackTimeseries_Response = {
 
 export type PostObservabilityFeedbackTimeseries_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilityFeedbackTimeseries_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilityFeedbackTimeseries_QueryParams
+        ? { query?: PostObservabilityFeedbackTimeseries_QueryParams }
+        : { query: PostObservabilityFeedbackTimeseries_QueryParams }) &
     (PostObservabilityFeedbackTimeseries_Body extends never
       ? {}
       : {} extends PostObservabilityFeedbackTimeseries_Body
@@ -13209,7 +13296,7 @@ export type PostObservabilityFeedbackTimeseries_Request = Simplify<
 
 export interface PostObservabilityFeedbackTimeseries_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilityFeedbackTimeseries_QueryParams;
   body: PostObservabilityFeedbackTimeseries_Body;
   request: PostObservabilityFeedbackTimeseries_Request;
   response: PostObservabilityFeedbackTimeseries_Response;
@@ -13219,6 +13306,8 @@ export interface PostObservabilityFeedbackTimeseries_RouteContract {
 // ============================================================================
 // Route: POST /observability/feedback/percentiles
 // ============================================================================
+export type PostObservabilityFeedbackPercentiles_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilityFeedbackPercentiles_Body = {
   /** Type of feedback (e.g., 'thumbs', 'rating', 'correction') */
   feedbackType: string;
@@ -13236,7 +13325,11 @@ export type PostObservabilityFeedbackPercentiles_Response = PostObservabilitySco
 
 export type PostObservabilityFeedbackPercentiles_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilityFeedbackPercentiles_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilityFeedbackPercentiles_QueryParams
+        ? { query?: PostObservabilityFeedbackPercentiles_QueryParams }
+        : { query: PostObservabilityFeedbackPercentiles_QueryParams }) &
     (PostObservabilityFeedbackPercentiles_Body extends never
       ? {}
       : {} extends PostObservabilityFeedbackPercentiles_Body
@@ -13246,7 +13339,7 @@ export type PostObservabilityFeedbackPercentiles_Request = Simplify<
 
 export interface PostObservabilityFeedbackPercentiles_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilityFeedbackPercentiles_QueryParams;
   body: PostObservabilityFeedbackPercentiles_Body;
   request: PostObservabilityFeedbackPercentiles_Request;
   response: PostObservabilityFeedbackPercentiles_Response;
@@ -13256,6 +13349,8 @@ export interface PostObservabilityFeedbackPercentiles_RouteContract {
 // ============================================================================
 // Route: POST /observability/metrics/aggregate
 // ============================================================================
+export type PostObservabilityMetricsAggregate_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilityMetricsAggregate_Body = {
   /** Metric name(s) to aggregate */
   name: string[];
@@ -13288,7 +13383,11 @@ export type PostObservabilityMetricsAggregate_Response = {
 
 export type PostObservabilityMetricsAggregate_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilityMetricsAggregate_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilityMetricsAggregate_QueryParams
+        ? { query?: PostObservabilityMetricsAggregate_QueryParams }
+        : { query: PostObservabilityMetricsAggregate_QueryParams }) &
     (PostObservabilityMetricsAggregate_Body extends never
       ? {}
       : {} extends PostObservabilityMetricsAggregate_Body
@@ -13298,7 +13397,7 @@ export type PostObservabilityMetricsAggregate_Request = Simplify<
 
 export interface PostObservabilityMetricsAggregate_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilityMetricsAggregate_QueryParams;
   body: PostObservabilityMetricsAggregate_Body;
   request: PostObservabilityMetricsAggregate_Request;
   response: PostObservabilityMetricsAggregate_Response;
@@ -13308,6 +13407,8 @@ export interface PostObservabilityMetricsAggregate_RouteContract {
 // ============================================================================
 // Route: POST /observability/metrics/breakdown
 // ============================================================================
+export type PostObservabilityMetricsBreakdown_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilityMetricsBreakdown_Body = {
   /** Metric name(s) to break down */
   name: string[];
@@ -13342,7 +13443,11 @@ export type PostObservabilityMetricsBreakdown_Response = {
 
 export type PostObservabilityMetricsBreakdown_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilityMetricsBreakdown_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilityMetricsBreakdown_QueryParams
+        ? { query?: PostObservabilityMetricsBreakdown_QueryParams }
+        : { query: PostObservabilityMetricsBreakdown_QueryParams }) &
     (PostObservabilityMetricsBreakdown_Body extends never
       ? {}
       : {} extends PostObservabilityMetricsBreakdown_Body
@@ -13352,7 +13457,7 @@ export type PostObservabilityMetricsBreakdown_Request = Simplify<
 
 export interface PostObservabilityMetricsBreakdown_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilityMetricsBreakdown_QueryParams;
   body: PostObservabilityMetricsBreakdown_Body;
   request: PostObservabilityMetricsBreakdown_Request;
   response: PostObservabilityMetricsBreakdown_Response;
@@ -13362,6 +13467,8 @@ export interface PostObservabilityMetricsBreakdown_RouteContract {
 // ============================================================================
 // Route: POST /observability/metrics/timeseries
 // ============================================================================
+export type PostObservabilityMetricsTimeseries_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilityMetricsTimeseries_Body = {
   /** Metric name(s) */
   name: string[];
@@ -13396,7 +13503,11 @@ export type PostObservabilityMetricsTimeseries_Response = {
 
 export type PostObservabilityMetricsTimeseries_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilityMetricsTimeseries_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilityMetricsTimeseries_QueryParams
+        ? { query?: PostObservabilityMetricsTimeseries_QueryParams }
+        : { query: PostObservabilityMetricsTimeseries_QueryParams }) &
     (PostObservabilityMetricsTimeseries_Body extends never
       ? {}
       : {} extends PostObservabilityMetricsTimeseries_Body
@@ -13406,7 +13517,7 @@ export type PostObservabilityMetricsTimeseries_Request = Simplify<
 
 export interface PostObservabilityMetricsTimeseries_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilityMetricsTimeseries_QueryParams;
   body: PostObservabilityMetricsTimeseries_Body;
   request: PostObservabilityMetricsTimeseries_Request;
   response: PostObservabilityMetricsTimeseries_Response;
@@ -13416,6 +13527,8 @@ export interface PostObservabilityMetricsTimeseries_RouteContract {
 // ============================================================================
 // Route: POST /observability/metrics/percentiles
 // ============================================================================
+export type PostObservabilityMetricsPercentiles_QueryParams = PostObservabilityTracesQuery_QueryParams;
+
 export type PostObservabilityMetricsPercentiles_Body = {
   /** Metric name */
   name: string;
@@ -13431,7 +13544,11 @@ export type PostObservabilityMetricsPercentiles_Response = PostObservabilityScor
 
 export type PostObservabilityMetricsPercentiles_Request = Simplify<
   (never extends never ? {} : { params: never }) &
-    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostObservabilityMetricsPercentiles_QueryParams extends never
+      ? {}
+      : {} extends PostObservabilityMetricsPercentiles_QueryParams
+        ? { query?: PostObservabilityMetricsPercentiles_QueryParams }
+        : { query: PostObservabilityMetricsPercentiles_QueryParams }) &
     (PostObservabilityMetricsPercentiles_Body extends never
       ? {}
       : {} extends PostObservabilityMetricsPercentiles_Body
@@ -13441,7 +13558,7 @@ export type PostObservabilityMetricsPercentiles_Request = Simplify<
 
 export interface PostObservabilityMetricsPercentiles_RouteContract {
   pathParams: never;
-  queryParams: never;
+  queryParams: PostObservabilityMetricsPercentiles_QueryParams;
   body: PostObservabilityMetricsPercentiles_Body;
   request: PostObservabilityMetricsPercentiles_Request;
   response: PostObservabilityMetricsPercentiles_Response;
@@ -20479,7 +20596,7 @@ export type PostStoredSkills_Body = {
   /** List of asset file paths */
   assets?: string[] | undefined;
   /** Full file tree structure for the skill */
-  files?: InputShared_Auxiliary_822[] | undefined;
+  files?: InputShared_Auxiliary_823[] | undefined;
   /** Additional metadata for the skill */
   metadata?:
     | {
@@ -20537,7 +20654,7 @@ export type PatchStoredSkillsStoredSkillId_Body = {
   /** List of asset file paths */
   assets?: (string[] | undefined) | undefined;
   /** Full file tree structure for the skill */
-  files?: (InputShared_Auxiliary_822[] | undefined) | undefined;
+  files?: (InputShared_Auxiliary_823[] | undefined) | undefined;
   /** Additional metadata for the skill */
   metadata?:
     | (
@@ -24664,6 +24781,7 @@ export type GetAgentControllerControllerIdModels_Response = {
     provider: string;
     modelName: string;
     releaseDate?: string | undefined;
+    deprecated?: true | undefined;
     hasApiKey: boolean;
     useCount: number;
   }[];
@@ -26165,6 +26283,41 @@ export interface PutAgentControllerControllerIdSessionsSessionIdState_RouteContr
 }
 
 // ============================================================================
+// Route: POST /vault/requests/submit
+// ============================================================================
+export type PostVaultRequestsSubmit_Body = {
+  ticket: string;
+  values: {
+    [key: string]: string;
+  };
+  hosts?: string[] | undefined;
+};
+
+export type PostVaultRequestsSubmit_Response = {
+  grantId: string;
+  hosts: string[];
+};
+
+export type PostVaultRequestsSubmit_Request = Simplify<
+  (never extends never ? {} : { params: never }) &
+    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostVaultRequestsSubmit_Body extends never
+      ? {}
+      : {} extends PostVaultRequestsSubmit_Body
+        ? { body?: PostVaultRequestsSubmit_Body }
+        : { body: PostVaultRequestsSubmit_Body })
+>;
+
+export interface PostVaultRequestsSubmit_RouteContract {
+  pathParams: never;
+  queryParams: never;
+  body: PostVaultRequestsSubmit_Body;
+  request: PostVaultRequestsSubmit_Request;
+  response: PostVaultRequestsSubmit_Response;
+  responseType: 'json';
+}
+
+// ============================================================================
 // Master Route Type Map
 // ============================================================================
 export interface RouteTypes {
@@ -26633,6 +26786,7 @@ export interface RouteTypes {
   'PUT /agent-controller/:controllerId/sessions/:sessionId/permissions/tool': PutAgentControllerControllerIdSessionsSessionIdPermissionsTool_RouteContract;
   'DELETE /agent-controller/:controllerId/sessions/:sessionId/permissions/grants/categories/:category': DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_RouteContract;
   'PUT /agent-controller/:controllerId/sessions/:sessionId/state': PutAgentControllerControllerIdSessionsSessionIdState_RouteContract;
+  'POST /vault/requests/submit': PostVaultRequestsSubmit_RouteContract;
 }
 
 export type RouteKey = keyof RouteTypes;
@@ -27740,6 +27894,9 @@ export interface Client {
   '/v1/responses/:responseId': {
     DELETE: DeleteV1ResponsesResponseId_RouteContract;
     GET: GetV1ResponsesResponseId_RouteContract;
+  };
+  '/vault/requests/submit': {
+    POST: PostVaultRequestsSubmit_RouteContract;
   };
   '/vector/:vectorName/create-index': {
     POST: PostVectorVectorNameCreateIndex_RouteContract;

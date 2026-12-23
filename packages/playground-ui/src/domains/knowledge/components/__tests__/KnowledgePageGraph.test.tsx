@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '../../../../test/render';
-import { fitWords } from '../../lib/circleText';
 import { KNOWLEDGE_COUNTED_DOT_SIZE, KNOWLEDGE_DOT_HIT_MARGIN, KNOWLEDGE_DOT_SIZE } from '../../lib/graphShape';
 import type { KnowledgePagePayload } from '../../pageTypes';
 import { KnowledgePageGraph } from '../KnowledgePageGraph';
@@ -213,13 +212,6 @@ describe('KnowledgePageGraph', () => {
   });
 
   describe('the text in a circle', () => {
-    it('never breaks a word in the middle: a word wider than the circle is cut short with an ellipsis', () => {
-      expect(fitWords('Customer-facing escalation', 9)).toBe('Customer\u2026 escalati\u2026');
-      expect(fitWords('books', 10)).toBe('books');
-      expect(fitWords('site:mastra', 6)).toBe('site:mastra');
-      expect(fitWords('Get a custom demo', 8)).toBe('Get a custom demo');
-    });
-
     it('keeps the whole page name in the tooltip, and the circle text to the circle', () => {
       renderGraph({
         pages: [

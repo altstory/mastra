@@ -11,6 +11,7 @@ import {
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 
+import { arcPoints } from '../lib/arcPath';
 import { fitWords } from '../lib/circleText';
 import {
   fitAllViewport,
@@ -32,6 +33,7 @@ import {
   branchColors,
   graphShape,
   crowdScale,
+  firstRingCircles,
   isChildPlaceholder,
   isRestCircle,
   isScopeGroup,
@@ -227,17 +229,31 @@ function LevelIcon({ level }: { level: GraphLevel }) {
   );
 }
 
+function dotHint(page: KnowledgePagePayload): string | undefined {
+  if (isChildPlaceholder(page)) return 'Hover or click to load them';
+  if (isScopeGroup(page)) return 'Click to show them';
+  return undefined;
+}
+
+function childrenText(page: KnowledgePagePayload): string | undefined {
+  if (!page.childCount) return undefined;
+  const noun = page.childCount === 1 ? 'child' : 'children';
+  return `${childCountLabel(page)} ${noun}`;
+}
+
+function dotLabel({ page, path, links, notShown }: PageNodeData): string {
+  const hint = dotHint(page);
+  const children = hint ? undefined : childrenText(page);
+  const linkText = links && (links.in > 0 || links.out > 0) ? linkCountsText(links, notShown) : undefined;
+  return [page.name, hint ?? path, children, linkText].filter(Boolean).join(', ');
+}
+
 /** A page far from the focus, with an accessible name and a larger pointer target. */
 function DotNode({ data }: { data: PageNodeData }) {
-  const { page, size, color, path, links, notShown } = data;
+  const { page, size, color, links } = data;
   const standIn = isChildPlaceholder(page);
   const group = isScopeGroup(page);
-  // A group's count is already in its name; what it needs to say is how to see its members.
-  const hint = standIn ? 'Hover or click to load them' : group ? 'Click to show them' : null;
-  const children =
-    !hint && page.childCount ? `${childCountLabel(page)} ${page.childCount === 1 ? 'child' : 'children'}` : null;
-  const linkText = links && (links.in > 0 || links.out > 0) ? linkCountsText(links, notShown) : null;
-  const label = [page.name, hint ?? path, children, linkText].filter(Boolean).join(', ');
+  const label = dotLabel(data);
   return (
     <div
       data-testid="knowledge-page-dot"
@@ -302,8 +318,8 @@ function PageNodeComponent({ data }: NodeProps<PageFlowNode & { data: PageNodeDa
   const depth = data.hierarchyDepth;
   const nameVariant =
     depth === 0 ? 'hero' : depth === 1 ? 'display-lg' : depth === 2 ? 'title' : compact ? 'meta' : 'label';
-  const charWidth = depth === 0 ? 26 : depth === 1 ? 14 : depth === 2 ? 10 : compact ? 6.5 : 7.5;
-  const fit = Math.max(4, Math.floor((size * CIRCLE_TEXT_SHARE) / charWidth));
+  const fontSize = depth === 0 ? 52 : depth === 1 ? 28 : depth === 2 ? 18 : compact ? 10 : 13;
+  const fit = (size * CIRCLE_TEXT_SHARE) / fontSize;
   const tip = circleTooltip(data, kind);
   return (
     <div
@@ -446,14 +462,33 @@ function circleTooltip(data: PageNodeData, kind: string): string {
     return `Show ${Math.min(REST_BATCH, page.childCount ?? REST_BATCH)} more of ${page.childCount ?? 'the rest'}`;
   }
   if (isScopeGroup(page)) return `${page.name}: click to show them`;
+  const named = circleName(page, kind);
+  // What the circle's badges show, so a screen reader hears them too.
+  const counts = [
+    data.badge ? `${data.badge} children, not all drawn` : undefined,
+    links && links.in + links.out > 0 ? linkCountsText(links, notShown) : undefined,
+  ].filter(Boolean);
+  return counts.length ? `${named}: ${counts.join(', ')}` : named;
+}
+
+/** The hovered page's data and name, once it knows how many of its links lead to pages not drawn. */
+function withNotShown(node: { data: PageNodeData }, notShown: number) {
+  const data = { ...node.data, notShown };
+  return { data, ariaLabel: nodeLabel(data) };
+}
+
+/** A circle's name as a screen reader hears it: a scope with its kind and address, a sequence with its items. */
+function circleName(page: KnowledgePagePayload, kind: string): string {
   if (page.isScope && page.address) {
     const title = scopeTitle(page);
     return title === page.address ? `${kind}: ${title}` : `${kind}: ${title} (${page.address})`;
   }
-  const items = page.isScope ? null : sequenceItemCountLabel(page);
-  const named = items ? `${kind}: ${page.name}, ${items}` : page.name;
-  if (links && links.in + links.out > 0) return `${named}: ${linkCountsText(links, notShown)}`;
-  return named;
+  const items = page.isScope ? undefined : sequenceItemCountLabel(page);
+  return items ? `${kind}: ${page.name}, ${items}` : page.name;
+}
+
+function nodeLabel(data: PageNodeData): string {
+  return data.form === 'dot' ? dotLabel(data) : circleTooltip(data, pageKindLabel(data.page));
 }
 
 function isPlaceholder(page: KnowledgePagePayload): boolean {
@@ -600,7 +635,7 @@ type ItemEdgeData = {
 
 // How far from a dot's middle a line stops: the dot's edge plus its ring, so the line meets the dot, not its middle.
 const PORT_REACH = TIMELINE_PORT_SIZE / 2 + TIMELINE_PORT_RING;
-const ITEM_LINE_WIDTH = 2;
+const ITEM_LINE_WIDTH = 1.5;
 
 function ItemEdgeComponent({ id, data, style, markerEnd }: EdgeProps<Edge<ItemEdgeData>>) {
   if (!data) return null;
@@ -728,6 +763,27 @@ const LEGEND_SWATCH = 'knowledge-circle inline-block size-3 shrink-0 rounded-ful
 type EdgeStyleKey = 'out' | 'in' | 'mention' | 'link' | 'grant' | 'denial' | 'dot-parent' | 'parent' | 'up';
 
 /** What the circles, lines and badge mean. */
+type Point = { x: number; y: number };
+
+/**
+ * Where a circle is on screen while its last arc is still running, so a second refocus starts there instead of
+ * jumping to where the first one was heading.
+ */
+function shownPosition(element: HTMLElement, arc: Animation | undefined): Point | undefined {
+  if (arc?.playState !== 'running') return undefined;
+  const { m41: x, m42: y } = new DOMMatrixReadOnly(getComputedStyle(element).transform);
+  return { x, y };
+}
+
+function isMove(from: Point | undefined, to: Point): boolean {
+  return !!from && (from.x !== to.x || from.y !== to.y);
+}
+
+function byNodeId(a: { id: string }, b: { id: string }): number {
+  if (a.id === b.id) return 0;
+  return a.id < b.id ? -1 : 1;
+}
+
 function GraphLegend({
   drawn,
   counts,
@@ -783,6 +839,7 @@ function GraphLegend({
         </Button>
       ) : null}
       <ul
+        data-knowledge-legend
         aria-label={studioT('Legend')}
         hidden={collapsible && !open}
         className={cn(
@@ -1313,7 +1370,7 @@ function KnowledgePageGraphInner({
     }
     // A page with dozens of children draws them smaller, so the ring stays a size that can be read and fitted.
     const ring = flow.nodes.filter(node => shape.depth.get(node.id) === 1 && shape.form.get(node.id) === 'full');
-    const crowd = crowdScale(ring.length);
+    const crowd = crowdScale(firstRingCircles(graphPages, shape));
     if (!fullHierarchy && crowd < 1) for (const node of ring) node.data.size = Math.round(node.data.size * crowd);
     // An open timeline card takes the room of a circle as wide as the card, so pages around it keep clear.
     const card = openTimeline ? flow.nodes.find(node => node.id === openTimeline.id) : undefined;
@@ -1378,8 +1435,15 @@ function KnowledgePageGraphInner({
         .map(page => page.id),
     );
   }, [graphPages]);
-  // The page under the pointer, if any: its own lines show and the rest of the graph fades.
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  // The page under the pointer, else the one keyboard focus is on. Each is cleared only by its own events, so
+  // a blur never wipes a pointer hover and a pointer leaving never wipes a focused node's information.
+  const [pointerId, setPointerId] = useState<string | null>(null);
+  const [keyboardId, setKeyboardId] = useState<string | null>(null);
+  // A node that is no longer drawn never sends its mouse leave or blur.
+  const isDrawn = (id: string) => laidOut.nodes.some(node => node.id === id);
+  if (pointerId && !isDrawn(pointerId)) setPointerId(null);
+  if (keyboardId && !isDrawn(keyboardId)) setKeyboardId(null);
+  const hoveredId = pointerId ?? keyboardId;
   useEffect(() => onHover?.(hoveredId), [hoveredId, onHover]);
   // The open card's item whose lines stand out: the row or line under the mouse, else the row last tapped.
   const [pointedItemId, setPointedItemId] = useState<string | null>(null);
@@ -1531,8 +1595,27 @@ function KnowledgePageGraphInner({
     () =>
       laidOut.nodes.map(node => {
         const center = laidOut.positions.get(node.id) ?? { x: 0, y: 0 };
+        const data: PageNodeData = {
+          ...node.data,
+          selected: node.id === selectedPageId,
+          pinned: pinned.has(node.id),
+          hierarchyDepth: fullHierarchy ? laidOut.hierarchyDepths.get(node.id) : undefined,
+          form: laidOut.shape.form.get(node.id) ?? 'full',
+          color: laidOut.colors.get(laidOut.shape.branch.get(node.id) ?? ''),
+          badge: childrenUndrawn.has(node.id) ? childCountLabel(node.data.page) : undefined,
+          path: pagePath(node.data.page, pageById),
+          hiddenLinks: laidOut.shape.form.get(node.id) === 'full' ? hiddenLinks?.get(node.id) : undefined,
+          ref: pageRef(node.data.page, pageById),
+          links: linkCounts.get(node.id),
+          showCount: showCounts,
+          level: laidOut.shape.form.get(node.id) === 'full' ? laidOut.shape.level.get(node.id) : undefined,
+          isParent: node.id === focusParentId,
+          far: (!fullHierarchy && laidOut.shape.linked.has(node.id)) || undefined,
+        };
         return {
           ...node,
+          ariaRole: 'button' as const,
+          ariaLabel: nodeLabel(data),
           width: node.data.size,
           height: node.data.size,
           // Declared handles (where the hidden ones sit in PageNodeComponent) let lines draw without React
@@ -1549,23 +1632,7 @@ function KnowledgePageGraphInner({
             },
           ],
           position: { x: center.x - node.data.size / 2, y: center.y - node.data.size / 2 },
-          data: {
-            ...node.data,
-            selected: node.id === selectedPageId,
-            pinned: pinned.has(node.id),
-            hierarchyDepth: fullHierarchy ? laidOut.hierarchyDepths.get(node.id) : undefined,
-            form: laidOut.shape.form.get(node.id) ?? 'full',
-            color: laidOut.colors.get(laidOut.shape.branch.get(node.id) ?? ''),
-            badge: childrenUndrawn.has(node.id) ? childCountLabel(node.data.page) : undefined,
-            path: pagePath(node.data.page, pageById),
-            hiddenLinks: laidOut.shape.form.get(node.id) === 'full' ? hiddenLinks?.get(node.id) : undefined,
-            ref: pageRef(node.data.page, pageById),
-            links: linkCounts.get(node.id),
-            showCount: showCounts,
-            level: laidOut.shape.form.get(node.id) === 'full' ? laidOut.shape.level.get(node.id) : undefined,
-            isParent: node.id === focusParentId,
-            far: (!fullHierarchy && laidOut.shape.linked.has(node.id)) || undefined,
-          },
+          data,
         };
       }),
     [
@@ -1679,6 +1746,7 @@ function KnowledgePageGraphInner({
       return {
         ...node,
         type: 'timeline',
+        ariaRole: 'group' as const,
         width,
         height,
         handles: [
@@ -1710,6 +1778,7 @@ function KnowledgePageGraphInner({
           ...owner,
           id,
           type: 'itemTag',
+          ariaLabel: tag.title,
           width: ITEM_TAG_WIDTH,
           height: ITEM_TAG_HEIGHT,
           handles: [
@@ -1870,7 +1939,7 @@ function KnowledgePageGraphInner({
         return {
           ...node,
           ...(near ? { className: NEIGHBOUR_CLASS } : {}),
-          ...(hovered ? { data: { ...node.data, notShown: hoveredNotShown } } : {}),
+          ...(hovered ? withNotShown(node, hoveredNotShown) : {}),
         };
       }),
     [cardNodes, neighbours, hoveredId, hoveredNotShown],
@@ -1900,7 +1969,50 @@ function KnowledgePageGraphInner({
   // counts nodes it has measured in the DOM: in a production Studio it measured none, so the view never
   // moved. State is read through a ref so a refetch with the same selection never moves the view.
   // Pages that just left the view stay a moment, fading, so a refocus reads as a change and not a cut.
-  const drawnNodes = useLeavingNodes(emphasisedNodes, prefersMotion());
+  const leavingNodes = useLeavingNodes(emphasisedNodes, prefersMotion());
+  // The layout lists the focus first, so a refocus reorders the nodes. React then moves their elements, and a
+  // moved element restarts its fade-in and skips its glide: a circle blinks and jumps instead of sliding.
+  // Handing React Flow the nodes in page-id order keeps every element where it is: ids never change, so no
+  // refocus can reorder two circles that are both drawn.
+  const drawnNodes = leavingNodes.toSorted(byNodeId);
+  // A refocus moves each circle along a gentle arc instead of a straight line, so a parent and child that swap
+  // places swing past each other rather than through each other. knowledge.css leaves transform out of its
+  // transition for this; the animation overrides React Flow's inline position until the circle lands. Lines are
+  // drawn where the circles end up, so while any circle moves or appears they wait out the glide and fade in as
+  // the circles land, instead of pointing at empty space.
+  const lastPositions = useRef(new Map<string, { x: number; y: number }>());
+  const arcs = useRef(new Map<string, Animation>());
+  useLayoutEffect(() => {
+    const previous = lastPositions.current;
+    const next = new Map(drawnNodes.map(node => [node.id, node.position]));
+    lastPositions.current = next;
+    const root = containerRef.current;
+    if (!root || !prefersMotion()) return;
+    const timing = { duration: KNOWLEDGE_GRAPH_TRANSITION_MS, easing: 'cubic-bezier(0.65, 0, 0.35, 1)' };
+    // Every position is read before anything is animated: a read after a write restyles the graph, once per circle.
+    const moves: { id: string; element: HTMLElement; from: Point; to: Point }[] = [];
+    for (const element of root.querySelectorAll<HTMLElement>('.react-flow__node')) {
+      const id = element.dataset.id ?? '';
+      const from = previous.get(id);
+      const to = next.get(id);
+      if (!from || !to || !isMove(from, to)) continue;
+      moves.push({ id, element, from: shownPosition(element, arcs.current.get(id)) ?? from, to });
+    }
+    const arrived = [...next.keys()].some(id => !previous.has(id));
+    const lines = root.querySelector<HTMLElement>('.react-flow__edges');
+    if ((arrived || moves.length > 0) && typeof lines?.animate === 'function') {
+      lines.animate([{ opacity: 0 }, { opacity: 0, offset: 0.55 }, { opacity: 1 }], timing);
+    }
+    for (const id of arcs.current.keys()) if (!next.has(id)) arcs.current.delete(id);
+    for (const { id, element, from, to } of moves) {
+      // jsdom has no Web Animations; there the circle simply lands.
+      if (typeof element.animate !== 'function') continue;
+      // Only the arc: the circle's resize and fade are CSS transitions that should carry on.
+      arcs.current.get(id)?.cancel();
+      const path = arcPoints(from, to).map(point => ({ transform: `translate(${point.x}px, ${point.y}px)` }));
+      arcs.current.set(id, element.animate(path, timing));
+    }
+  }, [drawnNodes]);
   const linkedIds = laidOut.shape.linked;
   const paneStyle: PaneStyle = { '--knowledge-pane-left': `${insets.left}px` };
   const fitState = useRef({ nodes: cardNodes, selectedPageId, centerId, reactFlow, linkedIds, insets, itemView });
@@ -1943,7 +2055,7 @@ function KnowledgePageGraphInner({
     const view = paneAndNodes();
     if (!view) return;
     const box = view.container?.getBoundingClientRect();
-    const legend = view.container?.querySelector('[aria-label="Legend"]')?.getBoundingClientRect();
+    const legend = view.container?.querySelector('[data-knowledge-legend]')?.getBoundingClientRect();
     const viewport = fitAllViewport({
       bounds: view.bounds,
       nodes: view.current.map(node => ({
@@ -2021,6 +2133,24 @@ function KnowledgePageGraphInner({
         void flow.setViewport({ zoom: fitZoom, x, y }, duration ? { duration } : undefined);
         return;
       }
+    }
+    // A page brings its parent and children along when they fit at the current zoom, so a deep refocus doesn't
+    // leave the levels around it cut off at the pane's edge. Too big to fit, the page alone is kept in view.
+    if (anchor.type !== 'timeline') {
+      const family = current.filter(
+        node => node.id === anchor.data.page.parentId || node.data.page?.parentId === anchor.id,
+      );
+      const all = [box, ...family.map(boxOf)];
+      const union = {
+        left: Math.min(...all.map(b => b.left)),
+        top: Math.min(...all.map(b => b.top)),
+        right: Math.max(...all.map(b => b.right)),
+        bottom: Math.max(...all.map(b => b.bottom)),
+      };
+      const fits =
+        (union.right - union.left) * view.zoom + NUDGE_PADDING * 2 <= width - covered.left - covered.right &&
+        (union.bottom - union.top) * view.zoom + NUDGE_PADDING * 2 <= height - top - bottom;
+      if (fits) box = union;
     }
     const dx = nudgeAxis(
       box.left * view.zoom + view.x - covered.left,
@@ -2157,12 +2287,29 @@ function KnowledgePageGraphInner({
   // pages whose own props changed.
   const latest = useRef({ activate, onPreview, onMentionSelect, onClearSelection, onOpenItem, laidOut, pagesById });
   latest.current = { activate, onPreview, onMentionSelect, onClearSelection, onOpenItem, laidOut, pagesById };
+  const previewDot = (node: PageFlowNode) => {
+    if (latest.current.laidOut.shape.form.get(node.id) === 'dot') latest.current.onPreview?.(node.data.page);
+  };
   const onNodeMouseEnter = useCallback((_: unknown, node: PageFlowNode) => {
     if (node.type === 'itemTag') return;
-    setHoveredId(node.id);
-    if (latest.current.laidOut.shape.form.get(node.id) === 'dot') latest.current.onPreview?.(node.data.page);
+    setPointerId(node.id);
+    previewDot(node);
   }, []);
-  const onNodeMouseLeave = useCallback(() => setHoveredId(null), []);
+  const onNodeMouseLeave = useCallback(() => setPointerId(null), []);
+  // A node the keyboard lands on gets the same name and highlight a pointer gets.
+  const focusedNode = (target: EventTarget) => {
+    if (!(target instanceof HTMLElement) || !target.matches('.react-flow__node')) return undefined;
+    return latest.current.laidOut.nodes.find(node => node.id === target.dataset.id);
+  };
+  const onNodeFocus = (event: React.FocusEvent) => {
+    const node = focusedNode(event.target);
+    if (!node || node.type === 'itemTag') return;
+    setKeyboardId(node.id);
+    previewDot(node);
+  };
+  const onNodeBlur = (event: React.FocusEvent) => {
+    if (focusedNode(event.target)) setKeyboardId(null);
+  };
   const onNodeClick = useCallback((_: unknown, node: PageFlowNode) => {
     if (node.type === 'itemTag') {
       const tag = node.data as PageFlowNode['data'] & Partial<ItemTagData>;
@@ -2217,6 +2364,8 @@ function KnowledgePageGraphInner({
       data-emphasis={neighbours ? 'on' : undefined}
       data-testid="knowledge-page-graph"
       onKeyDown={onKeyDown}
+      onFocus={onNodeFocus}
+      onBlur={onNodeBlur}
       onWheelCapture={stopSettling}
       onPointerDownCapture={event => {
         stopSettling();
@@ -2259,6 +2408,12 @@ function KnowledgePageGraphInner({
         proOptions={{ hideAttribution: true }}
         nodesConnectable={false}
         nodesDraggable={false}
+        edgesFocusable={false}
+        ariaLabelConfig={{
+          'node.a11yDescription.default': studioT('Press Enter or Space to activate it.'),
+          'node.a11yDescription.keyboardDisabled': studioT('Press Enter or Space to activate it.'),
+          'edge.a11yDescription.default': '',
+        }}
         zoomOnScroll={!panOnScroll}
         onPaneClick={onPaneClick}
         onNodeMouseEnter={onNodeMouseEnter}

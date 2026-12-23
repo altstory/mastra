@@ -18,7 +18,7 @@ const Anchor = forwardRef<HTMLAnchorElement, AnchorHTMLAttributes<HTMLAnchorElem
 const preview: UseKnowledgePagePreview = target => ({
   name: 'Refunds',
   kind: 'Page',
-  pageRef: target.pageRef ?? 'org:acme#policies/refunds',
+  path: target.pageRef ? 'Acme › Policies' : undefined,
   childCount: '3',
   links: { in: 4, out: 2 },
 });
@@ -52,7 +52,7 @@ describe('KnowledgePageLink hover card', () => {
     expect(screen.getByRole('link', { name: 'Refunds' }).getAttribute('href')).toBe('/k?page=p1');
   });
 
-  it('shows name, ref, child count and link counts once the link is hovered', async () => {
+  it('keeps the reference link usable without opening a preview on hover', async () => {
     render(
       <KnowledgeLinksProvider
         pageHref={id => `/k?page=${id}`}

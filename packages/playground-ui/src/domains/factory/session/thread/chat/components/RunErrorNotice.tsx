@@ -22,7 +22,10 @@ import { t as studioT } from '@/lib/i18n';
 
 import { formatModelName } from '@/utils/model';
 
-const RECOVERY_ACTIONS: Record<RunErrorRecovery, ComponentType<{ entryId: string }>> = {
+const RECOVERY_ACTIONS: Record<
+  RunErrorRecovery,
+  ComponentType<{ entryId: string; recoveries: readonly RunErrorRecovery[] }>
+> = {
   continue: ContinueRunAction,
   credentials: ProviderReconnectAction,
   credits: AddGatewayCreditsAction,
@@ -54,7 +57,7 @@ export function RunErrorNotice({ error, entryId }: { error: MastraErrorPart['err
         <>
           {recoveries.map(recovery => {
             const RecoveryAction = RECOVERY_ACTIONS[recovery];
-            return <RecoveryAction key={recovery} entryId={entryId} />;
+            return <RecoveryAction key={recovery} entryId={entryId} recoveries={recoveries} />;
           })}
           <Dialog>
             <DialogTrigger

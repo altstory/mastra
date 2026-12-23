@@ -463,6 +463,19 @@ export class AgentVoice extends BaseResource {
   }
 }
 
+type OnChunk = Parameters<typeof processMastraStream>[0]['onChunk'];
+
+/**
+ * Stops delivering chunks once a signal aborts. The reader is left open: canceling it would detach
+ * the transport and stop retries of the remote abort.
+ */
+function skipOnceAborted(onChunk: OnChunk, ...signals: (AbortSignal | undefined)[]): OnChunk {
+  return async chunk => {
+    if (signals.some(signal => signal?.aborted)) return;
+    await onChunk(chunk);
+  };
+}
+
 export class Agent extends BaseResource {
   public readonly voice: AgentVoice;
 
@@ -929,7 +942,8 @@ export class Agent extends BaseResource {
                 modelOutput = undefined;
               }
             } catch (error) {
-              result = { error: String(error) };
+              // Read the message: some errors print only their ID, which tells the model too little.
+              result = { error: error instanceof Error ? `${error.name}: ${error.message}` : String(error) };
               modelOutput = undefined;
             }
 
@@ -1038,6 +1052,7 @@ export class Agent extends BaseResource {
         const guardedOnChunk = async (chunk: ChunkType) => {
           try {
             await onChunk(chunk);
+            if (isClosed()) return;
             await handleSubscribedChunk(chunk);
           } catch (cause) {
             throw { [onChunkErrorSentinel]: true, cause };
@@ -3213,7 +3228,7 @@ export class Agent extends BaseResource {
     }) => {
       await processMastraStream({
         stream: streamResponse.body as ReadableStream<Uint8Array>,
-        onChunk,
+        onChunk: skipOnceAborted(onChunk, signal, processedParams.abortSignal),
       });
     };
 
@@ -3330,7 +3345,7 @@ export class Agent extends BaseResource {
     }) => {
       await processMastraStream({
         stream: streamResponse.body as ReadableStream<Uint8Array>,
-        onChunk,
+        onChunk: skipOnceAborted(onChunk, signal, processedParams.abortSignal),
       });
     };
 
@@ -3430,7 +3445,7 @@ export class Agent extends BaseResource {
     }) => {
       await processMastraStream({
         stream: streamResponse.body as ReadableStream<Uint8Array>,
-        onChunk,
+        onChunk: skipOnceAborted(onChunk, signal, processedParams.abortSignal),
       });
     };
 
@@ -3524,7 +3539,7 @@ export class Agent extends BaseResource {
     }) => {
       await processMastraStream({
         stream: streamResponse.body as ReadableStream<Uint8Array>,
-        onChunk,
+        onChunk: skipOnceAborted(onChunk, signal, processedParams.abortSignal),
       });
     };
 
@@ -3666,7 +3681,7 @@ export class Agent extends BaseResource {
     }) => {
       await processMastraStream({
         stream: streamResponse.body as ReadableStream<Uint8Array>,
-        onChunk,
+        onChunk: skipOnceAborted(onChunk, signal, processedParams.abortSignal),
       });
     };
 
@@ -3797,7 +3812,7 @@ export class Agent extends BaseResource {
     }) => {
       await processMastraStream({
         stream: streamResponse.body as ReadableStream<Uint8Array>,
-        onChunk,
+        onChunk: skipOnceAborted(onChunk, signal, processedParams.abortSignal),
       });
     };
 
