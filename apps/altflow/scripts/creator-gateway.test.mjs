@@ -232,16 +232,6 @@ test('signed creator admission, native thread delivery and billed model usage sh
   const assertStatus = async (response, status) =>
     assert.equal(response.status, status, response.status === status ? undefined : await response.clone().text());
   await assertStatus(await request('/creator-gateway/catalog', { signed: false }), 401);
-  const cancelledOperation = randomUUID();
-  await db.execute({
-    sql: "INSERT INTO creator_gateway_receipts VALUES (?,?,?,'cancelled',NULL,'{}','another-worker','m','off','h',?)",
-    args: [cancelledOperation, threadId, resourceId, Date.now()],
-  });
-  const pollStarted = performance.now();
-  const cancelled = await request('/creator-gateway/operation', { operation: cancelledOperation });
-  await assertStatus(cancelled, 200);
-  assert.equal((await cancelled.json()).state, 'cancelled');
-  assert.ok(performance.now() - pollStarted < 2000, 'status polling must finish within the Go reconciliation deadline');
   // A different worker owns this receipt; local absence is not evidence of failure.
   const foreignOperation = randomUUID();
   const foreignRun = randomUUID();
@@ -292,6 +282,20 @@ test('signed creator admission, native thread delivery and billed model usage sh
     ['altflow/deepseek-v4-pro', 'altflow/qwen3.8-max', 'altflow/qwen3.8-flash', 'altflow/deepseek-v4.1-flash'],
   );
   await assertStatus(await request('/creator-gateway/thread', { method: 'POST' }), 200);
+  const idleOperation = randomUUID();
+  await db.execute({
+    sql: "INSERT INTO creator_gateway_receipts VALUES (?,?,?,'suspended',NULL,'{}','another-worker','m','off','h',?)",
+    args: [idleOperation, threadId, resourceId, Date.now()],
+  });
+  const pollStarted = performance.now();
+  const idle = await request('/creator-gateway/operation', { operation: idleOperation });
+  await assertStatus(idle, 200);
+  assert.equal((await idle.json()).state, 'suspended');
+  assert.ok(performance.now() - pollStarted < 2000, 'status polling must finish within the Go reconciliation deadline');
+  await until(
+    async () =>
+      (await (await request('/creator-gateway/operation', { operation: idleOperation })).json()).state === 'cancelled',
+  );
   await assertStatus(await request('/creator-gateway/thread', { method: 'POST', conversation: other }), 200);
   await assertStatus(await request('/creator-gateway/thread', { method: 'POST', user: 'bob' }), 404);
   const taskStore = await f.storage.getStore('threadState');
