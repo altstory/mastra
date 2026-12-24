@@ -29,6 +29,8 @@ node --import tsx scripts/trace-storage.mjs verify
 
 ## 定时维护
 
+升级前用维护身份按迁移说明执行 `004_trace_discovery_permissions.sql`。筛选值存放在 `mastra_observability_discovery`，查询时会刷新该缓存，因此运行角色需要 SELECT、INSERT、UPDATE。部署预检会逐项检查这三项权限，缺少任意一项均拒绝切换容器；不应通过扩大到整个 schema 的写入权限解决。
+
 将 [维护脚本](../../../scripts/altflow-trace-maintenance.sh) 以 0700 安装到单台维护主机，使用宿主机 root 独占目录 `/etc/altflow-trace`，目录内 `maintenance.url` 仅容器 UID 1000 可读。脚本读取 `/apps/altflow/.env`，使用运行中的 Agent 镜像，独立容器运行。主机文件锁与数据库咨询锁阻止并发维护。
 
 ```cron

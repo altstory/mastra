@@ -364,11 +364,7 @@ test('ordinary agents apply published references while public responses and hist
   assert.match(JSON.stringify(gatewayInput.messages), new RegExp(secret));
   const gatewayTools = gatewayInput.tools.map(tool => tool.function.name);
   assert.ok(gatewayTools.includes('skill') && gatewayTools.includes('knowledge_read'));
-  assert.ok(
-    !gatewayTools.includes('knowledge_upsert') &&
-      !gatewayTools.includes('recall') &&
-      !gatewayTools.includes('session_search'),
-  );
+  assert.ok(!gatewayTools.includes('knowledge_upsert') && !gatewayTools.includes('session_search'));
   assert.doesNotMatch(JSON.stringify(projectConversation(gatewayResult)), protectedContent);
 });
 

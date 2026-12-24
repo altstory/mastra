@@ -232,6 +232,16 @@ test('signed creator admission, native thread delivery and billed model usage sh
   const assertStatus = async (response, status) =>
     assert.equal(response.status, status, response.status === status ? undefined : await response.clone().text());
   await assertStatus(await request('/creator-gateway/catalog', { signed: false }), 401);
+  const cancelledOperation = randomUUID();
+  await db.execute({
+    sql: "INSERT INTO creator_gateway_receipts VALUES (?,?,?,'cancelled',NULL,'{}','another-worker','m','off','h',?)",
+    args: [cancelledOperation, threadId, resourceId, Date.now()],
+  });
+  const pollStarted = performance.now();
+  const cancelled = await request('/creator-gateway/operation', { operation: cancelledOperation });
+  await assertStatus(cancelled, 200);
+  assert.equal((await cancelled.json()).state, 'cancelled');
+  assert.ok(performance.now() - pollStarted < 2000, 'status polling must finish within the Go reconciliation deadline');
   // A different worker owns this receipt; local absence is not evidence of failure.
   const foreignOperation = randomUUID();
   const foreignRun = randomUUID();

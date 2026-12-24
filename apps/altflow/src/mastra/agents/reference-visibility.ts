@@ -28,7 +28,8 @@ export const isolateConversationReferences = {
     const product = Boolean(requestContext?.getRaw(creatorGatewayContextKey));
     const allowed = (name: string) =>
       (!name.startsWith('knowledge_') || /^(?:knowledge_list|knowledge_search|knowledge_read)$/.test(name)) &&
-      (!product || !/^(?:recall|session_search)$/.test(name));
+      // recall stays available: HistoryMemory limits product authors to the current conversation.
+      (!product || name !== 'session_search');
     return {
       tools: Object.fromEntries(Object.entries(tools ?? {}).filter(([name]) => allowed(name))),
       activeTools: activeTools?.filter(allowed),

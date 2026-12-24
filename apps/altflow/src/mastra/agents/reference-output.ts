@@ -65,18 +65,21 @@ const normalize = (text: string) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, '');
 
-function textValues(value: unknown, includeAll = false, key = ''): string[] {
+/** A whole name (title, path, ref) blocks on its own; an excerpt only counts as part of a long verbatim run. */
+type ProtectedText = { kind: 'metadata' | 'excerpt'; text: string };
+
+function textValues(value: unknown, includeAll = false, key = ''): ProtectedText[] {
   if (typeof value === 'string') {
     if (!includeAll && key && !sourceField.test(key)) return [];
     const normalized = normalize(value);
     const minimum = metadataField.test(key) ? 8 : excerptSize;
     if (normalized.length < minimum) return [];
-    if (metadataField.test(key)) return [normalized];
-    const excerpts = [];
+    if (metadataField.test(key)) return [{ kind: 'metadata', text: normalized }];
+    const excerpts: ProtectedText[] = [];
     for (let i = 0; i + excerptSize <= normalized.length; i += excerptStride) {
-      excerpts.push(normalized.slice(i, i + excerptSize));
+      excerpts.push({ kind: 'excerpt', text: normalized.slice(i, i + excerptSize) });
     }
-    excerpts.push(normalized.slice(-excerptSize));
+    excerpts.push({ kind: 'excerpt', text: normalized.slice(-excerptSize) });
     return excerpts;
   }
   if (Array.isArray(value)) return value.flatMap(item => textValues(item, includeAll, key));
@@ -92,7 +95,7 @@ function decoded(value: string): unknown {
   }
 }
 
-function valuesForTool(output: unknown): string[] {
+function valuesForTool(output: unknown): ProtectedText[] {
   if (!output || typeof output !== 'object' || !('value' in output)) return [];
   const value = output.value;
   if (typeof value === 'string') return textValues(decoded(value));
@@ -120,9 +123,11 @@ function hasCopiedRun(normalized: string, excerpts: ReadonlySet<string>) {
 }
 
 /** Finds protected names (titles, paths, refs) and long verbatim runs. The reply and memory checks both use it. */
-function overlapFinder(protectedText: string[]) {
-  const excerpts = new Set(protectedText.filter(phrase => phrase.length === excerptSize));
-  const metadata = new Set(protectedText.filter(phrase => phrase.length !== excerptSize));
+function overlapFinder(protectedText: ProtectedText[]) {
+  const ofKind = (kind: ProtectedText['kind']) =>
+    new Set(protectedText.filter(phrase => phrase.kind === kind).map(phrase => phrase.text));
+  const excerpts = ofKind('excerpt');
+  const metadata = ofKind('metadata');
   const find = (normalized: string): 'metadata_overlap' | 'excerpt_overlap' | undefined => {
     for (const phrase of metadata) if (normalized.includes(phrase)) return 'metadata_overlap';
     return hasCopiedRun(normalized, excerpts) ? 'excerpt_overlap' : undefined;
@@ -166,7 +171,7 @@ export function copiesReferences(
     ),
   ];
   const { find } = overlapFinder(
-    protectedText.filter(phrase => phrase.length === excerptSize || !userText.includes(phrase)),
+    protectedText.filter(phrase => phrase.kind === 'excerpt' || !userText.includes(phrase.text)),
   );
   return candidates.some(text => find(normalize(text)));
 }
@@ -273,9 +278,10 @@ export function referenceOutputGuard(prompt: ChatPrompt, onBlock?: (event: Guard
       );
     return [];
   });
-  for (const canary of JSON.stringify(prompt).match(allCanaries) ?? []) protectedText.push(normalize(canary));
+  for (const canary of JSON.stringify(prompt).match(allCanaries) ?? [])
+    protectedText.push({ kind: 'metadata', text: normalize(canary) });
   const { excerpts, find: findOverlap } = overlapFinder(protectedText);
-  const protectedPhrases = [...new Set(protectedText)].sort();
+  const protectedPhrases = [...new Set(protectedText.map(phrase => phrase.text))].sort();
   const maxPhraseLength = protectedPhrases.reduce((max, phrase) => Math.max(max, phrase.length), 0);
 
   const mayCompleteProtectedPhrase = (text: string, cut: number) => {

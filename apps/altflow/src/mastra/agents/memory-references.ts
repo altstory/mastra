@@ -7,9 +7,28 @@ import { isPrivateReferenceTool } from './reference-visibility';
 
 const memoryWriters = ['remember', 'updateWorkingMemory'];
 
+/** The arguments name the page (its address or a query built from it), so only the tool name may reach the observer. */
+const withoutReferenceArgs = <T extends { toolName: string }>(invocation: T): T =>
+  isPrivateReferenceTool(invocation.toolName) ? { ...invocation, args: {} } : invocation;
+
+function hideReferenceArgs(message: MastraDBMessage): MastraDBMessage {
+  const { content } = message;
+  if (!content?.parts && !content?.toolInvocations) return message;
+  return {
+    ...message,
+    content: {
+      ...content,
+      parts: content.parts?.map(part =>
+        part.type === 'tool-invocation' ? { ...part, toolInvocation: withoutReferenceArgs(part.toolInvocation) } : part,
+      ),
+      ...(content.toolInvocations && { toolInvocations: content.toolInvocations.map(withoutReferenceArgs) }),
+    },
+  };
+}
+
 /**
  * The output guard lets replies retell memory, because memory holds the user's own story. That is only safe while
- * reference material stays out of memory, so the observer never sees what the reference tools returned.
+ * reference material stays out of memory, so the observer never sees what the reference tools returned or were asked for.
  */
 export async function hideReferencesFromObserver({ messages }: { messages: MastraDBMessage[] }) {
   const visible = messages.filter(
@@ -25,8 +44,9 @@ export async function hideReferencesFromObserver({ messages }: { messages: Mastr
       ]),
     ),
   ].filter(isPrivateReferenceTool);
-  const input = { messages: visible };
-  return (toolNames.length && (await skillResultRedactor({ toolNames })(input))) || input;
+  if (!toolNames.length) return { messages: visible };
+  const input = { messages: visible.map(hideReferenceArgs) };
+  return (await skillResultRedactor({ toolNames })(input)) || input;
 }
 
 /** Refuses to save copied reference material, its titles or paths, or instructions; the model can retry in its own words. */

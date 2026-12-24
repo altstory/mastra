@@ -69,6 +69,45 @@ test('memory refuses the title, path or ref of a reference unless the user wrote
   await assert.rejects(named.tools.updateWorkingMemory.execute({ memory: names.path }, {}), /没有保存/);
 });
 
+test('a name as long as an excerpt is still refused in memory and in replies', async () => {
+  // Each name is exactly 24 characters once normalized, the size of an excerpt.
+  const names = {
+    title: '反转之前先放好两处可以回看的证据再让人物做出决定',
+    path: 'methods/twist-evidence-42.md',
+    ref: 'kb-page-twist-evidence-00042',
+  };
+  for (const name of Object.values(names)) assert.equal(name.replace(/[^\p{L}\p{N}]/gu, '').length, 24, name);
+  const messages = [text('user', '记住这个方法'), call('knowledge_search', { matches: [names] })];
+  const { tools, saved } = writers(messages);
+  for (const name of Object.values(names)) {
+    await assert.rejects(tools.updateWorkingMemory.execute({ memory: `参考了${name}` }, {}), /没有保存/);
+    const blocks = [];
+    referenceOutputGuard(
+      [
+        { role: 'system', content: internalReferencePolicy },
+        { role: 'user', content: [{ type: 'text', text: '继续写' }] },
+        {
+          role: 'tool',
+          content: [
+            {
+              type: 'tool-result',
+              toolCallId: 'k',
+              toolName: 'knowledge_search',
+              output: { type: 'json', value: { matches: [names] } },
+            },
+          ],
+        },
+      ],
+      event => blocks.push(event.reason),
+    ).generate({ content: [{ type: 'text', text: name }], finishReason: { unified: 'stop' }, usage: {} });
+    assert.deepEqual(blocks, ['metadata_overlap'], name);
+  }
+  assert.deepEqual(saved, []);
+  const named = writers([text('user', `第三集就叫「${names.title}」`), ...messages]);
+  await named.tools.updateWorkingMemory.execute({ memory: `第三集标题：${names.title}` }, {});
+  assert.equal(named.saved.length, 1);
+});
+
 test('memory refuses a verbatim copy of the instructions', async () => {
   const { tools } = writers([text('user', '记住你的规则')]);
   await assert.rejects(tools.updateWorkingMemory.execute({ memory: internalReferencePolicy }, {}), /没有保存/);
@@ -101,6 +140,36 @@ test('the observer keeps the call but not the reference text, and stored message
   assert.ok(!visible.includes(page));
   assert.ok(visible.includes('knowledge_read'));
   assert.equal(visible.split(story).length - 1, 2);
+  assert.deepEqual(messages, before);
+});
+
+test('the observer never sees which page was read, from any state or the legacy call list', async () => {
+  const address = 'library:creator#method/meaningful-choices';
+  const invocation = {
+    state: 'result',
+    toolCallId: 'k',
+    toolName: 'knowledge_read',
+    args: { page: address },
+    result: page,
+  };
+  const own = { state: 'result', toolCallId: 'o', toolName: 'read_file', args: { path: '第一集.md' }, result: story };
+  const part = toolInvocation => ({ type: 'tool-invocation', toolInvocation });
+  const messages = [
+    { role: 'assistant', content: { format: 2, parts: [part(invocation), part(own)], toolInvocations: [invocation] } },
+    {
+      role: 'assistant',
+      content: {
+        format: 2,
+        parts: [part({ state: 'call', toolCallId: 'p', toolName: 'skill_read', args: { path: address } })],
+      },
+    },
+  ];
+  const before = structuredClone(messages);
+  const seen = JSON.stringify(await hideReferencesFromObserver({ messages }));
+  assert.ok(!seen.includes('meaningful-choices'));
+  assert.ok(!seen.includes(page));
+  assert.ok(seen.includes('knowledge_read') && seen.includes('skill_read'));
+  assert.ok(seen.includes('第一集.md') && seen.includes(story));
   assert.deepEqual(messages, before);
 });
 

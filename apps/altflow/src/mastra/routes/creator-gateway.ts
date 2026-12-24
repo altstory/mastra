@@ -426,6 +426,13 @@ export async function creatorGatewayRoutes({
   };
 
   const meters = new Map<string, CreatorMeter>();
+  const questionCleanups = new Map<string, Promise<void>>();
+  const scheduleQuestionCleanup = (claims: CreatorGatewayClaims, thread: string, resource: string) => {
+    const key = JSON.stringify([resource, thread]);
+    if (questionCleanups.has(key)) return;
+    const work = closeOrphanQuestions(claims, thread, resource).finally(() => questionCleanups.delete(key));
+    questionCleanups.set(key, work);
+  };
   const pendingTitles = new Map<string, Promise<void>>();
   const operationMeter = (
     operationId: string,
@@ -1102,8 +1109,7 @@ export async function creatorGatewayRoutes({
           state = current?.state === 'cancelling' ? 'accepted' : String(current?.state ?? state);
         }
       }
-      if (['interrupted', 'cancelled', 'suspended'].includes(state))
-        await closeOrphanQuestions(claims, thread, resource);
+      if (['interrupted', 'cancelled', 'suspended'].includes(state)) scheduleQuestionCleanup(claims, thread, resource);
       const title =
         state === 'completed' && !pendingTitles.has(thread)
           ? await (async () => {

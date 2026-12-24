@@ -9,7 +9,7 @@ import { MastraCompositeStore } from '@mastra/core/storage';
 import { DuckDBStore } from '@mastra/duckdb';
 import pg from 'pg';
 import { traceConfig, poolFor } from '../src/mastra/trace/config.ts';
-import { drainDeletions } from '../src/mastra/trace/database.ts';
+import { drainDeletions, transaction } from '../src/mastra/trace/database.ts';
 import { TraceExporter } from '../src/mastra/trace/exporter.ts';
 import { importLegacy } from '../src/mastra/trace/legacy.ts';
 import {
@@ -115,6 +115,9 @@ test(
           const base = {
             name: 'session',
             spanType: 'agent_run',
+            entityType: 'agent',
+            entityName: 'creator-test',
+            environment: 'test',
             traceId,
             resourceId: 'u',
             threadId: 'thread',
@@ -127,6 +130,31 @@ test(
             stores.map((s, i) => s.createSpan({ span: { ...base, spanId: 's' + i, endedAt: i ? startedAt : null } })),
           );
           await b.createSpan({ span: { ...base, traceId: 'keep', spanId: 's', endedAt: startedAt } });
+          assert.deepEqual(await a.getEntityNames({ entityType: 'agent' }), { names: ['creator-test'] });
+          assert.deepEqual(await b.getEnvironments({}), { environments: ['test'] });
+          await db.query(`REVOKE UPDATE ON altflow_trace.mastra_observability_discovery FROM "${id}"`);
+          const discoveryRuntime = poolFor(url.href, 'reader', prefix);
+          const discoveryClient = await discoveryRuntime.connect();
+          try {
+            await assert.rejects(preflight(discoveryClient), /Trace runtime preflight failed/);
+            await transaction(db, async () => {
+              await db.query("SELECT set_config('altflow.trace_runtime_role',$1,true)", [id]);
+              await db.query(
+                await readFile(
+                  new URL('../../../migrations/004_trace_discovery_permissions.sql', import.meta.url),
+                  'utf8',
+                ),
+              );
+            });
+            assert.equal((await preflight(discoveryClient)).missing, '0');
+            await assert.rejects(
+              discoveryClient.query('CREATE TABLE altflow_trace.illegal(x int)'),
+              /permission denied/,
+            );
+          } finally {
+            discoveryClient.release();
+            await discoveryRuntime.end();
+          }
           for (const store of stores) assert.equal((await store.getTrace({ traceId })).spans.length, 4);
           const realPut = objects.storage.put;
           objects.storage.put = () => {

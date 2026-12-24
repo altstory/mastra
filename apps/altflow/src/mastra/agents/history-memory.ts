@@ -2,6 +2,7 @@ import type { MastraDBMessage } from '@mastra/core/agent/message-list';
 import type { MemoryConfigInternal } from '@mastra/core/memory';
 import { isObservationalMemoryEnabled } from '@mastra/core/memory';
 import { Memory } from '@mastra/memory';
+import { creatorGatewayContextKey } from '../creator-gateway-auth';
 import { mayReadReferences, projectConversation } from './reference-visibility';
 
 function redactMessages<T extends { messages: MastraDBMessage[] }>(result: T): T {
@@ -17,10 +18,21 @@ export class HistoryMemory extends Memory {
     const recall = isObservationalMemoryEnabled(effective.observationalMemory)
       ? tools.recall
       : super.listTools({ ...config, observationalMemory: { retrieval: { scope: 'resource' } } }).recall;
-    if (recall?.execute) {
-      const execute = recall.execute;
-      recall.execute = (input, context) => {
-        if (!context || mayReadReferences(context.requestContext)) return execute(input, context);
+    const currentThreadRecall = super.listTools({
+      ...config,
+      observationalMemory: { retrieval: { scope: 'thread' } },
+    }).recall;
+    if (recall?.execute && currentThreadRecall?.execute) {
+      const browse = recall.execute;
+      const browseCurrentThread = currentThreadRecall.execute;
+      recall.execute = async (input, context) => {
+        if (!context || mayReadReferences(context.requestContext)) return browse(input, context);
+        // Product authors have not authorized references across conversations, so only the current one is readable.
+        const product = Boolean(context.requestContext?.getRaw(creatorGatewayContextKey));
+        const { threadId } = input as { threadId?: string };
+        if (product && threadId && threadId !== 'current' && threadId !== context.agent?.threadId)
+          throw new Error('只能回看当前会话。需要其他会话的内容时，请用户把那段内容贴过来。');
+        const execute = product ? browseCurrentThread : browse;
         const memory = {
           getThreadById: this.getThreadById.bind(this),
           listThreads: this.listThreads.bind(this),

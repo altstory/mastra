@@ -11,7 +11,10 @@ import { LibSQLStore, LibSQLVector } from '@mastra/libsql';
 import { creativeMemoryProcessor } from '../src/mastra/agents/creative-memory-processor.ts';
 import { CreatorMemory } from '../src/mastra/agents/creator-memory.ts';
 import { DisabledRecallMemory } from '../src/mastra/agents/disabled-recall-memory.ts';
-import { CREATOR_MEMORY_OPTIONS } from '../src/mastra/context-memory.ts';
+import { HistoryMemory } from '../src/mastra/agents/history-memory.ts';
+import { isolateConversationReferences } from '../src/mastra/agents/reference-visibility.ts';
+import { configureContextMemory, CREATOR_MEMORY_OPTIONS } from '../src/mastra/context-memory.ts';
+import { creatorGatewayContextKey } from '../src/mastra/creator-gateway-auth.ts';
 import { accountMemory } from '../src/mastra/services/account-memory.ts';
 import { AccountPreferences } from '../src/mastra/services/account-preferences.ts';
 import { ConversationProjects } from '../src/mastra/services/conversation-projects.ts';
@@ -576,4 +579,115 @@ test('concurrent corrections cannot silently overwrite another conversation’s 
     assert.equal(saved.revision, revision + 1);
     assert.equal(saved.content, succeeded[0].value.content);
   }
+});
+
+test('a product author can look back at this conversation, but not at another one or at reference pages', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'altflow-current-recall-'));
+  const storage = new LibSQLStore({ id: 'current-recall', url: `file:${join(dir, 'memory.db')}` });
+  t.after(async () => {
+    await storage.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  await storage.init();
+  const store = await storage.getStore('memory');
+  const edge = await modelServer(t);
+  const { contextOptions } = configureContextMemory({ gateway: {}, storage, model: 'fixture/model', mode: 'mastra' });
+  const agent = new Agent({
+    id: 'creator-agent',
+    name: 'Creator',
+    instructions: 'Reply briefly.',
+    model: edge.model,
+    memory: new HistoryMemory({
+      storage,
+      options: { ...contextOptions, semanticRecall: false, workingMemory: { enabled: false }, generateTitle: false },
+    }),
+    inputProcessors: [isolateConversationReferences],
+  });
+  const resourceId = 'altflow:alice';
+  const own = '第三场，林岚把铜钥匙埋进了花盆。';
+  const other = '另一部作品里，周行烧掉了航海日志。';
+  const page = 'PRIVATE_METHOD_PAGE_BODY';
+  const save = (id, threadId, parts, role = 'signal') => ({
+    id,
+    threadId,
+    resourceId,
+    role,
+    type: role === 'signal' ? 'user' : 'v2',
+    createdAt: new Date(Date.now() - 60_000 + Number(id.at(-1)) * 1000),
+    content: {
+      format: 2,
+      parts,
+      ...(role === 'signal' && { metadata: { signal: { id, type: 'user', tagName: 'user' } } }),
+    },
+  });
+  for (const id of ['current-thread', 'other-thread'])
+    await store.saveThread({
+      thread: { id, resourceId, title: `title of ${id}`, createdAt: new Date(), updatedAt: new Date() },
+    });
+  await store.saveMessages({
+    messages: [
+      save('own-1', 'current-thread', [{ type: 'text', text: own }]),
+      save(
+        'own-2',
+        'current-thread',
+        [
+          {
+            type: 'tool-invocation',
+            toolInvocation: {
+              state: 'result',
+              toolCallId: 'read-page',
+              toolName: 'knowledge_read',
+              args: { page: 'library:creator#method/private-page' },
+              result: { content: page },
+            },
+          },
+          { type: 'text', text: '已经记下这一场。' },
+        ],
+        'assistant',
+      ),
+      save('other-3', 'other-thread', [{ type: 'text', text: other }]),
+    ],
+  });
+  const requestContext = context('alice');
+  requestContext.setRaw(creatorGatewayContextKey, { userId: 'alice', conversationId: 'fc_test' });
+  const recall = async args => {
+    edge.responses.push({ calls: [{ name: 'recall', args }] }, { text: '看过了。' });
+    const start = edge.requests.length;
+    await agent.generate('回看一下。', {
+      requestContext,
+      memory: { thread: 'current-thread', resource: resourceId },
+      maxSteps: 3,
+    });
+    assert.equal(edge.requests.length, start + 2);
+    return JSON.stringify(
+      edge.requests
+        .at(-1)
+        .messages.filter(message => message.role === 'tool')
+        .at(-1),
+    );
+  };
+
+  for (const args of [
+    { mode: 'messages', cursor: 'own-1', detail: 'high', partIndex: 0 },
+    { mode: 'messages', cursor: 'own-2', page: -1 },
+    { mode: 'messages', threadId: 'current' },
+    { mode: 'messages', threadId: 'current-thread' },
+    {},
+  ])
+    assert.match(await recall(args), new RegExp(own), JSON.stringify(args));
+  assert.match(await recall({ mode: 'messages', detail: 'high', page: 2, limit: 1 }), /已经记下这一场/);
+  assert.doesNotMatch(await recall({ mode: 'messages' }), /knowledge_read|private-page|PRIVATE_METHOD_PAGE_BODY/);
+
+  for (const args of [
+    { mode: 'messages', threadId: 'other-thread' },
+    { mode: 'threads', threadId: 'other-thread' },
+    { mode: 'messages', cursor: 'other-3' },
+    { mode: 'messages', cursor: 'other-3', partIndex: 0 },
+    { mode: 'messages', cursor: 'other-3', threadId: 'current' },
+  ])
+    assert.doesNotMatch(await recall(args), new RegExp(other), JSON.stringify(args));
+  assert.match(await recall({ mode: 'messages', threadId: 'other-thread' }), /只能回看当前会话/);
+  const threads = await recall({ mode: 'threads' });
+  assert.match(threads, /title of current-thread/);
+  assert.doesNotMatch(threads, /other-thread/);
 });

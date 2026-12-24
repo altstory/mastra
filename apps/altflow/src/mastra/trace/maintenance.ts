@@ -48,6 +48,7 @@ export async function initialize(pool: pg.Pool, db: pg.PoolClient, prefix: strin
  GRANT SELECT,INSERT,UPDATE,DELETE ON ${signals.map(table).join(',')} TO "${runtime}";
  GRANT USAGE ON ALL SEQUENCES IN SCHEMA altflow_trace TO "${runtime}";
  GRANT SELECT ON ${batch},${refs},altflow_trace.trace_config TO "${runtime}";
+ GRANT SELECT,INSERT,UPDATE ON altflow_trace.mastra_observability_discovery TO "${runtime}";
  GRANT INSERT ON altflow_trace.trace_erasure TO "${runtime}"`);
 }
 export async function ensure(pool: pg.Pool, db: pg.PoolClient, lookback = 8) {
@@ -75,7 +76,12 @@ export async function preflight(db: pg.PoolClient) {
     `SELECT NOT has_schema_privilege('altflow_trace','CREATE') AND NOT EXISTS(SELECT FROM unnest($1::text[]) AS t WHERE NOT has_table_privilege(t,'SELECT') OR NOT has_table_privilege(t,'INSERT') OR NOT row_security_active(t::regclass) OR NOT EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(t) AND tgname='trace_guard' AND tgenabled='O')) AS restricted`,
     [signals.map(table)],
   );
-  if (!result.rows[0].restricted || Number(info.missing)) throw Error('Trace runtime preflight failed');
+  const discovery = await db.query(
+    `SELECT bool_and(has_table_privilege('altflow_trace.mastra_observability_discovery', privilege)) AS allowed
+ FROM unnest(ARRAY['SELECT','INSERT','UPDATE']) AS privilege`,
+  );
+  if (!result.rows[0].restricted || !discovery.rows[0].allowed || Number(info.missing))
+    throw Error('Trace runtime preflight failed');
   return info;
 }
 export async function status(db: pg.PoolClient) {
