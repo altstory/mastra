@@ -6,13 +6,19 @@ flow_inputs() {
   git -c core.quotePath=false ls-tree -r "$1" | awk -F '\t' -v layer="$2" '
     $2 ~ /^(\.yunxiao|\.changeset|\.github)\// { next }
     $2 ~ /^(README|AGENTS|CONTRIBUTING|CODE_OF_CONDUCT|CHANGELOG)\.md$/ { next }
-    $2 ~ /^scripts\/(deploy-altflow-agent\.sh|altflow-deployment\.md|test-flow-agent\.sh)$/ { next }
+    $2 ~ /^scripts\/(deploy-altflow-agent\.sh|altflow-deployment\.md|test-flow-agent\.sh|test-deploy-[^\/]*\.sh)$/ { next }
+    $2 ~ /^(Jenkinsfile|Dockerfile\.jenkins|JENKINS_|scripts\/([^\/]*\/)?[^\/]*jenkins)/ { next }
+    $2 ~ /^migrations\// && $2 != "migrations/002_trace_archive.sql" { next }
     $2 ~ /^apps\/altflow\/(skills\/|knowledge\/library\/|docs\/|README\.md$)/ { next }
     $2 ~ /^(docs|packages\/playground(-ui)?|mastracode\/factory-ui)\// && $2 !~ /\/(package\.json|turbo\.json|pnpm-workspace\.yaml|pnpm-lock\.yaml)$/ { next }
     layer == "deps" && $2 ~ /^scripts\/(altflow-agent-entrypoint|build-flow-agent)\.sh$/ { next }
-    layer == "deps" && $2 ~ /^apps\/altflow\// && $2 !~ /^apps\/altflow\/(package\.json|scripts\/(build-deps|build-flow-runtime|agent-build\.test)\.mjs)$/ { next }
+    layer == "deps" && $2 ~ /^apps\/altflow\// && $2 !~ /^apps\/altflow\/scripts\/(build-deps|build-flow-runtime|agent-build\.test)\.mjs$/ { next }
     { print }
   '
+  # Dockerfile.flow drops the test commands before building dependencies, so hash what it uses.
+  if [[ "$2" == deps ]]; then
+    git show "$1:apps/altflow/package.json" | sed -E '/^[[:space:]]*"test(:tools)?":/d; s/,$//'
+  fi
 }
 
 flow_keys() {
