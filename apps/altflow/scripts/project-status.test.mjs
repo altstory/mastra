@@ -32,14 +32,14 @@ test('a named project lists its generated documents by number and continues lega
     result.documents.map(file => file.name),
     ['00-需求确认.md', '02-人物设计.md', '05-互动设计.md', '旧笔记.md'],
   );
-  assert.equal(result.nextNumber, '06');
+  assert.equal(result.nextNumber, '100');
 });
 
-test('an unknown project has no documents and starts at 00', () => {
+test('an unknown project continues the conversation sequence', () => {
   const result = describeProjects(files(['/projects/雨夜/01-创意构思.md']), '不存在');
   assert.equal(result.exists, false);
   assert.deepEqual(result.documents, []);
-  assert.equal(result.nextNumber, '00');
+  assert.equal(result.nextNumber, '02');
 });
 
 test('the tool lists files for the calling user only', async () => {

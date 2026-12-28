@@ -76,6 +76,37 @@ test('overlapping project saves allocate consecutive numbers and recover from a 
   });
 });
 
+test('a branch continues its document sequence across project directories and keeps existing paths', async t => {
+  const { ConversationFiles } = await import('../src/mastra/services/conversation-files.ts');
+  const fixture = await setup(t);
+  let files = new ConversationFiles(fixture.store);
+  const source = { owner: 'alice', root: 'source' };
+  const branch = { owner: 'alice', root: 'branch' };
+  await files.run(source, () => files.saveProjectDocument('alice', '/projects/旧项目/故事.md', Buffer.from('原稿')));
+  await files.copyForBranch('alice', source.root, branch.root, new Set());
+  const titles = ['甲', '乙', '丙', '丁', '戊'];
+  const saved = await files.run(branch, () =>
+    Promise.all(
+      titles.map((title, index) =>
+        files.saveProjectDocument('alice', '/projects/目录' + index + '/验收' + title + '.md', Buffer.from(title)),
+      ),
+    ),
+  );
+  assert.deepEqual(
+    saved.map(file => file.name),
+    titles.map((title, index) => '0' + (index + 1) + '-验收' + title + '.md'),
+  );
+  const reopened = await fixture.reopen();
+  files = new ConversationFiles(reopened);
+  await files.run(branch, async () => {
+    const revised = await files.saveProjectDocument('alice', '/projects/旧项目/故事.md', Buffer.from('新稿'));
+    assert.equal(revised.name, '00-故事.md');
+    const next = await files.saveProjectDocument('alice', '/projects/第三个项目/后续.md', Buffer.from('后续'));
+    assert.equal(next.name, '06-后续.md');
+  });
+  assert.equal((await files.run(source, () => files.read('alice', '/projects/旧项目/00-故事.md'))).toString(), '原稿');
+});
+
 test('repeating a generated write keeps the file version but still checks for edit conflicts', async t => {
   const { store, failWrites } = await setup(t);
   const file = await store.write('alice', '/draft.md', Buffer.from('草稿'));

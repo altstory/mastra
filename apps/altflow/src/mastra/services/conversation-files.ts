@@ -301,17 +301,14 @@ export class ConversationFiles implements WorkspaceFiles {
   async saveProjectDocument(
     owner: string,
     input: string,
-    content: Buffer | ((previousText: string | undefined) => Buffer),
+    content: Buffer | ((previousText: string | undefined) => Buffer | Promise<Buffer>),
+    options: { requiresPreviousText?: boolean } = {},
   ) {
     const path = projectDocumentPath.parse(filePath(input));
-    const project = '/' + path.split('/').slice(1, 3).join('/') + '/';
-    const key = JSON.stringify([owner, this.physical(owner, project)]);
+    const key = JSON.stringify([owner, this.scope(owner).root]);
     const save = async () => {
       const documents = (await this.list(owner)).filter(
-        file =>
-          file.source === 'generated' &&
-          file.path.startsWith(project) &&
-          projectDocumentPath.safeParse(file.path).success,
+        file => file.source === 'generated' && projectDocumentPath.safeParse(file.path).success,
       );
       const title = projectDocumentTitle(posix.basename(path));
       const matches = documents.filter(
@@ -325,16 +322,16 @@ export class ConversationFiles implements WorkspaceFiles {
           () => undefined,
         );
         // Building on the previous text needs that text; treating a failed read as a new file would overwrite it.
-        if (typeof content === 'function' && previousText === undefined)
+        if (typeof content === 'function' && options.requiresPreviousText !== false && previousText === undefined)
           throw new FileStorageError('读取原文件失败，未保存，请重试', 409);
-        const data = typeof content === 'function' ? content(previousText) : content;
+        const data = typeof content === 'function' ? await content(previousText) : content;
         const saved = await this.write(owner, existing.path, data, { expectedMtime: new Date(existing.updatedAt) });
         return Object.assign(saved, { previousText });
       }
       if (matches.length > 1) throw new FileStorageError('有多份同名文档，请指定要更新的完整文件名', 409);
       const next = nextProjectDocumentNumber(documents.map(file => file.name));
       const target = projectDocumentPath.parse(posix.join(posix.dirname(path), next + '-' + title));
-      const data = typeof content === 'function' ? content(undefined) : content;
+      const data = typeof content === 'function' ? await content(undefined) : content;
       return this.write(owner, target, data, { overwrite: false });
     };
     const previous = this.documentWrites.get(key);

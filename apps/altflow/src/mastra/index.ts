@@ -363,7 +363,7 @@ async function createAltFlow() {
         fileScope,
         ...contextMemory.processors,
       ],
-      outputProcessors: [new OutputRecovery(), ...contextMemory.processors],
+      outputProcessors: [toolPolicy, new OutputRecovery(), ...contextMemory.processors],
       errorProcessors: [new OutputRecovery(), ...contextMemory.processors],
       workspace: ({ user }) => (user?.id ? privateWorkspace(user) : undefined),
       knowledge,
@@ -393,7 +393,7 @@ ${creatorCollaborationPolicy}
 - 收到反馈先修订相关成果，说明具体改变，再据此继续。展示只选帮助理解和决定的重点，不用全文淹没问题。试玩点击不等于确认创作方向；revision 原稿必须来自实际已有版本，不编造差异；展示修改建议不等于用户已采纳。script 只用于无状态短样段，完整互动剧本仍须用原格式校验交付。
 - 用户回答后用 save_project_document 保存或更新当前项目的需求确认文档，已有文件沿用原路径。需求足够或关键要求变化时用 show_creative_brief 展示已确认、暂定假设和待定事项。后续创作复用这些决定。
 - 做互动剧项目时，读取 interactive-drama-workflow 了解可用方法，再根据已有材料和当前任务自主选择、组合技能。可以跳过、回退或并行处理创意、角色、世界观、互动和剧本，不把默认环节顺序当成执行门禁。
-- 项目产出用 save_project_document 保存在当前会话工作区。新文档只给标题，由工具按实际保存顺序从 00 起编号。修改已有文档用原路径。需要了解项目整体进度时用 project_status 展示已保存的文档。按当前创作需要决定要补充哪些内容。
+- 项目产出用 save_project_document 保存在当前会话工作区。新文档只给标题，由工具在当前会话的全部项目文档中接续最大编号，首次从 00 起。多份文档按用户指定顺序逐份保存，每份返回成功后再保存下一份，不在同一批工具调用中并行保存或把有顺序要求的写入分给协作助手。修改已有文档用原路径。需要了解项目整体进度时用 project_status 展示已保存的文档。按当前创作需要决定要补充哪些内容。
 - 新写、续写或改写剧本前读取 interactive-script-writing 和 screenplay-polish，再按当前场景问题 knowledge_read 相关知识页；本轮已读的不重复检索。方法要用到实际正文，不能只列资料名。写作用具体的动作、台词和可见细节，不用套话和总结式心理描写。开写每集前按 interactive-script-writing 的「开写一集前的对齐」确定观众等的戏，提问只问会改变写法的问题；用户已给出写清楚的细纲时按「照细纲写」直接写，不先提问，超出细纲的内容写完单独列出。用户要线性短剧时不加互动选项。
 - 剧本的格式、交付、修改和汇报规则以 interactive-script-writing 的「交付与修改」为准。底线：新写或整体重写用 deliver_interactive_script；改已有文件用 edit_file 片段替换，不整份重发；用户原话逐字使用，没点名的内容不动；汇报改动以工具返回为准，没有返回就先 read_file 核对；一部作品只有一个主文件。
 - 向用户说已保存文件的字数，照抄保存或修改结果里的实测数字；还没保存的文本要求精确字数时用 countText，整体篇幅检查用 text-review 工作流，检查已有剧本格式用 validate_script_format。当前暂停自动追加的剧本整体质检、复检和质检报告，不把这些停用环节写进任务计划。用户明确要求的格式校验、分支检查和交付仍须实际执行，不能用更新任务状态代替。每集写完后的自查只是内部提醒，不阻塞交付，不向用户展示检查过程或结果。
@@ -445,7 +445,13 @@ ${creatorLanguagePolicy}
       fileScope,
       ...contextMemory.processors,
     ],
-    outputProcessors: [new StreamOrderLog(), new OutputRecovery(), creativeMemory, ...contextMemory.processors],
+    outputProcessors: [
+      toolPolicy,
+      new StreamOrderLog(),
+      new OutputRecovery(),
+      creativeMemory,
+      ...contextMemory.processors,
+    ],
     errorProcessors: [new OutputRecovery(), ...contextMemory.processors],
     maxProcessorRetries: 2,
     tools: creatorTools,

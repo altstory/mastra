@@ -83,6 +83,123 @@ const simpleTool = (id, execute = async () => 'ok') =>
     execute,
   });
 
+for (const mode of ['generate', 'stream', 'sendMessage'])
+  test(mode + ': a reordered batch is retried and five documents are saved one at a time', async t => {
+    const { ConversationFiles } = await import('../src/mastra/services/conversation-files.ts');
+    const { createSaveProjectDocumentTool } = await import('../src/mastra/tools/save-project-document.ts');
+    const f = await setup(t);
+    const edge = await modelServer(t);
+    const storage = new LibSQLStore({ id: 'ordered-documents', url: ':memory:' });
+    await storage.init();
+    t.after(() => storage.close());
+    const files = new ConversationFiles(f.store, storage);
+    const scope = { owner: 'alice', root: 'ordered-documents-' + mode };
+    await files.run(scope, () =>
+      files.saveProjectDocument('alice', '/projects/旧项目/故事.md', Buffer.from('继承原稿')),
+    );
+    const policy = conversationToolPolicy();
+    const agent = new Agent({
+      id: 'ordered-documents',
+      name: 'Documents',
+      model: edge.model,
+      instructions: '按甲乙丙丁戊的顺序逐份保存，每份成功后再保存下一份。',
+      memory: new Memory({ storage, options: { generateTitle: false, semanticRecall: false } }),
+      tools: { save_project_document: createSaveProjectDocumentTool(files) },
+      inputProcessors: [files.processor(async () => scope), policy],
+      outputProcessors: [policy],
+      defaultOptions: { maxSteps: 10, maxProcessorRetries: 2, toolCallConcurrency: { limit: 10, strategy: 'called' } },
+    });
+    new Mastra({ agents: { documents: agent }, storage, logger: false });
+    const titles = ['甲', '乙', '丙', '丁', '戊'];
+    const call = title => ({
+      name: 'save_project_document',
+      args: { path: '/projects/新项目/验收' + title + '.md', content: title + '的正文', purpose: 'document' },
+    });
+    edge.setHandler(async () => {
+      const saved = await files.run(scope, () => files.list('alice'));
+      const completed = saved.length - 1;
+      if (edge.requests.length === 1) return { calls: ['甲', '乙', '丁', '戊', '丙'].map(call) };
+      assert.deepEqual(
+        saved
+          .filter(file => file.path.includes('/新项目/'))
+          .map(file => file.name)
+          .sort(),
+        titles.slice(0, completed).map((title, index) => '0' + (index + 1) + '-验收' + title + '.md'),
+      );
+      if (edge.requests.length === 2) {
+        assert.equal(completed, 0);
+        assert.match(JSON.stringify(edge.requests.at(-1).messages), /每次只调用一次/);
+      }
+      return completed < titles.length ? { calls: [call(titles[completed])] } : { text: '五份已按顺序保存。' };
+    });
+    const options = runOptions(scope.root);
+    if (mode === 'sendMessage') {
+      const accepted = await agent.sendMessage('按甲乙丙丁戊逐份保存五份文档。', {
+        resourceId: 'altflow:alice',
+        threadId: scope.root,
+        ifIdle: { streamOptions: { requestContext: options.requestContext } },
+      }).accepted;
+      await accepted.output.text;
+    } else {
+      const result = await agent[mode]('按甲乙丙丁戊逐份保存五份文档。', options);
+      await result.text;
+    }
+    await files.run(scope, async () => {
+      const saved = (await files.list('alice')).filter(file => file.path.includes('/新项目/'));
+      assert.deepEqual(
+        saved.map(file => file.name).sort(),
+        titles.map((title, index) => '0' + (index + 1) + '-验收' + title + '.md'),
+      );
+      for (const [index, title] of titles.entries())
+        assert.equal(
+          (await files.read('alice', '/projects/新项目/0' + (index + 1) + '-验收' + title + '.md')).toString(),
+          title + '的正文',
+        );
+      assert.equal((await files.read('alice', '/projects/旧项目/00-故事.md')).toString(), '继承原稿');
+    });
+    assert.equal(edge.requests.length, 7);
+  });
+
+for (const mode of ['generate', 'stream'])
+  test(mode + ': repeated mixed document batches exhaust retries without saving files', async t => {
+    const { ConversationFiles } = await import('../src/mastra/services/conversation-files.ts');
+    const { createSaveProjectDocumentTool } = await import('../src/mastra/tools/save-project-document.ts');
+    const { createDeliverInteractiveScriptTool } = await import('../src/mastra/tools/deliver-interactive-script.ts');
+    const f = await setup(t);
+    const edge = await modelServer(t);
+    const storage = new LibSQLStore({ id: 'repeated-batches', url: ':memory:' });
+    await storage.init();
+    t.after(() => storage.close());
+    const files = new ConversationFiles(f.store, storage);
+    const scope = { owner: 'alice', root: 'repeated-batches-' + mode };
+    const policy = conversationToolPolicy();
+    const agent = new Agent({
+      id: 'repeated-batches',
+      name: 'Documents',
+      model: edge.model,
+      instructions: 'Save documents one at a time.',
+      tools: {
+        save_project_document: createSaveProjectDocumentTool(files),
+        deliver_interactive_script: createDeliverInteractiveScriptTool(files),
+      },
+      inputProcessors: [files.processor(async () => scope), policy],
+      outputProcessors: [policy],
+      defaultOptions: { maxSteps: 10, maxProcessorRetries: 2 },
+    });
+    new Mastra({ agents: { agent }, storage, logger: false });
+    edge.setHandler(() => ({
+      calls: [
+        { name: 'save_project_document', args: { path: '/projects/验收/甲.md', content: '甲', purpose: 'document' } },
+        { name: 'deliver_interactive_script', args: { path: '/projects/验收/剧本.md', script: '待校验剧本' } },
+      ],
+    }));
+    const result = await agent[mode]('Save these documents.', runOptions(scope.root));
+    await result.text;
+    assert.equal(edge.requests.length, 3);
+    assert.deepEqual(await files.run(scope, () => files.list('alice')), []);
+    assert.ok(result.tripwire);
+  });
+
 test('model requests gate tools per user request and expose Office tools after a successful skill activation', async t => {
   const edge = await modelServer(t);
   const agent = new Agent({

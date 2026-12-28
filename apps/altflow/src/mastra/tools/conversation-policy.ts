@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ProcessInputStepArgs, ProcessLLMRequestArgs } from '@mastra/core/processors';
+import type { ProcessInputStepArgs, ProcessLLMRequestArgs, ProcessOutputStepArgs } from '@mastra/core/processors';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import { fileMutation } from '../services/turn-file-changes';
@@ -230,6 +230,18 @@ export function conversationToolPolicy() {
         );
       }
       return { tools, ...(activeTools ? { activeTools } : {}) };
+    },
+    processOutputStep(args: ProcessOutputStepArgs) {
+      const saves = args.toolCalls?.filter(
+        call => call.toolName === 'save_project_document' || call.toolName === 'deliver_interactive_script',
+      );
+      if (saves && saves.length > 1) {
+        args.abort(
+          '本批项目文档尚未保存。请按用户指定顺序，每次只调用一次 save_project_document 或 deliver_interactive_script，等待返回成功后再保存下一份。',
+          { retry: true },
+        );
+      }
+      return args.messageList;
     },
     processLLMRequest(args: ProcessLLMRequestArgs) {
       const spilled = spilledByRun.get(args.state);

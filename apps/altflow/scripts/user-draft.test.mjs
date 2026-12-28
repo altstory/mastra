@@ -51,6 +51,50 @@ async function workspace(t, action) {
   await files.run({ owner: 'alice', root: 'pasted' }, () => action(files, createSaveProjectDocumentTool(files)));
 }
 
+test('draft reads finish in save order and a failed draft leaves later saves usable', async t => {
+  const fixture = await setup(t);
+  const files = new ConversationFiles(fixture.store);
+  await files.run({ owner: 'alice', root: 'ordered-drafts' }, async () => {
+    await files.write('alice', '/drafts/first.md', Buffer.from('第一份正文'));
+    const entered = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    fixture.beforeRead(async () => {
+      entered.resolve();
+      await release.promise;
+    });
+    const save = createSaveProjectDocumentTool(files);
+    const first = save.execute(
+      { path: '/projects/验收/甲.md', sourcePath: '/drafts/first.md', purpose: 'document' },
+      options(),
+    );
+    await entered.promise;
+    const second = save.execute(
+      { path: '/projects/验收/乙.md', content: '第二份正文', purpose: 'document' },
+      options(),
+    );
+    release.resolve();
+    const results = await Promise.all([first, second]);
+    assert.deepEqual(
+      results.map(file => file.name),
+      ['00-甲.md', '01-乙.md'],
+    );
+    fixture.beforeRead(undefined);
+    await assert.rejects(
+      save.execute({ path: '/projects/验收/丙.md', sourcePath: '/drafts/missing.md', purpose: 'document' }, options()),
+    );
+    const next = await save.execute(
+      { path: '/projects/验收/丁.md', content: '第四份正文', purpose: 'document' },
+      options(),
+    );
+    assert.equal(next.name, '02-丁.md');
+    assert.equal((await files.read('alice', results[0].path)).toString(), '第一份正文');
+    assert.equal(
+      (await files.list('alice')).some(file => file.path === '/drafts/first.md'),
+      false,
+    );
+  });
+});
+
 test('a pasted manuscript is stored byte for byte in the original file, without the surrounding instructions', async t => {
   await workspace(t, async (files, save) => {
     const first = await save.execute(

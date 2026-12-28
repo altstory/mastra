@@ -38,7 +38,11 @@ export function describeProjects(files: ProjectFile[], project?: string) {
     project,
     exists: own.length > 0,
     documents,
-    nextNumber: nextProjectDocumentNumber(documents.map(file => file.name)),
+    nextNumber: nextProjectDocumentNumber(
+      files
+        .filter(file => file.source !== 'upload' && projectDocumentPath.safeParse(file.path).success)
+        .map(file => posix.basename(file.path)),
+    ),
   };
 }
 
