@@ -373,7 +373,8 @@ publish() {
   # 先记录尝试，失败或断线后禁止在同一会话悄悄重复发布。
   jq '.publish_started=true' "$session" | atomic "$session"
   local result=0
-  safe docker run --rm --network host --user 1000:1000 --memory 512m --memory-swap 512m --cpus 1 --pids-limit 128 \
+  safe docker run --rm --network host --user 1000:1000 --memory 2g --memory-swap 2g --cpus 1 --pids-limit 128 \
+    --env NODE_OPTIONS=--max-old-space-size=1536 \
     --env-file "$work/publisher.env" --entrypoint node "$image" --import tsx scripts/publish-content.mjs \
     | tail -c "$diagnostic_limit" > "$work/publish.log" || result=$?
   (( result == 0 )) || return "$result"

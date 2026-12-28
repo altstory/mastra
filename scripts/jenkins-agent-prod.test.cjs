@@ -354,6 +354,21 @@ test('回归：共享内容独立发布一次，发布前拒绝滚动更新', t 
   );
 });
 
+test('内容发布容器按实际堆需求分配 2 GiB 内存', t => {
+  const f = fixture(t);
+  success(f.run('prepare'));
+  bootstrap(f);
+  f.update(s => {
+    s.events = [];
+  });
+  success(f.run('publish'));
+  const publish = f.read().events.find(e => e.tool === 'publish');
+  assert.ok(publish);
+  assert.equal(publish.args[publish.args.indexOf('--memory') + 1], '2g');
+  assert.equal(publish.args[publish.args.indexOf('--memory-swap') + 1], '2g');
+  assert.ok(publish.args.includes('NODE_OPTIONS=--max-old-space-size=1536'));
+});
+
 test('回归：回滚持久化可拉取的旧 digest，不使用本地 rollback 标签', t => {
   const f = fixture(t);
   prepare(f);

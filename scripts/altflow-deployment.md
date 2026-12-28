@@ -100,7 +100,7 @@ Agent 收到停止信号时主动断开会话订阅，让正在生成内容的�
 
 ECS 的 `/apps/altflow/.env` 配置 `ALTFLOW_DATABASE_URL`（旧名 `ALTFLOW_CONTENT_DATABASE_URL` 同样有效）后，线程、记忆、skill、知识库、向量和各自写的状态库都在 PostgreSQL，容器启动不再各自播种。连接串带密码，只写在服务器 `.env`，不进云效、镜像或仓库。RDS 白名单需包含这台 ECS 的内网 IP。
 
-`deploy-altflow-agent.sh` 需要发布内容时，在停止旧容器前用目标镜像执行 `node --import tsx scripts/publish-content.mjs`（`--entrypoint node`，不触发容器入口脚本），把发布包或镜像里的 skill 与知识库写入库。发布失败则中止，旧容器保持运行。未配置 PostgreSQL 地址时跳过这一步。
+`deploy-altflow-agent.sh` 需要发布内容时，在停止旧容器前用目标镜像执行 `node --import tsx scripts/publish-content.mjs`（`--entrypoint node`，不触发容器入口脚本），把发布包或镜像里的 skill 与知识库写入库。正式 Jenkins 的发布容器分配 2 GiB 内存和 1.5 GiB Node 堆上限，避免内容导入模块在默认 256 MiB 堆上退出。发布失败则中止，旧容器保持运行。未配置 PostgreSQL 地址时跳过这一步。
 
 云效只更新内容时也从对应提交的制品发布。不要直接用旧镜像内置的内容重新导入共享库。
 
