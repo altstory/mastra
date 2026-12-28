@@ -92,6 +92,8 @@ Web 网关的纯问候消息（如 hello、你好）不触发标题生成。出�
 
 项目资料保留设定与构思、大纲与剧本、参考文件和草稿分组。`save_project_document.purpose` 必填（`document`、`outline` 或 `script`），互动剧本交付自动记录 `script`，用途存入 Mastra `threadState`。不按文件名或正文片段推断；旧文件未记录用途时进入未分类，由 Agent 在保存时指定用途。
 
+用户把自己改过的稿子贴进对话时，`save_project_document.fromUser` 只接收稿子的首句和末句，由程序从用户原消息（含 `ask_user` 的回答）逐字取出保存，不经模型重打。只贴了一部分时用 `replace` 替换原文件对应段落；整份覆盖会丢掉原有集或章时不写入，返回 `saved: false` 和原因。`save_project_document` 与 `deliver_interactive_script` 的结果都带 `length`，是程序实测的全文和分集字数；用户提过字数要求时填 `targetLength`，结果附差距。字数只作提示，不拦保存；`edit_file` 改完 `.md`、`.txt` 文件后，结果同样附上实测字数，并列出本轮被删掉或改写的原文行（相对本轮第一次修改前，挪动位置的不算）；`count-text` 和 `text-review` 用同一算法（含标点，不含空白和加粗、标题符号）。保存剧本或大纲、交付和 `edit_file` 的结果还附标点实测（`services/punctuation.ts`）：逗号与括号数量、不配对的括号引号、连用或半角标点、逗号极少或极密的集和章；`edit_file` 只列本轮新增的问题。同样只作提示。
+
 同一账号在同一项目新建或重新打开独立对话时，复用 Mastra 会话历史中已发送的附件（含提问回答中的附件），通过文件引用读取原件。未发送的上传、其他对话生成稿不共享。分支不在重开时同步项目后续上传。
 
 新建分支时，项目共享参考文件复制为独立文件，并在分支的 Mastra `threadState` 中记录副本标识。再次分支时按标识继承这些文件，不会带入未发送的本地上传。

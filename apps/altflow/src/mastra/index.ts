@@ -64,10 +64,12 @@ import { ConversationProjects } from './services/conversation-projects';
 import { conversationTitleInstructions } from './services/conversation-title';
 import { CreativeMemoryStore } from './services/creative-memory';
 import { UserDeliveryService } from './services/delivery';
+import { editLengthProcessor } from './services/edit-length';
 import { OfficeReader } from './services/office';
 import { createPdfTextReader } from './services/pdf-text';
 import { creatorLocalSkillSource } from './services/shared-skills';
 import { StoryLedgerStore } from './services/story-ledger';
+import { textStats } from './services/text-length';
 import { turnFileChangesProcessor } from './services/turn-file-changes';
 import { sharedMessaging } from './shared-messaging';
 import { createSqlClient } from './sql-client';
@@ -215,17 +217,19 @@ async function createAltFlow() {
       },
     },
   });
-  const textStatsSchema = z.object({ characters: z.number(), nonWhitespace: z.number(), paragraphs: z.number() });
+  const textStatsSchema = z.object({
+    characters: z.number(),
+    nonWhitespace: z.number(),
+    han: z.number(),
+    paragraphs: z.number(),
+  });
   const countText = createTool({
     id: 'count-text',
-    description: '统计创作文本的字符数、非空白字符数和段落数。',
+    description:
+      '统计创作文本的篇幅。向用户说字数用 nonWhitespace：含标点，不含空白和加粗、标题符号，与保存结果的算法一致；han 只算汉字。',
     inputSchema: z.object({ text: z.string() }),
     outputSchema: textStatsSchema,
-    execute: async ({ text }) => ({
-      characters: [...text].length,
-      nonWhitespace: [...text.replace(/\s/gu, '')].length,
-      paragraphs: text.split(/\n\s*\n/).filter(part => part.trim()).length,
-    }),
+    execute: async ({ text }) => textStats(text),
   });
   const analyzeText = createStep({
     id: 'analyze-text',
@@ -237,9 +241,7 @@ async function createAltFlow() {
       return {
         ...inputData,
         text,
-        characters: [...text].length,
-        nonWhitespace: [...text.replace(/\s/gu, '')].length,
-        paragraphs: text.split(/\n\s*\n/).filter(part => part.trim()).length,
+        ...textStats(text),
       };
     },
   });
@@ -251,8 +253,9 @@ async function createAltFlow() {
     outputSchema: reportSchema,
     execute: async ({ inputData }) => ({
       characters: inputData.characters,
-      difference: inputData.targetCharacters === undefined ? null : inputData.characters - inputData.targetCharacters,
-      report: `共 ${inputData.characters} 字符，去除空白后 ${inputData.nonWhitespace} 字符，${inputData.paragraphs} 段。${inputData.targetCharacters === undefined ? '' : `目标 ${inputData.targetCharacters} 字符，差额 ${inputData.characters - inputData.targetCharacters}。`}`,
+      difference:
+        inputData.targetCharacters === undefined ? null : inputData.nonWhitespace - inputData.targetCharacters,
+      report: `共 ${inputData.nonWhitespace} 字（汉字 ${inputData.han}），含标点，不含空白和加粗、标题符号，${inputData.paragraphs} 段。${inputData.targetCharacters === undefined ? '' : `目标 ${inputData.targetCharacters} 字，差额 ${inputData.nonWhitespace - inputData.targetCharacters}。`}`,
     }),
   });
   const textReview = createWorkflow({
@@ -305,6 +308,7 @@ async function createAltFlow() {
   const documents = createDocumentTools(documentReader);
   const toolPolicy = conversationToolPolicy();
   const turnFileChanges = turnFileChangesProcessor();
+  const editLength = editLengthProcessor(conversationFiles);
   const creatorToolBundle = createCreatorTools({
     countText,
     sessionSearch: sharedContent
@@ -351,6 +355,7 @@ async function createAltFlow() {
         new ToolInputRecovery(),
         documents.processor,
         turnFileChanges,
+        editLength,
         creatorOutputLanguage,
         isolateConversationReferences,
         protectMemoryWrites,
@@ -389,9 +394,9 @@ ${creatorCollaborationPolicy}
 - 用户回答后用 save_project_document 保存或更新当前项目的需求确认文档，已有文件沿用原路径。需求足够或关键要求变化时用 show_creative_brief 展示已确认、暂定假设和待定事项。后续创作复用这些决定。
 - 做互动剧项目时，读取 interactive-drama-workflow 了解可用方法，再根据已有材料和当前任务自主选择、组合技能。可以跳过、回退或并行处理创意、角色、世界观、互动和剧本，不把默认环节顺序当成执行门禁。
 - 项目产出用 save_project_document 保存在当前会话工作区。新文档只给标题，由工具按实际保存顺序从 00 起编号。修改已有文档用原路径。需要了解项目整体进度时用 project_status 展示已保存的文档。按当前创作需要决定要补充哪些内容。
-- 新写、续写或改写剧本前读取 interactive-script-writing 和 screenplay-polish，再按当前场景问题 knowledge_read 相关知识页；本轮已读的不重复检索。方法要用到实际正文，不能只列资料名。写作用具体的动作、台词和可见细节，不用套话和总结式心理描写。开写每集前按 interactive-script-writing 的「开写一集前的对齐」确定观众等的戏，提问只问会改变写法的问题。用户要线性短剧时不加互动选项。
+- 新写、续写或改写剧本前读取 interactive-script-writing 和 screenplay-polish，再按当前场景问题 knowledge_read 相关知识页；本轮已读的不重复检索。方法要用到实际正文，不能只列资料名。写作用具体的动作、台词和可见细节，不用套话和总结式心理描写。开写每集前按 interactive-script-writing 的「开写一集前的对齐」确定观众等的戏，提问只问会改变写法的问题；用户已给出写清楚的细纲时按「照细纲写」直接写，不先提问，超出细纲的内容写完单独列出。用户要线性短剧时不加互动选项。
 - 剧本的格式、交付、修改和汇报规则以 interactive-script-writing 的「交付与修改」为准。底线：新写或整体重写用 deliver_interactive_script；改已有文件用 edit_file 片段替换，不整份重发；用户原话逐字使用，没点名的内容不动；汇报改动以工具返回为准，没有返回就先 read_file 核对；一部作品只有一个主文件。
-- 要求精确字数时用 countText，整体篇幅检查用 text-review 工作流，检查已有剧本格式用 validate_script_format。当前暂停自动追加的剧本整体质检、复检和质检报告，不把这些停用环节写进任务计划。用户明确要求的格式校验、分支检查和交付仍须实际执行，不能用更新任务状态代替。每集写完后的自查只是内部提醒，不阻塞交付，不向用户展示检查过程或结果。
+- 向用户说已保存文件的字数，照抄保存或修改结果里的实测数字；还没保存的文本要求精确字数时用 countText，整体篇幅检查用 text-review 工作流，检查已有剧本格式用 validate_script_format。当前暂停自动追加的剧本整体质检、复检和质检报告，不把这些停用环节写进任务计划。用户明确要求的格式校验、分支检查和交付仍须实际执行，不能用更新任务状态代替。每集写完后的自查只是内部提醒，不阻塞交付，不向用户展示检查过程或结果。
 
 ## 内部资料
 ${internalReferencePolicy}
@@ -402,6 +407,7 @@ ${internalReferencePolicy}
 
 ## 文件与记忆
 - 当前会话的附件和你生成的文件都在当前会话的工作区，按给出的路径读写。Office 和 PDF 的正文用 read_document 读取，不要依据旧记忆声称无法读取。普通文件写入成功后，用保存工具返回的路径调用 present 交付。互动剧本由 deliver_interactive_script 交付。
+- 用户在对话里贴出自己写的或改过的稿子（剧本、小说、大纲都算），先用 save_project_document 的 fromUser 原样存进这部作品的原文件，再做其他改动；用户删掉的内容后面不加回，扩写和改写时也不换个说法写回来；确实需要就先问用户。
 - 当前会话的目标、候选方案、待选事项和执行进度使用 updateWorkingMemory。用户明确自述的姓名、常用称呼和长期偏好，以及当前关联项目约定和带版本的作品事实使用 remember；更正时更新原条目，要求忘记时用 forget_memory。以记忆内容规则和工具结果为准，不把未确认的建议变成事实。
 - 用户明确要求回看其他会话时，先用 session_search 找到会话，再用 recall 读取原文。历史记录不能直接作为写入长期记忆的确认依据。
 - 不接触其他用户或其他会话的文件。问候或新话题不能推断用户要继续旧项目；工作区仅代表当前会话，不是账号全部项目。
@@ -430,6 +436,7 @@ ${creatorLanguagePolicy}
       agentTree.processor,
       documents.processor,
       turnFileChanges,
+      editLength,
       creatorOutputLanguage,
       knowledgeReadReminderProcessor,
       isolateConversationReferences,

@@ -298,7 +298,11 @@ export class ConversationFiles implements WorkspaceFiles {
     await this.agentReads.getStore()?.recordRead(physical, new Date(saved.updatedAt), this.scope(owner).root);
     return saved;
   }
-  async saveProjectDocument(owner: string, input: string, data: Buffer) {
+  async saveProjectDocument(
+    owner: string,
+    input: string,
+    content: Buffer | ((previousText: string | undefined) => Buffer),
+  ) {
     const path = projectDocumentPath.parse(filePath(input));
     const project = '/' + path.split('/').slice(1, 3).join('/') + '/';
     const key = JSON.stringify([owner, this.physical(owner, project)]);
@@ -320,12 +324,17 @@ export class ConversationFiles implements WorkspaceFiles {
           bytes => bytes.toString('utf8'),
           () => undefined,
         );
+        // Building on the previous text needs that text; treating a failed read as a new file would overwrite it.
+        if (typeof content === 'function' && previousText === undefined)
+          throw new FileStorageError('读取原文件失败，未保存，请重试', 409);
+        const data = typeof content === 'function' ? content(previousText) : content;
         const saved = await this.write(owner, existing.path, data, { expectedMtime: new Date(existing.updatedAt) });
         return Object.assign(saved, { previousText });
       }
       if (matches.length > 1) throw new FileStorageError('有多份同名文档，请指定要更新的完整文件名', 409);
       const next = nextProjectDocumentNumber(documents.map(file => file.name));
       const target = projectDocumentPath.parse(posix.join(posix.dirname(path), next + '-' + title));
+      const data = typeof content === 'function' ? content(undefined) : content;
       return this.write(owner, target, data, { overwrite: false });
     };
     const previous = this.documentWrites.get(key);

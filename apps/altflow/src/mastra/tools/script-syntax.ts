@@ -1,4 +1,6 @@
 export const EPISODE = /^(?:#+\s*)?(?:第\s*(\d+)\s*集|EP\s*(\d+))(?:\s*[：:]?\s*.*)?$/i;
+/** Start of an episode or novel chapter, in raw text, with Chinese or Arabic numbers. */
+export const SECTION = /^[\s#*【]*(EP\s*\d+|第\s*[\d〇零一二两三四五六七八九十百千]+\s*[集章回])/i;
 export const SCENE = /^(\d+)-(\d+)(?:-([A-F]))?\s+\S.*$/;
 export const INTERACTION = /^(\d+)-(\d+(?:-[A-F])?)-互动(?:\s+.*)?$/;
 export const OPTION = /^(\d+)-(\d+(?:-[A-F])?)-([A-F])\s*[：:]\s*(.*)$/;

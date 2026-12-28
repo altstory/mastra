@@ -1,0 +1,189 @@
+pipeline {
+    agent { label 'altflow-prod-builder' }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        skipDefaultCheckout(true)
+        timeout(time: 300, unit: 'MINUTES')
+    }
+
+    parameters {
+        string(name: 'BRANCH', defaultValue: 'altflow', description: '构建和发布的源码分支；默认 altflow，测试时填写含 Prod 流水线文件的分支，构建成功后会部署到 Prod')
+    }
+
+    environment {
+        SOURCE_REPO = 'git@codeup.aliyun.com:692960d0df33344f19408c82/altstory/altflow-harness.git'
+        ACR_REGISTRY = 'altstory-registry.cn-beijing.cr.aliyuncs.com'
+        ACR_IMAGE = 'altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/harness-prod'
+        ACR_CACHE_REF = 'altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/harness-deps:jenkins-prod-build-cache-v1'
+        BUILDX_BUILDER = 'altflow-agent-dev-builder'
+        ACR_CREDENTIALS_ID = 'aliyun-acr-push'
+        CODEUP_CREDENTIALS_ID = 'codeup-dev-readonly'
+        MODELHUB_CREDENTIALS_ID = 'altflow-agent-modelhub-api-key'
+        PROD_SSH_CREDENTIALS_ID = 'altflow-prod-deploy-ssh'
+    }
+
+    stages {
+        stage('Validate parameters') {
+            steps {
+                script {
+                    withEnv(["REQUESTED_BRANCH=${params.BRANCH}"]) {
+                        if (sh(script: 'git check-ref-format --branch "$REQUESTED_BRANCH" >/dev/null 2>&1 && git check-ref-format "refs/heads/$REQUESTED_BRANCH" >/dev/null 2>&1', returnStatus: true) != 0) {
+                            error('BRANCH 请填写合法的 Git 分支名。')
+                        }
+                    }
+                    env.BUILD_BRANCH = params.BRANCH
+                }
+            }
+        }
+
+        stage('Checkout Codeup') {
+            steps {
+                dir('source') {
+                    checkout([
+                        $class: 'GitSCM',
+                        branches: [[name: "*/${env.BUILD_BRANCH}"]],
+                        userRemoteConfigs: [[
+                            credentialsId: env.CODEUP_CREDENTIALS_ID,
+                            url: env.SOURCE_REPO,
+                            refspec: "+refs/heads/${env.BUILD_BRANCH}:refs/remotes/origin/${env.BUILD_BRANCH}"
+                        ]],
+                        extensions: [[
+                            $class: 'CloneOption',
+                            noTags: true,
+                            shallow: true,
+                            depth: 1,
+                            honorRefspec: true,
+                            timeout: 20
+                        ]]
+                    ])
+                    script {
+                        env.RELEASE_SHA = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
+                    }
+                }
+                echo "已检出 ${env.BUILD_BRANCH}，提交 ${env.RELEASE_SHA}"
+            }
+        }
+
+        stage('Validate Prod rollout scripts') {
+            steps {
+                sh '''
+                    set -eu
+                    command -v jq >/dev/null
+                    bash -n source/scripts/rollout-jenkins-agent-prod.sh
+                    bash -n source/scripts/deploy-jenkins-agent-prod.sh
+                '''
+            }
+        }
+
+        stage('Build and push Agent image') {
+            steps {
+                withCredentials([
+                    usernamePassword(credentialsId: env.ACR_CREDENTIALS_ID, usernameVariable: 'ACR_USERNAME', passwordVariable: 'ACR_PASSWORD'),
+                    string(credentialsId: env.MODELHUB_CREDENTIALS_ID, variable: 'ALTFLOW_MODELHUB_API_KEY')
+                ]) {
+                    sh '''
+                        set +x
+                        set -eu
+                        DOCKER_CONFIG="$(mktemp -d)"
+                        BUILDX_CONFIG="$HOME/.cache/altflow-agent-dev-buildx"
+                        export DOCKER_CONFIG BUILDX_CONFIG BUILDKIT_PROGRESS=plain
+                        mkdir -p "$BUILDX_CONFIG"
+                        trap 'docker logout "$ACR_REGISTRY" >/dev/null 2>&1 || true; rm -rf "$DOCKER_CONFIG"' EXIT
+
+                        docker buildx version
+                        printf '%s' "$ACR_PASSWORD" | docker login "$ACR_REGISTRY" --username "$ACR_USERNAME" --password-stdin
+
+                        # 给系统和 Jenkins Agent 保留物理内存，Swap 只作为有限缓冲。
+                        BUILDER_MEMORY_MIB=5120
+                        BUILDER_SWAP_MIB=1024
+                        BUILDER_TOTAL_MIB=$((BUILDER_MEMORY_MIB + BUILDER_SWAP_MIB))
+                        BUILDER_CONTAINER="buildx_buildkit_${BUILDX_BUILDER}0"
+                        if docker buildx inspect "$BUILDX_BUILDER" >/dev/null 2>&1; then
+                            docker buildx use "$BUILDX_BUILDER"
+                        else
+                            docker buildx create --name "$BUILDX_BUILDER" --node "${BUILDX_BUILDER}0" \
+                                --driver docker-container \
+                                --driver-opt "memory=${BUILDER_MEMORY_MIB}m" \
+                                --driver-opt "memory-swap=${BUILDER_TOTAL_MIB}m" --use
+                        fi
+                        docker buildx inspect --bootstrap "$BUILDX_BUILDER"
+
+                        # 同时覆盖已有 builder，保留其容器和缓存卷；限制失败则拒绝构建。
+                        docker update --memory "${BUILDER_MEMORY_MIB}m" \
+                            --memory-swap "${BUILDER_TOTAL_MIB}m" "$BUILDER_CONTAINER" >/dev/null
+                        BUILDER_LIMITS="$(docker inspect --format '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' "$BUILDER_CONTAINER")"
+                        EXPECTED_LIMITS="$((BUILDER_MEMORY_MIB * 1024 * 1024)) $((BUILDER_TOTAL_MIB * 1024 * 1024))"
+                        if [ "$BUILDER_LIMITS" != "$EXPECTED_LIMITS" ]; then
+                            printf '%s\n' "共享 builder 资源限制未生效：$BUILDER_LIMITS，期望 $EXPECTED_LIMITS" >&2
+                            exit 1
+                        fi
+                        printf '%s\n' "共享 builder 内存 ${BUILDER_MEMORY_MIB} MiB，最多使用 ${BUILDER_SWAP_MIB} MiB Swap。"
+
+                        # latest 只代表最新构建；历史标签先保留，部署使用下面捕获的固定 digest。
+                        RELEASE_ID="$(date -u +%Y%m%dT%H%M%SZ)-${BUILD_NUMBER}"
+                        printf '%s' "$RELEASE_ID" > prod-release-id.txt
+                        if docker buildx imagetools inspect "$ACR_IMAGE:latest" > "$DOCKER_CONFIG/previous" 2> "$DOCKER_CONFIG/inspect-error"; then
+                            docker buildx imagetools create --tag "$ACR_IMAGE:history-$RELEASE_ID" "$ACR_IMAGE:latest"
+                        elif ! grep -Eiq 'manifest unknown|: not found$' "$DOCKER_CONFIG/inspect-error"; then
+                            printf '%s\n' '无法确认旧 latest 状态，拒绝覆盖；请检查 ACR 连接或权限。' >&2
+                            exit 1
+                        fi
+                        (cd source && bash scripts/build-jenkins-agent-prod-image.sh ../prod-build)
+
+                    '''
+                }
+            }
+            post {
+                always {
+                    script {
+                        def stopStatus = sh(
+                            label: '停止共享 builder，保留缓存',
+                            returnStatus: true,
+                            script: '''
+                                set +x
+                                set -eu
+                                export BUILDX_CONFIG="$HOME/.cache/altflow-agent-dev-buildx"
+                                docker buildx stop "$BUILDX_BUILDER"
+                            '''
+                        )
+                        if (stopStatus != 0) {
+                            unstable('共享 builder 停止失败，请检查构建节点；缓存未被主动清理。')
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Deploy to Prod ECS') {
+            options {
+                timeout(time: 180, unit: 'MINUTES')
+            }
+            steps {
+                withCredentials([
+                    usernamePassword(credentialsId: env.ACR_CREDENTIALS_ID, usernameVariable: 'ACR_USERNAME', passwordVariable: 'ACR_PASSWORD'),
+                    sshUserPrivateKey(credentialsId: env.PROD_SSH_CREDENTIALS_ID, keyFileVariable: 'SSH_KEY', usernameVariable: 'SSH_USER')
+                ]) {
+                    sh '''
+                        set +x
+                        set -eu
+                        export RELEASE_IMAGE="$(cat prod-release-image.txt)"
+                        export RELEASE_ID="$(cat prod-release-id.txt)"
+                        bash source/scripts/rollout-jenkins-agent-prod.sh
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'Prod 四个副本已依次更新并通过健康检查；ACR 最新构建标签为 latest。'
+        }
+        always {
+            archiveArtifacts artifacts: 'prod-*.json,prod-*.txt', allowEmptyArchive: true
+            deleteDir()
+        }
+    }
+}

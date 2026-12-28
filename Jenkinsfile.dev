@@ -1,0 +1,189 @@
+pipeline {
+    agent { label 'altflow-prod-builder' }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        skipDefaultCheckout(true)
+        timeout(time: 90, unit: 'MINUTES')
+    }
+
+    parameters {
+        string(name: 'BRANCH', defaultValue: 'altflow', description: '待构建的 Git 分支，默认 altflow；altflow 部署 Dev，其他分支仅构建并推送镜像')
+    }
+
+    environment {
+        SOURCE_REPO = 'git@codeup.aliyun.com:692960d0df33344f19408c82/altstory/altflow-harness.git'
+        ACR_REGISTRY = 'altstory-registry.cn-beijing.cr.aliyuncs.com'
+        ACR_IMAGE = 'altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/altflow-agent'
+        BUILDX_BUILDER = 'altflow-agent-dev-builder'
+        ACR_CREDENTIALS_ID = 'aliyun-acr-push'
+        CODEUP_CREDENTIALS_ID = 'codeup-dev-readonly'
+        ALTFLOW_AGENT_DEV_SSH_CREDENTIALS_ID = 'altflow-agent-dev-ssh'
+        ALTFLOW_AGENT_DEV_HOST = '39.97.33.133'
+        ECS_APP_DIR = '/apps/altflow'
+        ECS_CONTAINER_NAME = 'altflow-agent'
+        RUNTIME_DIR = '/var/lib/altflow'
+    }
+
+    stages {
+        stage('Validate parameters') {
+            steps {
+                script {
+                    withEnv(["REQUESTED_BRANCH=${params.BRANCH}"]) {
+                        if (sh(script: 'git check-ref-format --branch "$REQUESTED_BRANCH" >/dev/null 2>&1 && git check-ref-format "refs/heads/$REQUESTED_BRANCH" >/dev/null 2>&1', returnStatus: true) != 0) {
+                            error('BRANCH 请填写合法的 Git 分支名。')
+                        }
+                    }
+                    if (params.BRANCH == 'altflow' && !env.ALTFLOW_AGENT_DEV_HOST?.trim()) {
+                        error('Jenkinsfile.dev 中的 ALTFLOW_AGENT_DEV_HOST 不能为空。')
+                    }
+                    env.BUILD_BRANCH = params.BRANCH
+                }
+            }
+        }
+
+        stage('Checkout Codeup') {
+            steps {
+                dir('source') {
+                    checkout([
+                        $class: 'GitSCM',
+                        branches: [[name: "*/${env.BUILD_BRANCH}"]],
+                        userRemoteConfigs: [[
+                            credentialsId: env.CODEUP_CREDENTIALS_ID,
+                            url: env.SOURCE_REPO,
+                            refspec: "+refs/heads/${env.BUILD_BRANCH}:refs/remotes/origin/${env.BUILD_BRANCH}"
+                        ]],
+                        extensions: [[
+                            $class: 'CloneOption',
+                            noTags: true,
+                            shallow: true,
+                            depth: 1,
+                            honorRefspec: true,
+                            timeout: 20
+                        ]]
+                    ])
+                    script {
+                        env.RELEASE_SHA = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
+                    }
+                }
+                echo "已检出 ${env.BUILD_BRANCH}，提交 ${env.RELEASE_SHA}"
+            }
+        }
+
+        stage('Build and push Agent image') {
+            steps {
+                withCredentials([
+                    usernamePassword(credentialsId: env.ACR_CREDENTIALS_ID, usernameVariable: 'ACR_USERNAME', passwordVariable: 'ACR_PASSWORD')
+                ]) {
+                    sh '''
+                        set +x
+                        set -eu
+                        DOCKER_CONFIG="$(mktemp -d)"
+                        BUILDX_CONFIG="$HOME/.cache/altflow-agent-dev-buildx"
+                        export DOCKER_CONFIG BUILDX_CONFIG BUILDKIT_PROGRESS=plain
+                        mkdir -p "$BUILDX_CONFIG"
+                        trap 'docker logout "$ACR_REGISTRY" >/dev/null 2>&1 || true; rm -rf "$DOCKER_CONFIG"' EXIT
+
+                        docker buildx version
+                        printf '%s' "$ACR_PASSWORD" | docker login "$ACR_REGISTRY" --username "$ACR_USERNAME" --password-stdin
+
+                        # 给系统和 Jenkins Agent 保留物理内存，Swap 只作为有限缓冲。
+                        BUILDER_MEMORY_MIB=5120
+                        BUILDER_SWAP_MIB=1024
+                        BUILDER_TOTAL_MIB=$((BUILDER_MEMORY_MIB + BUILDER_SWAP_MIB))
+                        BUILDER_CONTAINER="buildx_buildkit_${BUILDX_BUILDER}0"
+                        if docker buildx inspect "$BUILDX_BUILDER" >/dev/null 2>&1; then
+                            docker buildx use "$BUILDX_BUILDER"
+                        else
+                            docker buildx create --name "$BUILDX_BUILDER" --node "${BUILDX_BUILDER}0" \
+                                --driver docker-container \
+                                --driver-opt "memory=${BUILDER_MEMORY_MIB}m" \
+                                --driver-opt "memory-swap=${BUILDER_TOTAL_MIB}m" --use
+                        fi
+                        docker buildx inspect --bootstrap "$BUILDX_BUILDER"
+
+                        # 同时覆盖已有 builder，保留其容器和缓存卷；限制失败则拒绝构建。
+                        docker update --memory "${BUILDER_MEMORY_MIB}m" \
+                            --memory-swap "${BUILDER_TOTAL_MIB}m" "$BUILDER_CONTAINER" >/dev/null
+                        BUILDER_LIMITS="$(docker inspect --format '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' "$BUILDER_CONTAINER")"
+                        EXPECTED_LIMITS="$((BUILDER_MEMORY_MIB * 1024 * 1024)) $((BUILDER_TOTAL_MIB * 1024 * 1024))"
+                        if [ "$BUILDER_LIMITS" != "$EXPECTED_LIMITS" ]; then
+                            printf '%s\n' "Dev builder 资源限制未生效：$BUILDER_LIMITS，期望 $EXPECTED_LIMITS" >&2
+                            exit 1
+                        fi
+                        printf '%s\n' "Dev builder 内存 ${BUILDER_MEMORY_MIB} MiB，最多使用 ${BUILDER_SWAP_MIB} MiB Swap。"
+
+                        bash source/scripts/build-jenkins-agent-dev.sh ../dev-release
+                    '''
+                }
+            }
+            post {
+                success {
+                    archiveArtifacts artifacts: 'dev-release/build-summary.txt,dev-release/jenkins-agent-dev-release.tar.gz', fingerprint: false
+                }
+                always {
+                    script {
+                        def stopStatus = sh(
+                            label: '停止 Dev builder，保留缓存',
+                            returnStatus: true,
+                            script: '''
+                                set +x
+                                set -eu
+                                export BUILDX_CONFIG="$HOME/.cache/altflow-agent-dev-buildx"
+                                docker buildx stop "$BUILDX_BUILDER"
+                            '''
+                        )
+                        if (stopStatus != 0) {
+                            unstable('Dev builder 停止失败，请检查构建节点；缓存未被主动清理。')
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Deploy to Dev ECS') {
+            when {
+                expression { env.BUILD_BRANCH == 'altflow' }
+            }
+            options {
+                timeout(time: 25, unit: 'MINUTES')
+            }
+            steps {
+                withCredentials([
+                    usernamePassword(credentialsId: env.ACR_CREDENTIALS_ID, usernameVariable: 'ACR_USERNAME', passwordVariable: 'ACR_PASSWORD'),
+                    sshUserPrivateKey(credentialsId: env.ALTFLOW_AGENT_DEV_SSH_CREDENTIALS_ID, keyFileVariable: 'SSH_KEY', usernameVariable: 'SSH_USER')
+                ]) {
+                    sh '''
+                        set +x
+                        set -eu
+                        SSH_OPTS="-i $SSH_KEY -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+                        SSH_TARGET="$SSH_USER@$ALTFLOW_AGENT_DEV_HOST"
+                        remote_dir="$(ssh $SSH_OPTS "$SSH_TARGET" 'umask 077; mktemp -d /tmp/jenkins-agent-dev.XXXXXX')"
+                        case "$remote_dir" in /tmp/jenkins-agent-dev.*) ;; *) exit 2 ;; esac
+                        cleanup_remote() {
+                            ssh $SSH_OPTS "$SSH_TARGET" "rm -rf -- '$remote_dir'" >/dev/null 2>&1 || printf '%s\n' 'Dev 临时凭据目录清理失败，请人工核对。' >&2
+                        }
+                        trap cleanup_remote EXIT
+                        ssh $SSH_OPTS "$SSH_TARGET" \
+                            "test -s '$ECS_APP_DIR/.env' && test -d '$RUNTIME_DIR' && command -v docker >/dev/null && docker info >/dev/null && mkdir -m 700 '$remote_dir/auth'"
+                        scp $SSH_OPTS dev-release/jenkins-agent-dev-release.tar.gz "$SSH_TARGET:$remote_dir/release.tar.gz"
+                        printf '%s' "$ACR_PASSWORD" | ssh $SSH_OPTS "$SSH_TARGET" \
+                            "DOCKER_CONFIG='$remote_dir/auth' docker login '$ACR_REGISTRY' --username '$ACR_USERNAME' --password-stdin"
+                        ssh $SSH_OPTS "$SSH_TARGET" \
+                            "set -eu; mkdir '$remote_dir/release'; tar -xzf '$remote_dir/release.tar.gz' -C '$remote_dir/release'; DOCKER_CONFIG='$remote_dir/auth' bash '$remote_dir/release/scripts/deploy-jenkins-agent-dev.sh' '$remote_dir/release' '$RELEASE_SHA' '$ECS_APP_DIR' '$RUNTIME_DIR'"
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "Agent 镜像构建完成：${env.ACR_IMAGE}:jenkins-dev-${env.RELEASE_SHA}"
+        }
+        always {
+            deleteDir()
+        }
+    }
+}

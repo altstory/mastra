@@ -4,7 +4,9 @@ import { z } from 'zod';
 import { creatorFileId } from '../creator-file-id';
 import type { ConversationFiles } from '../services/conversation-files';
 import { projectDocumentPath } from '../services/project-documents';
+import { formatPunctuation } from '../services/punctuation';
 import { formatLineChanges, summarizeLineChanges } from '../services/text-change-summary';
+import { formatTextLength, measureText, targetLengthSchema } from '../services/text-length';
 import { buildBranchGraph, branchGraphOutputSchema, branchGraphNodeLimit } from './branch-graph';
 import { consumeDraft } from './consume-draft';
 import { analyzeScriptGraph } from './script-graph';
@@ -74,6 +76,7 @@ export function createDeliverInteractiveScriptTool(
           .max(1024)
           .optional()
           .describe('完整剧本草稿的文件路径，读取后执行相同的校验与交付'),
+        targetLength: targetLengthSchema.optional().describe('用户提过字数要求时填写，结果会给出实测字数与要求的差距'),
       })
       .refine(
         input => (input.script !== undefined) !== (input.sourcePath !== undefined),
@@ -89,9 +92,11 @@ export function createDeliverInteractiveScriptTool(
         file: z.object({ id: z.string(), name: z.string(), path: z.string() }),
         graph: branchGraphOutputSchema,
         changes: z.string().optional(),
+        length: z.string(),
+        punctuation: z.string().optional(),
       }),
     ]),
-    execute: async ({ path, script: inlineScript, sourcePath }, context) => {
+    execute: async ({ path, script: inlineScript, sourcePath, targetLength }, context) => {
       const { userId } = toolIdentity(context);
       const script = scriptContent.parse(
         sourcePath !== undefined ? (await files.read(userId, sourcePath)).toString('utf8') : inlineScript,
@@ -124,17 +129,20 @@ export function createDeliverInteractiveScriptTool(
         'previousText' in stored && typeof stored.previousText === 'string' ? stored.previousText : undefined;
       const changes =
         previous === undefined ? undefined : formatLineChanges(summarizeLineChanges(previous, script + '\n'));
+      const punctuation = formatPunctuation(script);
       return {
         delivered: true as const,
         file: { id: stored.id ?? creatorFileId(stored.path, stored.updatedAt), name: stored.name, path: stored.path },
         graph,
         ...(changes ? { changes } : {}),
+        length: formatTextLength(measureText(script), targetLength),
+        ...(punctuation ? { punctuation } : {}),
       };
     },
     toModelOutput: output => ({
       type: 'text',
       value: output.delivered
-        ? `剧本已保存：${output.file.path}。分支图已展示给用户。${output.changes ? '\n' + output.changes : ''}`
+        ? `剧本已保存：${output.file.path}。分支图已展示给用户。${output.changes ? '\n' + output.changes : ''}\n${output.length}${output.punctuation ? '\n' + output.punctuation : ''}`
         : JSON.stringify(output.issues),
     }),
   });

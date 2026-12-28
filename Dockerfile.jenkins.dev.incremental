@@ -1,0 +1,150 @@
+# syntax=altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/dockerfile-frontend:1.7
+
+ARG NODE_IMAGE=altstory-registry.cn-beijing.cr.aliyuncs.com/altflow/node:24.22.3-bookworm-slim
+
+FROM ${NODE_IMAGE} AS pnpm-base
+
+ENV COREPACK_HOME=/opt/corepack
+WORKDIR /opt/mastra
+
+RUN npm install --global --no-audit --no-fund --registry=https://registry.npmjs.org/ pnpm@11.21.0
+
+FROM pnpm-base AS turbo-base
+
+ENV ALTFLOW_TURBO_BIN=/usr/local/bin/turbo NODE_PATH=/usr/local/lib/node_modules
+RUN npm install --global --no-audit --no-fund --registry=https://registry.npmjs.org/ turbo@2.11.10 yaml@2.9.1
+
+FROM turbo-base AS pruner
+
+COPY . .
+
+RUN node --test --test-concurrency=1 scripts/prepare-jenkins-agent-dev.test.cjs scripts/jenkins-agent-dev-cache.test.cjs \
+    && node scripts/prepare-jenkins-agent-dev.cjs prepare /opt/mastra \
+    && node scripts/prepare-jenkins-agent-dev.cjs prune /opt/mastra
+
+RUN <<'SH'
+set -eu
+node <<'JS'
+const fs = require('node:fs');
+const file = 'out/json/apps/altflow/package.json';
+const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+delete manifest.scripts.test;
+delete manifest.scripts['test:tools'];
+fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n');
+
+JS
+mv out/full/apps/altflow out/altflow-app
+SH
+
+FROM pnpm-base AS dependency-fetch
+
+ENV CI=true
+COPY --from=pruner /opt/mastra/out/json/pnpm-lock.yaml /opt/mastra/out/json/pnpm-workspace.yaml ./
+COPY --from=pruner /opt/mastra/out/json/patches/ ./patches/
+COPY --from=pruner /opt/mastra/scripts/fetch-jenkins-agent-dev-dependencies.cjs ./scripts/fetch-jenkins-agent-dev-dependencies.cjs
+
+RUN --mount=type=cache,id=altflow-jenkins-dev-download-store-v11,target=/pnpm/download-cache,sharing=locked \
+    --mount=type=cache,id=altflow-jenkins-dev-download-metadata,target=/root/.cache/pnpm,sharing=locked \
+    node scripts/fetch-jenkins-agent-dev-dependencies.cjs /pnpm/download-cache /root/.cache/pnpm /pnpm/store /pnpm/metadata
+
+FROM turbo-base AS workspace-build
+
+ENV COREPACK_HOME=/opt/corepack \
+    ALTFLOW_RUNTIME_ROOT=/tmp/altflow-agent-runtime \
+    CI=true
+WORKDIR /opt/mastra
+
+COPY --from=pruner /opt/mastra/out/json/ ./
+
+RUN --mount=type=bind,from=dependency-fetch,source=/pnpm/store,target=/pnpm/store,rw \
+    --mount=type=bind,from=dependency-fetch,source=/pnpm/metadata,target=/root/.cache/pnpm,rw \
+    grep -q '^enableGlobalVirtualStore: true$' pnpm-workspace.yaml \
+    && sed -i 's/^enableGlobalVirtualStore: true$/enableGlobalVirtualStore: false/' pnpm-workspace.yaml \
+    && pnpm install \
+      --filter '@internal/altflow...' \
+      --filter . \
+      --filter '@internal/core' \
+      --filter '@internal/llm-recorder' \
+      --filter '@internal/find-workspaces' \
+      --filter '@internal/ai-sdk-v4' \
+      --filter '@internal/external-types' \
+      --filter '@internal/ai-sdk-v5' \
+      --filter '@internal/ai-v7' \
+      --filter '@internal/ai-v6' \
+      --store-dir=/pnpm/store --offline --frozen-lockfile --registry=https://registry.npmjs.org/ --child-concurrency=1 \
+      --config.enable-global-virtual-store=false
+
+COPY --from=pruner /opt/mastra/out/full/ ./
+RUN sed -i 's/^enableGlobalVirtualStore: true$/enableGlobalVirtualStore: false/' pnpm-workspace.yaml \
+    && grep -q '^enableGlobalVirtualStore: false$' pnpm-workspace.yaml
+COPY --from=pruner /opt/mastra/tsconfig*.json ./
+COPY --from=pruner /opt/mastra/LICENSE.md ./LICENSE.md
+COPY --from=pruner /opt/mastra/packages/_vendored/oidc-stub.ts ./packages/_vendored/oidc-stub.ts
+COPY --from=pruner /opt/mastra/scripts/commonjs-tsc-fixer.js ./scripts/commonjs-tsc-fixer.js
+COPY --from=pruner /opt/mastra/scripts/check-studio-i18n.mjs ./scripts/check-studio-i18n.mjs
+COPY --from=pruner /opt/mastra/scripts/generate-package-docs.ts ./scripts/generate-package-docs.ts
+COPY --from=pruner /opt/mastra/scripts/package-docs-source-map.ts ./scripts/package-docs-source-map.ts
+COPY --from=pruner /opt/mastra/scripts/altflow-agent-entrypoint.sh ./scripts/altflow-agent-entrypoint.sh
+COPY --from=pruner /opt/mastra/out/altflow-app/scripts/build-deps.mjs ./apps/altflow/scripts/build-deps.mjs
+COPY --from=pruner /opt/mastra/scripts/prepare-jenkins-agent-dev.cjs ./scripts/prepare-jenkins-agent-dev.cjs
+
+# 在临时 pnpm store 挂载之外验证 CLI 依赖。
+RUN node --input-type=module -e "import { createRequire } from 'node:module'; createRequire('/opt/mastra/packages/cli/package.json').resolve('openapi-fetch')"
+
+# 安装后再打开运行时构建开关，保持依赖层可复用。
+ENV ALTFLOW_AGENT_RUNTIME_BUILD=1 NODE_OPTIONS=--max-old-space-size=3072
+
+RUN printf '\nverifyDepsBeforeRun: false\n' >> pnpm-workspace.yaml
+RUN --network=none --mount=type=cache,id=altflow-jenkins-dev-turbo-cache,target=/opt/mastra/.turbo \
+    node apps/altflow/scripts/build-deps.mjs --dry-run > /tmp/jenkins-agent-dev-plan.json \
+    && node scripts/prepare-jenkins-agent-dev.cjs plan /tmp/jenkins-agent-dev-plan.json \
+    && node apps/altflow/scripts/build-deps.mjs
+
+RUN node packages/cli/dist-agent/agent-build.js --check
+
+FROM workspace-build AS slim
+
+COPY apps/altflow/scripts/build-flow-runtime.mjs ./apps/altflow/scripts/
+RUN cd apps/altflow && node --import tsx scripts/build-flow-runtime.mjs
+
+RUN --mount=type=bind,from=dependency-fetch,source=/pnpm/store,target=/pnpm/store,rw \
+    --mount=type=bind,from=dependency-fetch,source=/pnpm/metadata,target=/root/.cache/pnpm,rw \
+    printf '\ninjectWorkspacePackages: true\n' >> pnpm-workspace.yaml \
+    && pnpm --filter @internal/altflow deploy --prod --registry=https://registry.npmjs.org/ --store-dir=/pnpm/store \
+      --config.enable-global-virtual-store=false /opt/slim/apps/altflow \
+    && cp -a apps/altflow/.mastra /opt/slim/apps/altflow/.mastra
+
+RUN find /opt/slim -type d -path '*/prebuilds/darwin-*' -prune -exec rm -rf {} +
+
+FROM ${NODE_IMAGE} AS dev-deps-release
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fonts-wqy-microhei fonts-liberation \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV NODE_ENV=production \
+    ALTFLOW_RUNTIME_ROOT=/var/lib/altflow \
+    STUDIO_PORT=4111
+
+WORKDIR /opt/mastra/apps/altflow
+COPY --from=slim /opt/slim/apps/altflow/node_modules ./node_modules
+COPY --from=slim /opt/slim/apps/altflow/.mastra/output ./.mastra/output
+COPY --from=pruner /opt/mastra/migrations/002_trace_archive.sql /opt/mastra/migrations/002_trace_archive.sql
+
+RUN mkdir -p /var/lib/altflow \
+    && chown -R 1000:1000 /var/lib/altflow
+
+USER 1000:1000
+RUN node --import tsx --input-type=module -e "await import('./.mastra/output/server.mjs'); await import('@mastra/core/evals/scoreTraces')"
+EXPOSE 4111
+HEALTHCHECK --interval=20s --timeout=5s --start-period=15m --retries=3 \
+    CMD node -e "fetch('http://127.0.0.1:4111/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+ENTRYPOINT ["/bin/sh", "/opt/mastra/scripts/altflow-agent-entrypoint.sh"]
+
+FROM dev-deps-release AS runtime
+COPY --link --chown=1000:1000 apps/altflow/ /opt/mastra/apps/altflow/
+COPY --link --chown=1000:1000 scripts/altflow-agent-entrypoint.sh /opt/mastra/scripts/altflow-agent-entrypoint.sh
+ARG RELEASE_SHA=unknown
+ARG RUNTIME_KEY=unknown
+LABEL org.opencontainers.image.revision=${RELEASE_SHA} cn.altflow.runtime-key=${RUNTIME_KEY}
