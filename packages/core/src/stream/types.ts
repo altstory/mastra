@@ -1377,6 +1377,8 @@ export type MastraModelOutputOptions<OUTPUT = undefined> = {
    * running output processors on the error once recovery has been ruled out.
    */
   deferErrorChunks?: boolean;
+  /** Processor retries that led to this model call, passed to output stream processors as `retryCount`. */
+  processorRetryCount?: number;
   returnScorerData?: boolean;
   /** Loads response messages the run pruned from its message list (kept there by id only) for scorer data. */
   loadStoredMessages?: StoredMessageLoader;
@@ -1388,6 +1390,8 @@ export type MastraModelOutputOptions<OUTPUT = undefined> = {
   beforeDeadlineSave?: () => Promise<boolean | void>;
   /** @internal Runs when an output processor trips during the total-deadline pass. */
   onDeadlineTripwire?: (turn: MessageList) => Promise<void>;
+  /** @internal Wraps the output processors that run once the model is done. They also save the reply. */
+  whileSavingReply?: <T>(save: () => Promise<T>) => Promise<T>;
   /** The run's abort signal, forwarded to output processors. */
   abortSignal?: AbortSignal;
   transportRef?: StreamTransportRef;

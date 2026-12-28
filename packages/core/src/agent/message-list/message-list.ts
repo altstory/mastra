@@ -605,6 +605,7 @@ export class MessageList {
       providerOptions: signal.providerOptions,
       createdAt,
       acceptedAt,
+      queuedRunId: signal.queuedRunId,
     };
     const signalForTranscript =
       signal.type === 'state'
@@ -973,7 +974,7 @@ export class MessageList {
       },
       input: {
         db: (): MastraDBMessage[] => {
-          const userMessages = Array.from(this.stateManager.getUserMessages());
+          const userMessages = this.messages.filter(m => this.stateManager.isUserMessage(m));
           this.messages = this.messages.filter(m => !this.stateManager.isUserMessage(m));
           this.stateManager.clearUserMessages();
           if (userMessages.length > 0) {
@@ -988,7 +989,7 @@ export class MessageList {
       },
       response: {
         db: () => {
-          const responseMessages = Array.from(this.stateManager.getResponseMessages());
+          const responseMessages = this.messages.filter(m => this.stateManager.isResponseMessage(m));
           this.messages = this.messages.filter(m => !this.stateManager.isResponseMessage(m));
           this.stateManager.clearResponseMessages();
           if (responseMessages.length > 0) {

@@ -1850,6 +1850,8 @@ export const LIST_MESSAGES_ROUTE = createRoute({
           });
           return {
             ...result,
+            // `include` finds messages by ID, also ones still queued for a turn. Those carry what the turn runs with.
+            messages: result.messages.filter(message => !message.threadId?.startsWith('mastra-queue:')),
             uiMessages: null,
           };
         }
@@ -2131,7 +2133,7 @@ export const SAVE_MESSAGES_ROUTE = createRoute({
 
       const result = await persistGeneratedMessages(
         memory,
-        { messages: processedMessages as any, memoryConfig: {} },
+        { messages: processedMessages as any, memoryConfig: {}, generatedTimestampSource: 'server' },
         generatedMessageIds,
       );
       return result;
