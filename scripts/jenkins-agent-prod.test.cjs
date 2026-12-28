@@ -209,7 +209,7 @@ const root=process.env.FIXTURE_ROOT; const statePath=path.join(root,'docker.json
 const s=JSON.parse(fs.readFileSync(statePath)); const [tool,...a]=process.argv.slice(2);
 const out=x=>process.stdout.write(typeof x==='string'?x+'\\n':JSON.stringify(x)+'\\n');
 const save=()=>fs.writeFileSync(statePath,JSON.stringify(s));
-const fail=()=>{process.stderr.write(('x'.repeat(s.largeError?100000:0))+'fixture failure never-log-this short-token=abc\\n');save(); process.exit(71);};
+const fail=()=>{process.stderr.write(('x'.repeat(s.largeError?100000:0))+'fixture failure never-log-this short-token=abc\\n',()=>{save();process.exit(71);});};
 const repo=${JSON.stringify(imageRepository)}, newId=${JSON.stringify(newId)};
 const findImage=ref=>s.images[ref]||Object.values(s.images).find(i=>(i.RepoTags||[]).includes(ref)||(i.RepoDigests||[]).includes(ref));
 const nodeRun=(app,args,input)=>{
