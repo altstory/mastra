@@ -1,7 +1,6 @@
 export const en = {
   'Worked by {agent}': 'Worked by {agent}',
   'Save and continue': 'Save and continue',
-  Decline: 'Decline',
   "Couldn't save the credential": "Couldn't save the credential",
   'The agent never sees it.': 'The agent never sees it.',
   'Only sent to': 'Only sent to',

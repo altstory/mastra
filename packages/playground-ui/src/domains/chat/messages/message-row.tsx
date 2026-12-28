@@ -6,7 +6,7 @@ import { ToolCallEffects } from '@/domains/chat/tools/tool-call-effects';
 import { ToolCard } from '@/domains/chat/tools/tool-card';
 import type { ToolCardProps } from '@/domains/chat/tools/tool-card';
 
-export type MessageRowProps = Omit<MessageRowViewProps, 'renderToolCard' | 'renderToolEffects' | 'readOnly'>;
+export type MessageRowProps = Omit<MessageRowViewProps, 'renderToolCard' | 'renderToolEffects'>;
 
 const renderLiveToolCard = (props: ToolCardProps) => <ToolCard {...props} />;
 const renderLiveToolEffects = (call: ToolPartFields) => <ToolCallEffects {...call} />;

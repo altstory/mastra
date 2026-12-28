@@ -3,7 +3,6 @@ import type { en } from './en';
 export const zh = {
   'Worked by {agent}': '由 {agent} 处理',
   'Save and continue': '保存并继续',
-  Decline: '拒绝',
   "Couldn't save the credential": '无法保存凭据',
   'The agent never sees it.': '智能体无法查看凭据。',
   'Only sent to': '仅发送到',
