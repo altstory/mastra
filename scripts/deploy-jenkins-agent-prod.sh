@@ -8,7 +8,7 @@ action="${1:?需要 action}" release="${2:?需要 release}" image="${3:?需要�
 app="${ALTFLOW_PROD_APP_DIR:-/apps/altflow}"
 nginx_link="${ALTFLOW_PROD_NGINX_FILE:-/etc/nginx/sites-enabled/harness.altflow.cn}"
 health_timeout="${ALTFLOW_PROD_HEALTH_TIMEOUT:-1200}"
-drain_timeout="${ALTFLOW_PROD_DRAIN_TIMEOUT:-180}"
+stop_timeout="${ALTFLOW_PROD_STOP_TIMEOUT:-45}"
 # 工作目录尚未建立，不能使用后面的 fail；此处仅报告固定字段名，不回显输入值。
 validation_error() {
   printf 'Prod 远端预检失败：%s。\n' "$1" >&2
@@ -17,9 +17,9 @@ validation_error() {
 [[ "$release" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]{0,95}$ ]] || validation_error 'release 发布编号格式不符合规则'
 [[ "$image" == "$repository"@sha256:* && "${image##*@sha256:}" =~ ^[a-f0-9]{64}$ ]] || validation_error 'image 必须为 Prod 应用仓库的固定 digest'
 [[ "$health_timeout" =~ ^[0-9]+$ ]] || validation_error 'ALTFLOW_PROD_HEALTH_TIMEOUT 必须为整数'
-[[ "$drain_timeout" =~ ^[0-9]+$ ]] || validation_error 'ALTFLOW_PROD_DRAIN_TIMEOUT 必须为整数'
+[[ "$stop_timeout" =~ ^[0-9]+$ ]] || validation_error 'ALTFLOW_PROD_STOP_TIMEOUT 必须为整数'
 (( health_timeout >= 1 && health_timeout <= 1800 )) 2>/dev/null || validation_error 'ALTFLOW_PROD_HEALTH_TIMEOUT 超出允许范围'
-(( drain_timeout >= 1 && drain_timeout <= 600 )) 2>/dev/null || validation_error 'ALTFLOW_PROD_DRAIN_TIMEOUT 超出允许范围'
+(( stop_timeout >= 31 && stop_timeout <= 900 )) 2>/dev/null || validation_error 'ALTFLOW_PROD_STOP_TIMEOUT 超出允许范围'
 case "$action" in preflight|prepare|bootstrap|publish|content-ready|rollout|verify|finalize|abort) ;; *) validation_error 'action 不属于支持的部署动作' ;; esac
 [[ -z "$service" || "$service" == agent-1 || "$service" == agent-2 ]] || validation_error 'service 不属于支持的 Compose 服务'
 for tool in jq flock curl ss nginx docker readlink; do
@@ -397,18 +397,9 @@ drain() {
     inside && /\}/ { inside=0 }
   ' "$nginx_file" > "$state/pending.drained"
   install_nginx "$state/pending.drained"
-  local deadline connections
-  deadline=$(( $(date +%s) + drain_timeout ))
-  while true; do
-    connections="$(safe ss -Htn state established '(' sport = ":$port" ')')"
-    if [[ -z "$connections" ]]; then
-      sleep 2
-      connections="$(safe ss -Htn state established '(' sport = ":$port" ')')"
-      [[ -n "$connections" ]] || return 0
-    fi
-    (( $(date +%s) < deadline )) || { fail "$service 摘流超时，尚未修改容器"; return 1; }
-    sleep 2
-  done
+  # 页面会保留长期存在的会话订阅。等待它们自然断开会让发布永远不会结束；
+  # 新 worker 接管后由应用接收 SIGTERM，主动关闭订阅并排空在途请求。
+  sleep 2
 }
 bootstrap() { rollout; }
 rollout() {
@@ -443,6 +434,7 @@ rollout() {
   active=1
   drain
   changed=1
+  compose stop --timeout "$stop_timeout" "$service" >/dev/null
   set_image "$override" "$service" "$target_image" "$new_id"
   compose up -d --no-deps --no-build --pull never --force-recreate "$service" >/dev/null
   wait_healthy "$service" "$new_id"

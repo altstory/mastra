@@ -76,6 +76,8 @@ Turbo 的 `globalEnv` 包含此开关，使其传入子任务并参与缓存键�
 
 Agent 收到停止信号时主动断开会话订阅，让正在生成内容的请求继续完成，再关闭存储。会话订阅只接收后续消息，主动断开不会取消后台任务。新订阅在停机阶段返回 503，由客户端重连。
 
+正式 Jenkins 发布不等待长期会话订阅自然断开。Nginx 先摘掉目标副本，新 worker 接管配置后，编排脚本向旧容器发送应用支持的停止信号；应用关闭会话订阅并排空在途请求，客户端重连到另一台副本。`deploy-jenkins-agent-prod.sh` 的 `docker compose stop --timeout` 默认等待 45 秒，可用 `ALTFLOW_PROD_STOP_TIMEOUT` 调整为 31–900 秒，高于应用 30 秒的强制退出上限。
+
 `deploy-altflow-agent.sh` 停旧容器时默认等待 120 秒，可用 `ALTFLOW_AGENT_STOP_TIMEOUT` 调整。追踪库（`data/observability.duckdb`）关闭时要合并日志，等待过短会被强杀在半途，留下下次打不开的日志文件。
 
 容器默认带 `--memory 6g`，可用 `ALTFLOW_AGENT_MEMORY_LIMIT` 调整。超出部分先用宿主机 swap。追踪库合并大日志时的内存用量不受 `ALTFLOW_TRACE_MEMORY_LIMIT` 约束，上限设得过低会让容器在合并时被杀。

@@ -200,7 +200,7 @@ fi
             ALTFLOW_PROD_APP_DIR: root.replaceAll('\\', '/'),
             ALTFLOW_PROD_NGINX_FILE: path.join(root, 'nginx.conf').replaceAll('\\', '/'),
             ALTFLOW_PROD_HEALTH_TIMEOUT: '6',
-            ALTFLOW_PROD_DRAIN_TIMEOUT: '6',
+            ALTFLOW_PROD_STOP_TIMEOUT: '45',
           },
         },
       );
@@ -238,6 +238,10 @@ else if(tool==='docker'){
     const overridePath=path.join(root,'compose.override.yaml');
     if(fs.existsSync(overridePath)){const o=JSON.parse(fs.readFileSync(overridePath));for(const [k,v]of Object.entries(o.services)){const volumes=new Map(config.services[k].volumes.map(v=>[v.target,v]));for(const volume of v.volumes||[])volumes.set(volume.target,volume);Object.assign(config.services[k],v,{volumes:[...volumes.values()]});}}
     if(a.includes('config'))out(config);
+    else if(a.includes('stop')){
+      s.events.push({tool:'stop',service:a.at(-1),args:a,nginx:fs.readFileSync(path.join(root,'nginx.conf'),'utf8')});
+      if(s.stopFailure)fail();
+    }
     else if(a.includes('up')){
       const service=a.at(-1),v=config.services[service],i=findImage(v.image);if(!i)throw Error('image missing');
       s.events.push({tool:'up',service,image:i.Id,nginx:fs.readFileSync(path.join(root,'nginx.conf'),'utf8'),args:a});
@@ -481,15 +485,37 @@ for (const failure of ['badNew', 'failUp']) {
   });
 }
 
-test('存在长连接时摘流超时，拒绝重建并恢复原 Nginx', t => {
+test('存在长期会话订阅时交应用优雅停机，不等待连接自然断开', t => {
   const f = fixture(t);
   prepare(f);
   f.update(s => {
     s.busy = true;
   });
-  assert.notEqual(f.run('rollout', 'agent-1').status, 0);
-  assert.ok(!f.read().events.some(e => e.tool === 'up'));
+  success(f.run('rollout', 'agent-1'));
+  const stop = f.read().events.find(e => e.tool === 'stop');
+  const up = f.read().events.find(e => e.tool === 'up');
+  assert.ok(stop && up);
+  assert.equal(stop.service, 'agent-1');
+  assert.ok(stop.args.includes('--timeout') && stop.args.includes('45'));
+  assert.ok(stop.nginx.includes('127.0.0.1:4111 max_fails=3 fail_timeout=10s down;'));
+  assert.ok(up.nginx.includes('127.0.0.1:4111 max_fails=3 fail_timeout=10s down;'));
+  assert.ok(
+    f.read().events.findIndex(e => e.tool === 'stop') < f.read().events.findIndex(e => e.tool === 'up'),
+  );
+  assert.equal(f.read().containers['altflow-agent'].Image, newId);
   assert.equal(fs.readFileSync(path.join(f.root, 'nginx.conf'), 'utf8'), nginxConfig);
+});
+
+test('应用优雅停机失败时恢复流量且不启动新镜像', t => {
+  const f = fixture(t);
+  prepare(f);
+  f.update(s => {
+    s.stopFailure = true;
+  });
+  assert.notEqual(f.run('rollout', 'agent-1').status, 0);
+  assert.equal(f.read().containers['altflow-agent'].Image, oldId);
+  assert.equal(fs.readFileSync(path.join(f.root, 'nginx.conf'), 'utf8'), nginxConfig);
+  assert.ok(!f.read().events.some(e => e.tool === 'up' && e.image === newId));
 });
 
 test('容器读取失败不会被当成健康；失败前不覆盖已有配置', t => {
@@ -731,12 +757,13 @@ test('远端参数校验报告具体字段，不输出输入值或执行部署',
     ],
     [
       ['preflight', 'release-1', image],
-      { ALTFLOW_PROD_DRAIN_TIMEOUT: 'sensitive-drain' },
-      'ALTFLOW_PROD_DRAIN_TIMEOUT',
-      'sensitive-drain',
+      { ALTFLOW_PROD_STOP_TIMEOUT: 'sensitive-stop' },
+      'ALTFLOW_PROD_STOP_TIMEOUT',
+      'sensitive-stop',
     ],
     [['preflight', 'release-1', image], { ALTFLOW_PROD_HEALTH_TIMEOUT: '1801' }, 'ALTFLOW_PROD_HEALTH_TIMEOUT', '1801'],
-    [['preflight', 'release-1', image], { ALTFLOW_PROD_DRAIN_TIMEOUT: '601' }, 'ALTFLOW_PROD_DRAIN_TIMEOUT', '601'],
+    [['preflight', 'release-1', image], { ALTFLOW_PROD_STOP_TIMEOUT: '30' }, 'ALTFLOW_PROD_STOP_TIMEOUT', '30'],
+    [['preflight', 'release-1', image], { ALTFLOW_PROD_STOP_TIMEOUT: '901' }, 'ALTFLOW_PROD_STOP_TIMEOUT', '901'],
   ];
   for (const [args, extra, field, value] of cases) {
     const f = validationFixture(t);
