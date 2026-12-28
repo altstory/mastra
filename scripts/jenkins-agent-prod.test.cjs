@@ -126,17 +126,25 @@ function fixture(t) {
     );
   }
   fs.writeFileSync(path.join(root, 'boundary.cjs'), boundarySource);
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin);
+  for (const command of ['docker', 'nginx', 'curl', 'ss', 'date']) {
+    fs.writeFileSync(
+      path.join(bin, command),
+      '#!/usr/bin/env bash\nexec node "$FIXTURE_ROOT/boundary.cjs" ' +
+        (command === 'date' ? 'clock' : command) +
+        ' "$@"\n',
+      { mode: 0o755 },
+    );
+  }
+
   fs.writeFileSync(
     path.join(root, 'boundary.sh'),
     `if command -v cygpath >/dev/null; then
   export ALTFLOW_PROD_APP_DIR="$(cygpath -u "$ALTFLOW_PROD_APP_DIR")"
   export ALTFLOW_PROD_NGINX_FILE="$(cygpath -u "$ALTFLOW_PROD_NGINX_FILE")"
 fi
-docker() { node "$FIXTURE_ROOT/boundary.cjs" docker "$@"; }
-nginx() { node "$FIXTURE_ROOT/boundary.cjs" nginx "$@"; }
-curl() { node "$FIXTURE_ROOT/boundary.cjs" curl "$@"; }
-ss() { node "$FIXTURE_ROOT/boundary.cjs" ss "$@"; }
-date() { node "$FIXTURE_ROOT/boundary.cjs" clock; }
+export PATH="$FIXTURE_ROOT/bin:$PATH"
 df() { printf 'Filesystem 1024-blocks Used Available Capacity Mounted\\nfixture 20000000 0 10000000 0%% /\\n'; }
 flock() { return 0; }
 sleep() { :; }

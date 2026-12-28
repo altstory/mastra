@@ -50,9 +50,11 @@ fail() {
 
 # 原始错误只进入有界私有文件；控制台只输出命令名和退出码。
 safe() {
-  local result=0 collector
-  "$@" 2> >(tail -c "$diagnostic_limit" > "$work/command.error") || result=$?
+  local result=0 collector error_fd
+  exec {error_fd}> >(tail -c "$diagnostic_limit" > "$work/command.error")
   collector=$!
+  "$@" 2>&"$error_fd" || result=$?
+  exec {error_fd}>&-
   wait "$collector" || return 1
   if (( result != 0 )); then
     cp -- "$work/command.error" "$work/last-failure.error"
