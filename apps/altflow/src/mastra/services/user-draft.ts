@@ -54,7 +54,10 @@ export function pastedDraft(messages: readonly MastraDBMessage[], range: TextRan
     const lineEnd = text.indexOf('\n', after);
     const prefix = text.slice(lineStart, from);
     const suffix = text.slice(after, lineEnd < 0 ? text.length : lineEnd);
-    const keepPrefix = /^[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*|__|\*|_|~~|\x60)?$/.test(prefix);
+    const heading = /^[ \t]*#{1,6}[ \t]+/.exec(prefix + start);
+    const keepPrefix =
+      /^[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*|__|\*|_|~~|\x60)?$/.test(prefix) ||
+      (heading !== null && prefix.length < heading[0].length);
     const keepSuffix = /^(?:\*\*|__|\*|_|~~|\x60)[ \t]*$/.test(suffix);
     return {
       text: text.slice(keepPrefix ? lineStart : from, keepSuffix ? (lineEnd < 0 ? text.length : lineEnd) : after),
@@ -85,7 +88,7 @@ const headings = (text: string) =>
 export function mergeDraft(
   previous: string | undefined,
   draft: string,
-  options: { replace?: TextRange; allowRemovedSections?: boolean },
+  options: { replace?: TextRange; allowRemovedSections?: boolean; trailingNewline?: boolean },
 ) {
   if (options.replace) {
     if (previous === undefined)
@@ -111,5 +114,5 @@ export function mergeDraft(
         `没有保存：原文件里的 ${missing.slice(0, 10).join('、')}${missing.length > 10 ? ` 等 ${missing.length} 处` : ''} 不在用户贴的稿子里，整份覆盖会丢掉。用户只贴了一部分时，用 replace 指明替换原文件的哪一段；用户确认过要删掉它们，才填 allowRemovedSections。`,
       );
   }
-  return draft + '\n';
+  return draft + (options.trailingNewline === false ? '' : '\n');
 }

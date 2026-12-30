@@ -449,3 +449,33 @@ for (const [body, start, end] of [
     });
   });
 }
+
+test('a heading anchor starting inside its Markdown prefix keeps the full original heading', async t => {
+  await workspace(t, async (files, save) => {
+    const body = '## 门口\n甲：等一下。\n乙：我不走。';
+    const result = await save.execute(
+      { path: 'projects/精确/原稿.md', purpose: 'script', fromUser: { start: '# 门口', end: '乙：我不走。' } },
+      options(user('请保存原稿。\n\n' + body)),
+    );
+    assert.equal(result.saved, true);
+    assert.equal((await files.read('alice', result.path)).toString(), body + '\n');
+  });
+});
+
+test('an explicitly requested file without a final newline ends at the original final character', async t => {
+  await workspace(t, async (files, save) => {
+    const body = '## 门口\n甲：等一下。\n乙：我不走。';
+    const result = await save.execute(
+      {
+        path: 'projects/精确/原稿.md',
+        purpose: 'script',
+        fromUser: { start: '## 门口', end: '乙：我不走。' },
+        trailingNewline: false,
+      },
+      options(user('逐字保存，末尾不要换行。\n\n' + body)),
+    );
+    assert.equal(result.saved, true);
+    assert.equal((await files.read('alice', result.path)).toString(), body);
+    assert.equal(result.endsWithNewline, false);
+  });
+});
