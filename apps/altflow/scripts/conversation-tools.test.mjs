@@ -924,3 +924,106 @@ for (const mode of ['generate', 'stream'])
       if (action === 'delete') await assert.rejects(() => files.run(scope, () => files.read('alice', path)));
       else assert.match((await files.run(scope, () => files.read('alice', path))).toString(), /保留手动新增人物/);
     });
+
+for (const mode of ['generate', 'stream']) {
+  test(mode + ': a failed save survives a different successful save and a completed checklist', async t => {
+    const { ConversationFiles } = await import('../src/mastra/services/conversation-files.ts');
+    const { createSaveProjectDocumentTool } = await import('../src/mastra/tools/save-project-document.ts');
+    const f = await setup(t);
+    const edge = await modelServer(t);
+    const storage = new LibSQLStore({ id: 'check-saves', url: ':memory:' });
+    await storage.init();
+    t.after(() => storage.close());
+    const files = new ConversationFiles(f.store, storage);
+    const scope = { owner: 'alice', root: 'check-saves-' + mode };
+    const policy = conversationToolPolicy();
+    const agent = new Agent({
+      id: 'check-saves',
+      name: 'Check saves',
+      instructions: 'Save both documents.',
+      model: edge.model,
+      memory: new Memory({ storage, options: { generateTitle: false, semanticRecall: false } }),
+      tools: {
+        save_project_document: createSaveProjectDocumentTool(files),
+        task_write: taskWriteTool,
+        task_complete: taskCompleteTool,
+        suggest_replies: suggestRepliesTool,
+      },
+      inputProcessors: [new TaskStateProcessor(), policy, files.processor(async () => scope)],
+      outputProcessors: [policy],
+      defaultOptions: { maxSteps: 12, onIterationComplete: taskFinalization(storage) },
+    });
+    new Mastra({ agents: { agent }, storage, logger: false });
+    const task = { id: 'both', content: '保存正文和总览', status: 'pending', activeForm: '保存两份文件' };
+    const save = (title, args) => ({
+      calls: [
+        {
+          name: 'save_project_document',
+          args: { path: '/projects/雨夜/' + title + '.md', purpose: 'document', ...args },
+        },
+      ],
+    });
+    const manuscript = '走廊里没人。甲推开门。';
+    if (mode === 'stream') edge.responses.push({ calls: [{ name: 'task_write', args: { tasks: [task] } }] });
+    edge.responses.push(
+      save('正文', { fromUser: { start: '走廊里没人。', end: '甲转身离开。' } }),
+      save('总览', { content: '第一集' }),
+    );
+    if (mode === 'stream') edge.responses.push({ calls: [{ name: 'task_complete', args: { id: 'both' } }] });
+    edge.responses.push(
+      { text: '已全部保存。' },
+      save('正文', { fromUser: { start: '走廊里没人。', end: '甲推开门。' } }),
+      { text: '已补存正文。' },
+    );
+    const options = runOptions(scope.root);
+    const result = await agent[mode]('保存正文和总览。正文如下。\n' + manuscript, options);
+    if (mode === 'stream') await result.consumeStream();
+    const saved = await files.run(scope, () => files.list('alice'));
+    assert.deepEqual(saved.map(file => file.name).sort(), ['00-总览.md', '01-正文.md']);
+    assert.equal(
+      (await files.run(scope, () => files.read('alice', '/projects/雨夜/01-正文.md'))).toString(),
+      manuscript + '\n',
+    );
+    assert.equal(edge.requests.length, mode === 'stream' ? 7 : 5);
+    const count = edge.requests.length;
+    await agent.generate('换个话题。', options);
+    assert.equal(edge.requests.length, count + 1);
+  });
+}
+
+test('an ambiguous edit must be relocated before the Agent can finish', async t => {
+  const f = await setup(t);
+  const edge = await modelServer(t);
+  const path = '/scene.md';
+  await f.store.write('alice', path, Buffer.from('甲：开门。\n乙：开门。'));
+  const storage = new LibSQLStore({ id: 'relocate', url: ':memory:' });
+  await storage.init();
+  t.after(() => storage.close());
+  const agent = new Agent({
+    id: 'relocate',
+    name: 'Editor',
+    model: edge.model,
+    instructions: 'Edit only one line.',
+    memory: new Memory({ storage, options: { generateTitle: false, semanticRecall: false } }),
+    workspace: new Workspace({ filesystem: new UserFilesystem(f.store, 'alice') }),
+    inputProcessors: [conversationToolPolicy()],
+    defaultOptions: { maxSteps: 8, onIterationComplete: taskFinalization(storage) },
+  });
+  new Mastra({ agents: { agent }, storage, logger: false });
+  const read = { calls: [{ name: 'mastra_workspace_read_file', args: { path } }] };
+  const edit = (old_string, new_string) => ({
+    calls: [{ name: 'mastra_workspace_edit_file', args: { path, old_string, new_string } }],
+  });
+  edge.responses.push(
+    read,
+    edit('开门。', '别开门。'),
+    edit('甲：', '甲（低声）：'),
+    { text: '已修改。' },
+    read,
+    edit('乙：开门。', '乙：别开门。'),
+    { text: '已改乙。' },
+  );
+  await agent.generate('甲低声说话，只改乙的台词。', runOptions('relocate'));
+  assert.equal((await f.store.read('alice', path)).toString(), '甲（低声）：开门。\n乙：别开门。');
+  assert.equal(edge.requests.length, 7);
+});

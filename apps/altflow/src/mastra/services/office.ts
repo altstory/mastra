@@ -1,15 +1,15 @@
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { randomUUID } from 'node:crypto';
 import { extname, join } from 'node:path';
 import { createConverter } from '@deepseek-ai/libreoffice-kit';
 import { FileStorageError } from '../file-storage-error';
 import type { UserStorage } from '../user-storage';
-import { decodePlainText, isPlainTextDocument } from './plain-text';
-import { extractDocumentText } from './office-text';
 import { htmlDocumentText, looksLikeHtml } from './html-text';
+import { extractDocumentText } from './office-text';
 import { PDF_TEXT_MAX_BYTES } from './pdf-text';
 import type { createPdfTextReader } from './pdf-text';
+import { decodePlainText, isPlainTextDocument } from './plain-text';
 
 export const isOfficeDocument = (path: string) => /\.(docx?|odt|xlsx?|ods|pptx?|odp|pdf)$/i.test(path);
 
@@ -159,7 +159,7 @@ export class OfficeReader {
       const outputRoot = '/outputs/office/' + randomUUID();
       const stem = name.slice(0, -extension.length).slice(0, 160);
       const pending: { local: string; path: string }[] = [];
-      const written: string[] = [];
+      const written: { path: string; updatedAt: string }[] = [];
       try {
         if (operation === 'render') {
           const result = await converter.renderImages(
@@ -192,16 +192,19 @@ export class OfficeReader {
         const files = [];
         for (const file of pending) {
           signal?.throwIfAborted();
-          const stored = await this.storage.write(owner, file.path, await readFile(file.local), {
+          const bytes = await readFile(file.local);
+          const stored = await this.storage.write(owner, file.path, bytes, {
             overwrite: false,
             mimeType: officeMimeType(extname(file.path)),
           });
-          written.push(stored.path);
+          written.push(stored);
+          if (!(await this.storage.read(owner, stored.path)).equals(bytes))
+            throw new FileStorageError('导出文件回读不一致，请重新导出', 503);
           files.push(stored);
         }
         return { files };
       } catch (error) {
-        await Promise.allSettled(written.map(path => this.storage.remove(owner, path)));
+        await Promise.allSettled(written.map(file => this.storage.remove(owner, file.path, new Date(file.updatedAt))));
         throw error;
       } finally {
         await converter.dispose();

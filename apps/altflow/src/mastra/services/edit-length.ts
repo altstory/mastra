@@ -5,6 +5,7 @@ import type { ConversationFiles } from './conversation-files';
 import { formatPunctuation } from './punctuation';
 import { formatMissingLines, summarizeLineChanges } from './text-change-summary';
 import { formatTextLength, measureText } from './text-length';
+import { editSucceeded } from './work-results';
 
 const userSchema = z.object({ id: z.string().min(1) });
 const inputSchema = z.object({ path: z.string().regex(/\.(?:md|markdown|txt)$/i) });
@@ -50,7 +51,7 @@ export function editLengthProcessor(files: Pick<ConversationFiles, 'read'>) {
               baselines.set(path, baseline);
             }
             const output: unknown = await execute.apply(tool, input);
-            if (typeof output !== 'string' || !/^Replaced \d+ occurrence/.test(output)) return output;
+            if (!editSucceeded(output)) return output;
             // The edit is already saved; a missing count must not look like a failed edit.
             const text = await read(path);
             if (text === undefined) return output;

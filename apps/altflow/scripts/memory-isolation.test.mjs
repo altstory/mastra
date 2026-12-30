@@ -581,7 +581,14 @@ test('concurrent corrections cannot silently overwrite another conversation’s 
   }
 });
 
-test('a product author can look back at this conversation, but not at another one or at reference pages', async t => {
+for (const mode of ['dsh', 'mastra']) {
+  test(
+    mode + ': a product author can look back at this conversation, but not at another one or at reference pages',
+    t => checkConversationRecall(t, mode),
+  );
+}
+
+async function checkConversationRecall(t, mode) {
   const dir = await mkdtemp(join(tmpdir(), 'altflow-current-recall-'));
   const storage = new LibSQLStore({ id: 'current-recall', url: `file:${join(dir, 'memory.db')}` });
   t.after(async () => {
@@ -591,7 +598,7 @@ test('a product author can look back at this conversation, but not at another on
   await storage.init();
   const store = await storage.getStore('memory');
   const edge = await modelServer(t);
-  const { contextOptions } = configureContextMemory({ gateway: {}, storage, model: 'fixture/model', mode: 'mastra' });
+  const { contextOptions } = configureContextMemory({ gateway: {}, storage, model: 'fixture/model', mode });
   const agent = new Agent({
     id: 'creator-agent',
     name: 'Creator',
@@ -690,4 +697,4 @@ test('a product author can look back at this conversation, but not at another on
   const threads = await recall({ mode: 'threads' });
   assert.match(threads, /title of current-thread/);
   assert.doesNotMatch(threads, /other-thread/);
-});
+}

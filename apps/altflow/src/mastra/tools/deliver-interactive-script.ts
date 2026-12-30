@@ -59,7 +59,7 @@ export const interactiveScriptFormat = `## **EP01 雨夜来客**
 const scriptContent = z.string().trim().min(1).max(200_000);
 
 export function createDeliverInteractiveScriptTool(
-  files: Pick<ConversationFiles, 'saveProjectDocument' | 'read' | 'remove'> &
+  files: Pick<ConversationFiles, 'saveProjectDocument' | 'snapshot' | 'remove'> &
     Partial<Pick<ConversationFiles, 'setPurpose'>>,
 ) {
   return createTool({
@@ -85,6 +85,9 @@ export function createDeliverInteractiveScriptTool(
     outputSchema: z.discriminatedUnion('delivered', [
       z.object({
         delivered: z.literal(false),
+        saved: z.literal(true).optional(),
+        verified: z.literal(false).optional(),
+        path: z.string().optional(),
         issues: z.array(z.object({ rule: z.string(), message: z.string(), lineNumber: z.number() })),
       }),
       z.object({
@@ -98,9 +101,9 @@ export function createDeliverInteractiveScriptTool(
     ]),
     execute: async ({ path, script: inlineScript, sourcePath, targetLength }, context) => {
       const { userId } = toolIdentity(context);
-      const script = scriptContent.parse(
-        sourcePath !== undefined ? (await files.read(userId, sourcePath)).toString('utf8') : inlineScript,
-      );
+      const draft = sourcePath !== undefined ? await files.snapshot(userId, sourcePath) : undefined;
+      const source = draft?.file;
+      const script = scriptContent.parse(draft?.data.toString('utf8') ?? inlineScript);
       const checked = validateScriptFormat(script, { production: true });
       if (!checked.valid) return { delivered: false as const, issues: checked.issues };
       if (!checked.stats.interactions || checked.stats.scenes > branchGraphNodeLimit) {
@@ -123,8 +126,23 @@ export function createDeliverInteractiveScriptTool(
         };
       const graph = buildBranchGraph(script);
       const stored = await files.saveProjectDocument(userId, path, Buffer.from(script + '\n'));
+      if (!stored.verified)
+        return {
+          delivered: false as const,
+          saved: true as const,
+          verified: false as const,
+          path: stored.path,
+          issues: [
+            {
+              rule: '保存核对',
+              message:
+                '写入已提交，回读未能确认同一版内容。请核对现稿 ' + stored.path + '，不要重复写入或声称已经交付。',
+              lineNumber: -1,
+            },
+          ],
+        };
       await files.setPurpose?.(userId, stored.path, 'script');
-      await consumeDraft(files, userId, sourcePath);
+      await consumeDraft(files, userId, source);
       const previous =
         'previousText' in stored && typeof stored.previousText === 'string' ? stored.previousText : undefined;
       const changes =

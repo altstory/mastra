@@ -377,3 +377,59 @@ test('a real agent run hands the tool the message the user actually sent', async
     assert.match(JSON.stringify(runtime.requests.at(-1).messages), /程序实测篇幅[\s\S]*比下限少/);
   });
 });
+
+test('a newer pasted revision with a different ending never silently restores the earlier draft', async t => {
+  await workspace(t, async (files, save) => {
+    const path = 'projects/雨夜/正文.md';
+    const old = '走廊里没人。\n甲推开门。';
+    const latest = '走廊里没人。\n甲转身离开。';
+    const first = await save.execute({ path, content: '作者保留的现场稿', purpose: 'script' }, options());
+    const result = await save.execute(
+      { path: first.path, purpose: 'script', fromUser: { start: '走廊里没人。', end: '甲推开门。' } },
+      options(user(old), signal(latest), user('按刚发的版本保存')),
+    );
+    assert.equal(result.saved, false);
+    assert.equal((await files.read('alice', first.path)).toString(), '作者保留的现场稿');
+  });
+});
+
+test('a failed readback keeps the source draft and reports the committed path for recovery', async t => {
+  const f = await setup(t);
+  const files = new ConversationFiles(f.store);
+  await files.run({ owner: 'alice', root: 'verify' }, async () => {
+    const sourcePath = '/drafts/正文.md';
+    await files.write('alice', sourcePath, Buffer.from('原始稿件'));
+    let reads = 0;
+    f.beforeRead(key => {
+      if (++reads === 2) f.objects.set(key, Buffer.from('存储内容不完整'));
+    });
+    const result = await createSaveProjectDocumentTool(files).execute(
+      { path: 'projects/雨夜/正文.md', sourcePath, purpose: 'document' },
+      options(),
+    );
+    assert.equal(result.verified, false);
+    assert.equal(result.saved, true);
+    assert.equal(result.path, '/projects/雨夜/00-正文.md');
+    assert.equal((await files.read('alice', sourcePath)).toString(), '原始稿件');
+  });
+});
+
+test('a newer draft created during project readback is not consumed with the previous version', async t => {
+  const f = await setup(t);
+  const files = new ConversationFiles(f.store);
+  await files.run({ owner: 'alice', root: 'draft-race' }, async () => {
+    const sourcePath = '/drafts/new.md';
+    const draft = await files.write('alice', sourcePath, Buffer.from('第一版'));
+    let reads = 0;
+    f.beforeRead(async () => {
+      if (++reads === 2) await f.store.write('alice', draft.storagePath, Buffer.from('第二版'));
+    });
+    const result = await createSaveProjectDocumentTool(files).execute(
+      { path: 'projects/雨夜/原稿.md', sourcePath, purpose: 'document' },
+      options(),
+    );
+    assert.equal(result.verified, true);
+    assert.equal((await files.read('alice', result.path)).toString(), '第一版');
+    assert.equal((await files.read('alice', sourcePath)).toString(), '第二版');
+  });
+});

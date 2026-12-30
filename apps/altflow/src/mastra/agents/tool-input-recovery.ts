@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Processor, ProcessInputStepArgs } from '@mastra/core/processors';
 import { toStandardSchema, standardSchemaToJSONSchema } from '@mastra/schema-compat/schema';
 import { applicationLogger } from '../application-log';
+import { failedResult } from '../services/work-results';
 import { isRecord, withAdvertisedSchema } from '../tools/encoded-json';
 
 const tag = 'altflow-tool-input-recovery';
@@ -94,11 +95,7 @@ export class ToolInputRecovery implements Processor {
             args: call.args,
             success:
               call.state === 'result' &&
-              !result?.error &&
-              !result?.isError &&
-              result?.delivered !== false &&
-              result?.ok !== false &&
-              result?.success !== false &&
+              !failedResult(call.result, call.toolName) &&
               !('errorText' in call) &&
               !('isError' in call && call.isError),
           });

@@ -803,6 +803,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
   await t.test('copies a conversation waiting for an answer without inheriting or consuming its question', async () => {
     const sourceFile = await files.run({ owner: account, root: threadId }, async () => {
       const saved = await files.saveProjectDocument(account, '/projects/雨夜/新稿.md', Buffer.from('原稿正文'));
+      assert.equal(saved.name, '00-新稿.md');
       await files.setPurpose(account, saved.path, 'script');
       return saved;
     });
@@ -1225,15 +1226,15 @@ test('signed creator admission, native thread delivery and billed model usage sh
   await deliverDraft('Deliver verified draft');
   const projectFiles = await listProjectFiles();
   assert.deepEqual(projectFiles.map(file => file.name).sort(), [
-    '00-需求确认.md',
-    '01-创意构思.md',
-    '02-人物设计.md',
-    '03-剧本.md',
+    '01-需求确认.md',
+    '02-创意构思.md',
+    '03-人物设计.md',
+    '04-剧本.md',
   ]);
   const fileChangesResponse = await request('/creator-gateway/files/changes');
   await assertStatus(fileChangesResponse, 200);
   const fileChanges = await fileChangesResponse.json();
-  const characterChanges = fileChanges.filter(change => change.name === '02-人物设计.md');
+  const characterChanges = fileChanges.filter(change => change.name === '03-人物设计.md');
   assert.equal(characterChanges.length, 2);
   const modified = characterChanges.find(change => change.kind === 'modified');
   assert.ok(modified?.hasDiff);
@@ -1246,10 +1247,10 @@ test('signed creator admission, native thread delivery and billed model usage sh
   await assertStatus(await request(diffPath, { conversation: other }), 404);
   const fileHistory = await (await request('/memory/threads/' + threadId + '/messages?agentId=creator-agent')).json();
   assert.ok(JSON.stringify(fileHistory).includes(modified.turn), 'file change has a matching history message ID');
-  const characters = projectFiles.find(file => file.name === '02-人物设计.md');
+  const characters = projectFiles.find(file => file.name === '03-人物设计.md');
   assert.equal(await (await request('/creator-gateway/file?id=' + characters.id)).text(), 'Document: edit-characters');
-  const script = projectFiles.find(file => file.name === '03-剧本.md');
-  assert.equal(script.path, '/projects/测试/03-剧本.md');
+  const script = projectFiles.find(file => file.name === '04-剧本.md');
+  assert.equal(script.path, '/projects/测试/04-剧本.md');
   const downloaded = await request('/creator-gateway/file?id=' + script.id);
   assert.equal(await downloaded.text(), interactiveScriptFormat + '\n');
   const editPath = '/creator-gateway/file/update?id=' + script.editId;

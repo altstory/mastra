@@ -1,8 +1,16 @@
 import { toolIdentity } from '@mastra/altflow-tools';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
-import { LEDGER_KINDS, ledgerSaveEntrySchema, StoryLedgerConflict } from '../services/story-ledger';
+import {
+  evidenceFields,
+  ledgerRoute,
+  partitionFacts,
+  LEDGER_KINDS,
+  ledgerSaveEntrySchema,
+  StoryLedgerConflict,
+} from '../services/story-ledger';
 import type { LedgerEntry, StoryLedgerStore } from '../services/story-ledger';
+import type { ProjectFiles } from './project-status';
 
 const project = z
   .string()
@@ -13,6 +21,7 @@ const project = z
   .describe('项目名，即 projects 下的目录名');
 
 const entryOutput = z.object({
+  ...evidenceFields,
   kind: z.enum(LEDGER_KINDS),
   key: z.string(),
   episode: z.number(),
@@ -31,25 +40,42 @@ export function openForeshadows(entries: LedgerEntry[]) {
       key: entry.key,
       plantedEpisode: entry.episode,
       plannedRevealEpisode: entry.plannedRevealEpisode,
+      ...(entry.route ? { route: entry.route } : {}),
     }));
 }
 
-export function createStoryLedgerTools(options: { store: StoryLedgerStore }) {
+export function createStoryLedgerTools(options: { store: StoryLedgerStore; files?: ProjectFiles }) {
+  const scope = (owner: string, project: string) => options.files?.ledgerProject?.(owner, project) ?? project;
+  const currentFacts = async (owner: string, entries: LedgerEntry[]) =>
+    partitionFacts(entries, entries.some(entry => entry.source) ? ((await options.files?.list(owner)) ?? []) : []);
   const story_ledger_read = createTool({
     id: 'story_ledger_read',
     description:
-      '读取创作项目的设定与伏笔台账：角色当前状态、关系、时间线事件、伏笔（埋设与回收）和已确认设定。写某一集之前先读，保证与前面各集一致。返回每条的 revision，更正时需要带上。',
-    inputSchema: z.object({ project, kind: z.enum(LEDGER_KINDS).optional().describe('只读某一类；不传则读全部') }),
+      '读取创作项目的设定与伏笔台账：角色当前状态、关系、时间线事件、伏笔（埋设与回收）和已确认设定。写某一集之前先读，保证与前面各集一致。填写 route 时只返回该路线和共通事实。needsReview 的出处已更新或移除，核对原稿前不能沿用。更正时带上 revision。',
+    inputSchema: z.object({
+      project,
+      route: ledgerRoute.optional(),
+      kind: z.enum(LEDGER_KINDS).optional().describe('只读某一类；不传则读全部'),
+    }),
     outputSchema: z.object({
       project: z.string(),
       entries: z.array(entryOutput),
+      needsReview: z.array(entryOutput),
       openForeshadows: z.array(
-        z.object({ key: z.string(), plantedEpisode: z.number(), plannedRevealEpisode: z.number().optional() }),
+        z.object({
+          key: z.string(),
+          route: ledgerRoute.optional(),
+          plantedEpisode: z.number(),
+          plannedRevealEpisode: z.number().optional(),
+        }),
       ),
     }),
     execute: async (input, context) => {
-      const entries = await options.store.read(toolIdentity(context).userId, input.project, input.kind);
-      return { project: input.project, entries, openForeshadows: openForeshadows(entries) };
+      const owner = toolIdentity(context).userId;
+      const all = await options.store.read(owner, scope(owner, input.project), input.kind);
+      const relevant = all.filter(entry => !input.route || !entry.route || entry.route === input.route);
+      const { entries, needsReview } = await currentFacts(owner, relevant);
+      return { project: input.project, entries, needsReview, openForeshadows: openForeshadows(entries) };
     },
   });
 
@@ -79,12 +105,23 @@ export function createStoryLedgerTools(options: { store: StoryLedgerStore }) {
         code: z.literal('LEDGER_CONFLICT'),
         content: z.string(),
         entries: z.array(entryOutput),
+        needsReview: z.array(entryOutput),
       }),
     ]),
     execute: async (input, context) => {
       const owner = toolIdentity(context).userId;
+      const target = scope(owner, input.project);
       try {
-        const saved = await options.store.apply(owner, input.project, {
+        if (input.entries?.some(entry => entry.source)) {
+          const documents = ((await options.files?.list(owner)) ?? []).filter(
+            file => file.path.startsWith('/projects/' + input.project + '/') && file.source !== 'upload',
+          );
+          if (partitionFacts(input.entries, documents).needsReview.length)
+            throw new StoryLedgerConflict(
+              '稿件不属于当前项目、已移除或版本已变化，请先用 project_status 查明版本并重读当前稿',
+            );
+        }
+        const saved = await options.store.apply(owner, target, {
           upserts: input.entries,
           removals: input.remove,
         });
@@ -96,8 +133,8 @@ export function createStoryLedgerTools(options: { store: StoryLedgerStore }) {
           code: 'LEDGER_CONFLICT' as const,
           content:
             error.message +
-            '。本次整批未写入。下面是当前台账；逐条核对已有内容，保留其他已确认信息，用对应 revision 重建本批输入后单独重试。不得原样重发旧版本，不得覆盖其他已确认改动。',
-          entries: await options.store.read(owner, input.project),
+            '。本次整批未写入。下面是当前台账；逐条核对已有内容，保留其他已确认信息，needsReview 需先回查采用稿，用对应 revision 重建本批输入后单独重试。不得原样重发旧版本，不得覆盖其他已确认改动。',
+          ...(await currentFacts(owner, await options.store.read(owner, target))),
         };
       }
     },

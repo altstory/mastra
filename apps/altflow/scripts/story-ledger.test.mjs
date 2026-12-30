@@ -179,3 +179,43 @@ test('conflicted ledger batches return current revisions without partially savin
     [1, 2],
   );
 });
+
+test('story facts follow the approved manuscript version, route and conversation', async t => {
+  const { ConversationFiles } = await import('../src/mastra/services/conversation-files.ts');
+  const { createProjectStatusTool } = await import('../src/mastra/tools/project-status.ts');
+  const { setup } = await import('./storage-fixture.mjs');
+  const files = new ConversationFiles((await setup(t)).store);
+  const store = await ledger(t);
+  const tools = createStoryLedgerTools({ store, files });
+  const status = createProjectStatusTool({ files, ledger: store });
+  const project = '雨夜';
+  const run = (root, tool, input = {}) =>
+    files.run({ owner: 'alice', root }, () =>
+      tool.execute(
+        { project, ...input },
+        {
+          requestContext: context('alice'),
+          agent: { agentId: 'creator-agent', threadId: root, toolCallId: 'c' },
+        },
+      ),
+    );
+  const doc = await files.run({ owner: 'alice', root: 'main' }, () =>
+    files.saveProjectDocument('alice', '/projects/雨夜/正文.md', Buffer.from('林川拿到账本。')),
+  );
+  const source = { path: doc.path, updatedAt: doc.updatedAt };
+  const save = () =>
+    run('main', tools.story_ledger_save, { entries: [entry({ source, route: '开门', scene: '1-2-A' })] });
+  assert.equal((await save()).saved.length, 1);
+  assert.deepEqual((await run('branch', tools.story_ledger_read)).entries, []);
+  assert.deepEqual((await run('branch', status)).ledger.counts, {});
+  assert.deepEqual((await run('main', tools.story_ledger_read, { route: '关门' })).entries, []);
+  assert.equal((await run('main', tools.story_ledger_read, { route: '开门' })).entries[0].scene, '1-2-A');
+  await files.run({ owner: 'alice', root: 'main' }, () =>
+    files.write('alice', doc.path, Buffer.from('林川没有拿到账本。')),
+  );
+  const next = await run('main', tools.story_ledger_read);
+  assert.deepEqual(next.entries, []);
+  assert.equal(next.needsReview[0].revision, 1);
+  assert.deepEqual((await run('main', status)).ledger.counts, {});
+  assert.equal((await save()).isError, true);
+});

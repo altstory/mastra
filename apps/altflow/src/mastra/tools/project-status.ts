@@ -3,14 +3,17 @@ import { toolIdentity } from '@mastra/altflow-tools';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import { nextProjectDocumentNumber, projectDocumentNumber, projectDocumentPath } from '../services/project-documents';
+import { partitionFacts } from '../services/story-ledger';
+import type { LedgerEntryInput } from '../services/story-ledger';
 
 export interface ProjectLedger {
-  read(owner: string, project: string): Promise<Array<{ kind: string; revealedEpisode?: number }>>;
+  read(owner: string, project: string): Promise<Array<Pick<LedgerEntryInput, 'source' | 'revealedEpisode' | 'kind'>>>;
 }
 
 type ProjectFile = { path: string; updatedAt: string; source?: 'generated' | 'upload' };
 
 export interface ProjectFiles {
+  ledgerProject?(owner: string, project: string): string;
   list(owner: string): Promise<ProjectFile[]>;
 }
 
@@ -67,9 +70,11 @@ export function createProjectStatusTool(options: { files: ProjectFiles; ledger?:
     }),
     execute: async ({ project }, context) => {
       const identity = toolIdentity(context);
-      const status = describeProjects(await options.files.list(identity.userId), project);
+      const files = await options.files.list(identity.userId);
+      const status = describeProjects(files, project);
       if (!project || !options.ledger) return status;
-      const entries = await options.ledger.read(identity.userId, project);
+      const scope = options.files.ledgerProject?.(identity.userId, project) ?? project;
+      const { entries } = partitionFacts(await options.ledger.read(identity.userId, scope), files);
       const counts: Record<string, number> = {};
       for (const entry of entries) counts[entry.kind] = (counts[entry.kind] ?? 0) + 1;
       return {

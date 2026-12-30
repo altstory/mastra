@@ -3,6 +3,8 @@ import type { ProcessInputStepArgs, ProcessLLMRequestArgs, ProcessOutputStepArgs
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import { fileMutation } from '../services/turn-file-changes';
+import { userTexts } from '../services/user-draft';
+import { currentWork, unresolvedWork, reconcileWork, failedResult } from '../services/work-results';
 import { isRecord } from './encoded-json';
 import { suggestedRepliesSchema } from './suggest-replies';
 
@@ -44,22 +46,11 @@ function executionFailed(output: unknown) {
 }
 
 function requestedText(args: ProcessInputStepArgs) {
-  return (
-    [...args.messageList.get.input.db()]
-      .reverse()
-      .find(message => message.role === 'user')
-      ?.content.parts.flatMap(part =>
-        part.type === 'text'
-          ? [
-              part.text
-                .split('\n')
-                .filter(line => !/^\s*(?:\d+\.\s+)?\s*>/.test(line))
-                .join('\n'),
-            ]
-          : [],
-      )
-      .join('\n') ?? ''
-  );
+  const latest = userTexts(args.messageList.get.all.db(), true)[0] ?? '';
+  return latest
+    .split('\n')
+    .filter(line => !/^\s*(?:\d+\.\s+)?\s*>/.test(line))
+    .join('\n');
 }
 
 /** Per-run scope keeps the original transcript intact and spill lookup private to its prompt. */
@@ -111,8 +102,9 @@ export function conversationToolPolicy() {
             suggestedRepliesSchema.safeParse(part.toolInvocation.result).success,
         ),
       );
+      const unresolved = unresolvedWork(currentWork(args.messageList.get.all.db()));
       const allowed = (name: string) => {
-        if (name === 'suggest_replies') return !suggested;
+        if (name === 'suggest_replies') return !suggested && !unresolved.length;
         if (name === 'countText' || name === 'count-text') return counted.test(request) && !noCount.test(request);
         if (officeTools.includes(name))
           return officeSkillRead || (officeRequested.test(request) && officeTarget.test(request));
@@ -154,6 +146,7 @@ export function conversationToolPolicy() {
       }
 
       args.messageList.clearSystemMessages(tag);
+      if (unresolved.length) args.messageList.addSystem(reconcileWork + ' ' + JSON.stringify(unresolved), tag);
       if (/\]\(\/storage\/download\?path=/.test(request)) {
         args.messageList.addSystem(
           'A Markdown link labeled @filename with /storage/download?path= identifies an existing file in the authenticated workspace. Decode its path parameter and use the workspace file tools to open it. Avoid repeating the internal path in your response.',
@@ -185,6 +178,12 @@ export function conversationToolPolicy() {
             if (prior?.key === key) return prior.result;
             const result = Promise.resolve().then(() => execute.apply(tool, input));
             writes.set(args.state, { key, result });
+            const clear = () => {
+              if (writes.get(args.state)?.result === result) writes.delete(args.state);
+            };
+            void result.then(output => {
+              if (failedResult(output, name)) clear();
+            }, clear);
             return result;
           },
         };

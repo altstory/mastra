@@ -1,12 +1,39 @@
+import { z } from 'zod';
 import { createSqlClient } from '../sql-client';
 import type { SqlClient } from '../sql-client';
-import { z } from 'zod';
+import { projectDocumentPath } from './project-documents';
 
 export const LEDGER_ENTRY_LIMIT = 200;
 export const LEDGER_KINDS = ['character', 'relationship', 'event', 'foreshadow', 'fact'] as const;
 export type LedgerKind = (typeof LEDGER_KINDS)[number];
 
+export const ledgerRoute = z.string().trim().min(1).max(100);
+export const evidenceFields = {
+  route: ledgerRoute.optional().describe('仅在指定路线成立时填写路线名，共通事实省略。不同路线用不同条目名'),
+  scene: z.string().trim().min(1).max(100).optional().describe('事实生效或人物获知信息的场次'),
+  source: z
+    .object({ path: projectDocumentPath, updatedAt: z.string().datetime() })
+    .strict()
+    .optional()
+    .describe('采用稿件在 project_status 中的完整路径和 updatedAt，不要自行推测版本'),
+};
+
+export function partitionFacts<T extends Pick<LedgerEntryInput, 'source'>>(
+  entries: T[],
+  files: { path: string; updatedAt: string }[],
+) {
+  const versions = new Map(files.map(file => [file.path, file.updatedAt]));
+  const current: T[] = [];
+  const needsReview: T[] = [];
+  for (const entry of entries) {
+    if (entry.source && versions.get(entry.source.path) !== entry.source.updatedAt) needsReview.push(entry);
+    else current.push(entry);
+  }
+  return { entries: current, needsReview };
+}
+
 const entryShape = {
+  ...evidenceFields,
   kind: z.enum(LEDGER_KINDS),
   key: z.string().trim().min(1).max(100).describe('条目名：角色名、伏笔名、事件编号、关系双方或设定名'),
   episode: z.number().int().min(1).describe('该条目建立或最近一次变化所在的集数'),

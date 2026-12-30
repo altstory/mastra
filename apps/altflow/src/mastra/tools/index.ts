@@ -35,7 +35,7 @@ export function createCreatorTools(options: {
   sessionSearch: SessionSearchService;
   delivery: DeliveryService;
   projectFiles: ProjectFiles &
-    Pick<ConversationFiles, 'saveProjectDocument' | 'read' | 'remove'> &
+    Pick<ConversationFiles, 'saveProjectDocument' | 'read' | 'snapshot' | 'remove'> &
     Partial<Pick<ConversationFiles, 'setPurpose'>>;
   storyLedger: StoryLedgerStore;
   env?: Record<string, string | undefined>;
@@ -68,7 +68,7 @@ export function createCreatorTools(options: {
     analyze_script_graph: createScriptGraphTool(),
     show_branch_graph: createBranchGraphTool(),
     deliver_interactive_script: createDeliverInteractiveScriptTool(options.projectFiles),
-    ...createStoryLedgerTools({ store: options.storyLedger }),
+    ...createStoryLedgerTools({ store: options.storyLedger, files: options.projectFiles }),
     ...(provider ? { web_search: createWebSearchTool({ provider }) } : {}),
   };
   return { tools, providerConfigured: Boolean(provider), providerName };

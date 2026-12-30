@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { validateScriptFormat } from '../src/mastra/tools/validate-script-format.ts';
-import { analyzeScriptGraph } from '../src/mastra/tools/script-graph.ts';
 import { buildBranchGraph } from '../src/mastra/tools/branch-graph.ts';
+import { analyzeScriptGraph } from '../src/mastra/tools/script-graph.ts';
+import { validateScriptFormat } from '../src/mastra/tools/validate-script-format.ts';
 
 const hub = `第1集 调查
 1-1 大厅
@@ -113,7 +113,7 @@ test('script delivery validates a draft by path and never replaces the saved scr
     assert.ok((await files.read('alice', elsewhere.sourcePath)).length, 'non-draft source is never deleted');
     await files.write('alice', input.sourcePath, Buffer.from(productionLoop));
     const failing = createDeliverInteractiveScriptTool({
-      read: files.read.bind(files),
+      snapshot: files.snapshot.bind(files),
       saveProjectDocument: files.saveProjectDocument.bind(files),
       remove: async () => {
         throw new Error('delete failed');

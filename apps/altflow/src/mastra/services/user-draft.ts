@@ -9,7 +9,7 @@ const attachment = /^<(?:attachment|workspace-attachment)[\s>]/;
 const lf = (text: string) => text.replace(/\r\n?/g, '\n');
 
 /** What the user typed or pasted, newest first: their messages and their answers to ask_user. */
-export function userTexts(messages: readonly MastraDBMessage[]) {
+export function userTexts(messages: readonly MastraDBMessage[], latestOnly = false) {
   const texts: string[] = [];
   for (const message of [...messages].reverse()) {
     if (isUserAuthoredMessage(message)) {
@@ -17,6 +17,7 @@ export function userTexts(messages: readonly MastraDBMessage[]) {
         .flatMap(part => (part.type === 'text' && !attachment.test(part.text) ? [part.text] : []))
         .join('\n');
       if (text.trim()) texts.push(lf(text));
+      if (latestOnly) break;
       continue;
     }
     if (message.role !== 'assistant') continue;
@@ -27,6 +28,9 @@ export function userTexts(messages: readonly MastraDBMessage[]) {
       if (typeof result !== 'object' || result === null || !('answer' in result)) continue;
       if ('isError' in result && result.isError) continue;
       if (typeof result.answer === 'string' && result.answer.trim()) texts.push(lf(result.answer));
+      if (Array.isArray(result.answer) && result.answer.every(item => typeof item === 'string'))
+        texts.push(lf(result.answer.join('、')));
+      if (latestOnly && texts.length) return texts;
     }
   }
   return texts;
@@ -41,7 +45,9 @@ export function pastedDraft(messages: readonly MastraDBMessage[], range: TextRan
   for (const text of userTexts(messages)) {
     const from = text.indexOf(start);
     const to = text.lastIndexOf(end);
-    if (from < 0 || to < from) continue;
+    if (from < 0 && to < 0) continue;
+    if (from < 0 || to < from || to + end.length < from + start.length)
+      throw new UserDraftNotSaved('没有保存。较新的用户消息只匹配了部分原文，请核对这版稿子的首尾，不要回退到旧稿。');
     const repeated = text.indexOf(start, from + start.length) >= 0;
     return { text: text.slice(from, to + end.length), repeated };
   }
@@ -79,7 +85,7 @@ export function mergeDraft(
     const end = lf(options.replace.end).trim();
     const from = before.indexOf(start);
     const to = from < 0 ? -1 : before.indexOf(end, from);
-    if (to < 0)
+    if (to < 0 || to + end.length < from + start.length)
       throw new UserDraftNotSaved(
         '没有保存：在原文件里找不到 replace 指定的开头或结尾。先 read_file 读最新内容，再逐字照抄。',
       );

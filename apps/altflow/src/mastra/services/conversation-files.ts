@@ -39,6 +39,10 @@ export class ConversationFiles implements WorkspaceFiles {
     private readonly mastraStorage?: MastraStorage,
   ) {}
 
+  ledgerProject(owner: string, project: string) {
+    return '/' + JSON.stringify([this.scope(owner).root, project]);
+  }
+
   async setPurpose(owner: string, path: string, purpose: DocumentPurpose) {
     const { root } = this.scope(owner);
     const file = await this.info(owner, path);
@@ -306,6 +310,22 @@ export class ConversationFiles implements WorkspaceFiles {
   ) {
     const path = projectDocumentPath.parse(filePath(input));
     const key = JSON.stringify([owner, this.scope(owner).root]);
+    const persist = async (target: string, previousText?: string, updatedAt?: string) => {
+      const data = typeof content === 'function' ? await content(previousText) : content;
+      const saved = await this.write(
+        owner,
+        target,
+        data,
+        updatedAt ? { expectedMtime: new Date(updatedAt) } : { overwrite: false },
+      );
+      const verified = await this.snapshot(owner, saved.path, saved.id).then(
+        current =>
+          current.file.updatedAt === saved.updatedAt &&
+          current.data.equals(Buffer.from(displayFileReferences(data.toString('utf8')))),
+        () => false,
+      );
+      return { ...saved, previousText, verified };
+    };
     const save = async () => {
       const documents = (await this.list(owner)).filter(
         file => file.source === 'generated' && projectDocumentPath.safeParse(file.path).success,
@@ -324,15 +344,12 @@ export class ConversationFiles implements WorkspaceFiles {
         // Building on the previous text needs that text; treating a failed read as a new file would overwrite it.
         if (typeof content === 'function' && options.requiresPreviousText !== false && previousText === undefined)
           throw new FileStorageError('读取原文件失败，未保存，请重试', 409);
-        const data = typeof content === 'function' ? await content(previousText) : content;
-        const saved = await this.write(owner, existing.path, data, { expectedMtime: new Date(existing.updatedAt) });
-        return Object.assign(saved, { previousText });
+        return persist(existing.path, previousText, existing.updatedAt);
       }
       if (matches.length > 1) throw new FileStorageError('有多份同名文档，请指定要更新的完整文件名', 409);
       const next = nextProjectDocumentNumber(documents.map(file => file.name));
       const target = projectDocumentPath.parse(posix.join(posix.dirname(path), next + '-' + title));
-      const data = typeof content === 'function' ? await content(undefined) : content;
-      return this.write(owner, target, data, { overwrite: false });
+      return persist(target);
     };
     const previous = this.documentWrites.get(key);
     const pending = previous ? previous.then(save, save) : save();
@@ -343,12 +360,12 @@ export class ConversationFiles implements WorkspaceFiles {
       if (this.documentWrites.get(key) === pending) this.documentWrites.delete(key);
     }
   }
-  async remove(owner: string, path: string) {
+  async remove(owner: string, path: string, sourceVersion?: Date) {
     const current = await this.info(owner, path);
     // Linked uploads/legacy files are shared originals; editing creates a conversation copy.
     if (current.storagePath !== this.physical(owner, path)) throw new FileStorageError('请在文件管理中删除原始文件');
     const expectedMtime = await this.requireRead(owner, path);
-    await this.storage.remove(owner, current.storagePath, expectedMtime);
+    await this.storage.remove(owner, current.storagePath, sourceVersion ?? expectedMtime);
   }
   async directories(owner: string) {
     if (!this.context.getStore()) return [];

@@ -1,6 +1,7 @@
-import { MASTRA_NORMALIZED_USER_KEY } from '@mastra/core/request-context';
+import { createHash } from 'node:crypto';
 import { toolIdentity } from '@mastra/altflow-tools';
 import type { ProcessInputStepArgs } from '@mastra/core/processors';
+import { MASTRA_NORMALIZED_USER_KEY } from '@mastra/core/request-context';
 import type { ToolAction, ToolExecutionContext } from '@mastra/core/tools';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
@@ -10,6 +11,12 @@ import type { OfficeReader } from '../services/office';
 const inputSchema = z.object({
   path: z.string().min(1).max(2048),
   offset: z.number().int().min(1).optional(),
+  version: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional()
+    .describe('接续读取时传入上一页的 version，防止混用两版原文'),
+  characterOffset: z.number().int().nonnegative().optional().describe('超长行续读时传入上一页的 nextCharacter'),
   limit: z.number().int().min(1).max(2000).optional(),
 });
 const readFileSchema = inputSchema.extend({ limit: z.number().int().min(1).optional() });
@@ -18,37 +25,93 @@ function executable(value: unknown): value is ToolAction<any, any> {
     value && typeof value === 'object' && 'id' in value && 'execute' in value && typeof value.execute === 'function',
   );
 }
+type Cursor = { line: number; character: number };
+type Range = { start: Cursor; end: Cursor };
+type Pages = Map<string, { version: string; ranges: Range[] }>;
+const compare = (a: Cursor, b: Cursor) => a.line - b.line || a.character - b.character;
+
+function recordPage(ranges: Range[], page: Range, totalLines: number) {
+  ranges.push(page);
+  ranges.sort((a, b) => compare(a.start, b.start));
+  let count = 0;
+  for (const range of ranges) {
+    const previous = ranges[count - 1];
+    if (!previous || compare(previous.end, range.start) < 0) ranges[count++] = range;
+    else if (compare(previous.end, range.end) < 0) previous.end = range.end;
+  }
+  ranges.length = count;
+  const first = ranges[0]!;
+  const beginning = { line: 1, character: 0 };
+  const gap = compare(first.start, beginning) === 0 ? first.end : beginning;
+  return gap.line > totalLines
+    ? { complete: true }
+    : { complete: false, nextMissingLine: gap.line, nextMissingCharacter: gap.character };
+}
+
 export function createDocumentTools(reader: OfficeReader) {
-  const readBody = async (input: z.infer<typeof inputSchema>, owner: string, signal?: AbortSignal) => {
-    const text = await reader.read(owner, input.path, signal);
+  const reads = new WeakMap<object, Pages>();
+  const readBody = async (
+    input: z.infer<typeof inputSchema>,
+    owner: string,
+    context: ToolExecutionContext | undefined,
+  ) => {
+    const text = await reader.read(owner, input.path, context?.abortSignal);
+    const version = createHash('sha256').update(text).digest('hex');
     const lines = text.split(/\r?\n/);
     const offset = input.offset ?? 1;
-    const count = input.limit ?? 500;
-    let used = 0;
-    const selected: string[] = [];
-    for (const line of lines.slice(offset - 1, offset - 1 + count)) {
-      // Never truncate a line silently; a caller can explicitly request that line.
-      if (used + line.length > 80_000) break;
-      selected.push(line);
-      used += line.length + 1;
+    const character = input.characterOffset ?? 0;
+    const base = { path: input.path, version, totalLines: lines.length, offset };
+    if (input.version && input.version !== version)
+      return { ...base, error: '原文版本已变化，请从当前版本重新读取所需范围。' };
+    const first = lines[offset - 1];
+    if (
+      first === undefined ||
+      (character && (character >= first.length || /[\uDC00-\uDFFF]/.test(first.charAt(character))))
+    )
+      return { ...base, error: '读取位置无效，请使用上次返回的 nextOffset 和 nextCharacter。' };
+    const limit = 80_000;
+    let body = first.slice(character, character + limit);
+    let end = { line: offset + 1, character: 0 };
+    if (character + body.length < first.length) {
+      if (/[\uD800-\uDBFF]$/.test(body)) body = body.slice(0, -1);
+      end = { line: offset, character: character + body.length };
+    } else {
+      const stop = Math.min(lines.length, offset - 1 + (input.limit ?? 500));
+      while (end.line <= stop) {
+        const line = lines[end.line - 1]!;
+        if (body.length + 1 + line.length > limit) break;
+        body += '\n' + line;
+        end.line++;
+      }
     }
+    const key = JSON.stringify([
+      owner,
+      context?.agent?.threadId,
+      context?.agent?.runId,
+      input.path.replace(/^\/+/, ''),
+    ]);
+    const scope = context?.requestContext;
+    const pages: Pages = (scope && reads.get(scope)) ?? new Map();
+    if (scope && context?.agent?.runId) reads.set(scope, pages);
+    const prior = pages.get(key);
+    const ranges = prior?.version === version ? prior.ranges : [];
+    pages.set(key, { version, ranges });
+    const coverage = recordPage(ranges, { start: { line: offset, character }, end }, lines.length);
     return {
-      path: input.path,
-      text: selected.join('\n'),
-      totalLines: lines.length,
-      offset,
-      nextOffset: offset - 1 + selected.length < lines.length ? offset + selected.length : null,
-      ...(selected.length === 0 && offset <= lines.length
-        ? { error: 'A single line exceeds the 80,000 character output limit.' }
-        : {}),
+      ...base,
+      text: body,
+      coverage,
+      nextOffset: end.line <= lines.length ? end.line : null,
+      ...(end.character ? { nextCharacter: end.character } : {}),
+      ...(prior && prior.version !== version ? { versionChanged: true } : {}),
     };
   };
   const read = createTool({
     id: 'read_document',
     description:
-      'Read plain text (TXT, Markdown, CSV, JSON, XML, HTML) in UTF-8, GBK or GB18030, or read DOC/DOCX/ODT, XLS/XLSX/ODS, PPT/PPTX/ODP or PDF in the authenticated private workspace. Office documents use DSH LibreOffice Kit. Originals stay intact. offset/limit select lines; scanned images require OCR.',
+      'Read plain text (TXT, Markdown, CSV, JSON, XML, HTML) in UTF-8, GBK or GB18030, or read DOC/DOCX/ODT, XLS/XLSX/ODS, PPT/PPTX/ODP or PDF in the authenticated private workspace. Office documents use DSH LibreOffice Kit. Originals stay intact. offset/limit select lines; scanned images require OCR. Continue with version, nextOffset and characterOffset=nextCharacter when present. For full reads, fill coverage gaps at nextMissingLine/nextMissingCharacter even if nextOffset is null. Coverage describes returned text, not understanding.',
     inputSchema,
-    execute: async (input, context) => readBody(input, toolIdentity(context).userId, context?.abortSignal),
+    execute: async (input, context) => readBody(input, toolIdentity(context).userId, context),
   });
   const path = z.string().min(1).max(2048);
   const sheet = z.string().max(240).optional();
@@ -111,7 +174,7 @@ export function createDocumentTools(reader: OfficeReader) {
                 return readBody(
                   { ...parsed.data, limit: Math.min(parsed.data.limit ?? 500, 2000) },
                   z.object({ id: z.string().min(1) }).parse(args.requestContext?.getRaw(MASTRA_NORMALIZED_USER_KEY)).id,
-                  context?.abortSignal,
+                  context,
                 );
               return original(input, context);
             },

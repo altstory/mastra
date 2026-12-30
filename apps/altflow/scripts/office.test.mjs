@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createConverter } from '@deepseek-ai/libreoffice-kit';
 import { test } from 'node:test';
+import { createConverter } from '@deepseek-ai/libreoffice-kit';
 import { Agent } from '@mastra/core/agent';
 import { Workspace } from '@mastra/core/workspace';
 import { OfficeReader } from '../src/mastra/services/office.ts';
@@ -166,4 +166,62 @@ test('read_document reads uploaded plain text in pages without invoking Office o
   assert.equal(result.totalLines, 3);
   await assert.rejects(reader.read('bob', path), /不存在/);
   assert.equal((await store.read('alice', path)).toString(), text);
+});
+
+test('document paging preserves long lines and detects gaps and revisions within a run', async t => {
+  const { store } = await setup(t);
+  const path = '/uploads/revisions.txt';
+  const long = '雨'.repeat(79999) + '🌧️灯灭';
+  await store.write('alice', path, Buffer.from('开头\n' + long + '\n结尾'));
+  const tool = createDocumentTools(new OfficeReader(store)).tools.read_document;
+  const ctx = { requestContext: context('alice'), agent: { agentId: 'reader', threadId: 't', runId: 'r' } };
+  const page = (offset, extra = {}) => tool.execute({ path, offset, limit: 1, ...extra }, ctx);
+  await page(1);
+  const last = await page(3);
+  assert.equal(last.coverage.nextMissingLine, 2);
+  assert.equal((await page(3)).coverage.nextMissingLine, 2);
+  const part = await page(2);
+  assert.equal(part.nextOffset, 2);
+  assert.ok(part.nextCharacter > 0);
+  assert.ok(part.text.isWellFormed());
+  const end = await page(2, { characterOffset: part.nextCharacter, version: part.version });
+  assert.equal(part.text + end.text, long);
+  assert.equal(end.coverage.complete, true);
+  await store.write('alice', path, Buffer.from('新版\n中段\n结尾'));
+  const stale = await page(2, { version: part.version });
+  assert.ok(stale.error);
+  assert.equal(stale.text, undefined);
+  const changed = await page(2);
+  assert.equal(changed.coverage.nextMissingLine, 1);
+  assert.notEqual(changed.version, last.version);
+});
+
+test('the Agent sees cumulative coverage across steps but not in an unrelated run', async t => {
+  const { store } = await setup(t);
+  const path = '/uploads/scene.txt';
+  await store.write('alice', path, Buffer.from('第一场\n中间场\n最后一场'));
+  const docs = createDocumentTools(new OfficeReader(store));
+  const edge = await modelServer(t);
+  const agent = new Agent({
+    id: 'coverage',
+    name: 'Read',
+    model: edge.model,
+    instructions: 'Read the file.',
+    tools: docs.tools,
+    inputProcessors: [docs.processor],
+  });
+  const page = offset => ({ calls: [{ name: 'read_document', args: { path, offset, limit: 1 } }] });
+  const options = { requestContext: context('alice'), maxSteps: 5 };
+  edge.responses.push(page(1), page(3), page(2), { text: 'Read.' }, page(3), { text: 'Last scene.' });
+  await agent.generate('读完整篇。', options);
+  const coverage = () =>
+    JSON.parse(
+      edge.requests
+        .at(-1)
+        .messages.filter(m => m.role === 'tool')
+        .at(-1).content,
+    ).coverage;
+  assert.equal(coverage().complete, true);
+  await agent.generate('读最后一场。', options);
+  assert.equal(coverage().nextMissingLine, 1);
 });

@@ -2,6 +2,7 @@ import type { IterationCompleteContext, IterationCompleteResult } from '@mastra/
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod/v4';
 import { creatorLanguagePolicy, internalCreativeIdentifier } from '../agents/creator-language';
+import { failedResult } from '../services/work-results';
 
 export const suggestedRepliesSchema = z.object({
   replies: z
@@ -34,11 +35,6 @@ export const suggestRepliesTool = createTool({
   outputSchema: suggestedRepliesSchema,
   execute: async input => input,
 });
-
-function failedResult(result: unknown) {
-  const fields = z.record(z.string(), z.unknown()).safeParse(result);
-  return fields.success && Boolean(fields.data.isError || fields.data.error || fields.data.delivered === false);
-}
 
 export function finishSuggestedReplies(context: IterationCompleteContext): IterationCompleteResult | undefined {
   const [call] = context.toolCalls;

@@ -1,7 +1,7 @@
 import type { MastraDBMessage } from '@mastra/core/agent/message-list';
 import type { MemoryConfigInternal } from '@mastra/core/memory';
 import { isObservationalMemoryEnabled } from '@mastra/core/memory';
-import { Memory } from '@mastra/memory';
+import { Memory, recallTool } from '@mastra/memory';
 import { creatorGatewayContextKey } from '../creator-gateway-auth';
 import { mayReadReferences, projectConversation } from './reference-visibility';
 
@@ -14,14 +14,14 @@ export class HistoryMemory extends Memory {
   override listTools(config?: MemoryConfigInternal) {
     const tools = super.listTools(config);
     const effective = this.getMergedThreadConfig(config);
-    if (effective.lastMessages === false) return tools;
-    const recall = isObservationalMemoryEnabled(effective.observationalMemory)
+    if (effective.lastMessages === false) {
+      delete tools.recall;
+      return tools;
+    }
+    const recall: (typeof tools)[string] = isObservationalMemoryEnabled(effective.observationalMemory)
       ? tools.recall
-      : super.listTools({ ...config, observationalMemory: { retrieval: { scope: 'resource' } } }).recall;
-    const currentThreadRecall = super.listTools({
-      ...config,
-      observationalMemory: { retrieval: { scope: 'thread' } },
-    }).recall;
+      : recallTool(effective, { retrievalScope: 'resource', searchEnabled: false });
+    const currentThreadRecall = recallTool(effective, { retrievalScope: 'thread', searchEnabled: false });
     if (recall?.execute && currentThreadRecall?.execute) {
       const browse = recall.execute;
       const browseCurrentThread = currentThreadRecall.execute;
