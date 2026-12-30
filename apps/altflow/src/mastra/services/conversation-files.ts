@@ -32,7 +32,7 @@ export type WorkspaceFiles = Pick<
 /** Tools share a scope only within an authenticated conversation and its child agents. */
 export class ConversationFiles implements WorkspaceFiles {
   private context = new AsyncLocalStorage<FileScope>();
-  private agentReads = new AsyncLocalStorage<FileReadTracker>();
+  private agentReads = new AsyncLocalStorage<Pick<FileReadTracker, 'recordRead' | 'getReadRecord' | 'needsReRead'>>();
   private documentWrites = new Map<string, Promise<UserFile>>();
   constructor(
     private readonly storage: UserStorage,
@@ -404,7 +404,26 @@ export class ConversationFiles implements WorkspaceFiles {
         }
         const state = await this.mastraStorage?.getStore('threadState');
         if (!state) throw new Error('Conversation file tools require threadState storage');
-        const tracker = new ThreadStateFileReadTracker({ threadId: scope.root, store: state });
+        const trackerFor = (path: string) => {
+          const type = 'altflow-file-read:' + createHash('sha256').update(path).digest('hex');
+          const store = new Proxy(state, {
+            get(target, property) {
+              if (property === 'getState')
+                return (args: Parameters<typeof state.getState>[0]) => target.getState({ ...args, type });
+              if (property === 'setState')
+                return (args: Parameters<typeof state.setState>[0]) => target.setState({ ...args, type });
+              return Reflect.get(target, property, target);
+            },
+          });
+          return new ThreadStateFileReadTracker({ threadId: scope.root, store });
+        };
+        const tracker = {
+          recordRead: (path: string, modifiedAt: Date, scope?: string) =>
+            trackerFor(path).recordRead(path, modifiedAt, scope),
+          getReadRecord: (path: string) => trackerFor(path).getReadRecord(path),
+          needsReRead: (path: string, modifiedAt: Date, scope?: string) =>
+            trackerFor(path).needsReRead(path, modifiedAt, scope),
+        };
         const tools = { ...args.tools };
         for (const [name, tool] of Object.entries(tools)) {
           if (!tool || typeof tool !== 'object' || !('execute' in tool) || typeof tool.execute !== 'function') continue;

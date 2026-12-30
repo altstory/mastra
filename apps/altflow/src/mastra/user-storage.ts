@@ -6,9 +6,9 @@ import type OSS from 'ali-oss';
 import { creatorFileId } from './creator-file-id';
 import { FileStorageError } from './file-storage-error';
 import {
+  type FileVersion,
   fileChangeSummary,
   recordTurnFile,
-  snapshotLimit,
   textSnapshot,
   trackTurnFiles,
   turnChangesSchema,
@@ -368,10 +368,10 @@ export class UserStorage {
     });
     if (previous.duplicate) return previous.duplicate;
     const updated = new Date(Math.max(Date.now(), (previous.oldUpdated ?? 0) + 1)).toISOString();
-    const before = await this.fileVersion(owner, path, previous.oldRow);
     const after = { digest, text: textSnapshot(path, data) };
     let identity: string | undefined;
     try {
+      const before = await this.fileVersion(owner, path, previous.oldRow);
       await this.client.put(objectKey, data, { mime, headers: { 'x-oss-object-acl': 'private' } });
       await this.transaction(async tx => {
         if (previous.oldRow) await this.recordIdentity(tx, owner, path, field(previous.oldRow, 'updated'));
@@ -444,15 +444,16 @@ export class UserStorage {
       });
       return row;
     });
-    const before = await this.fileVersion(owner, path, row);
+    let before: FileVersion | null;
     // Never release quota while the object still exists.
     try {
+      before = await this.fileVersion(owner, path, row);
       await this.client.delete(field(row, 'object_key'));
     } catch {
       await this.transaction(async tx => {
         await tx.execute({ sql: 'DELETE FROM file_operations WHERE id=?', args: [id] });
       });
-      throw new FileStorageError('文件暂时无法删除，请稍后重试', 503);
+      throw new FileStorageError('无法保存删除前的原文或删除文件，请稍后重试', 503);
     }
     await this.transaction(async tx => {
       await tx.execute({
@@ -601,10 +602,14 @@ export class UserStorage {
   private async fileVersion(owner: string, path: string, row: Row | undefined) {
     if (!row || trackTurnFiles.getStore()?.owner !== owner) return null;
     let text = null;
-    if (/\.(md|markdown|txt)$/i.test(path) && Number(row.size) <= snapshotLimit) {
+    if (/\.(md|markdown|txt)$/i.test(path)) {
       // Immutable object keys are reserved by the active operation.
-      const object = await this.client.get(field(row, 'object_key')).catch(() => undefined);
-      if (object) text = textSnapshot(path, Buffer.from(object.content));
+      try {
+        const object = await this.client.get(field(row, 'object_key'));
+        text = textSnapshot(path, Buffer.from(object.content));
+      } catch {
+        throw new FileStorageError('无法保存修改前的原文，请稍后重试', 503);
+      }
     }
     return { digest: field(row, 'digest'), text };
   }

@@ -10,6 +10,7 @@ export async function setup(t, quota = 512 * 1024 * 1024) {
   let failWrites = false,
     failDeletes = false;
   let beforeRead;
+  let failReads = false;
   const server = createServer(async (req, res) => {
     const key = req.url;
     if (req.method === 'PUT') {
@@ -32,6 +33,9 @@ export async function setup(t, quota = 512 * 1024 * 1024) {
       objects.delete(key);
       res.writeHead(204);
       res.end();
+    } else if (failReads) {
+      res.writeHead(403);
+      res.end('<Error><Code>AccessDenied</Code></Error>');
     } else if (objects.has(key)) {
       await beforeRead?.(key);
       if (!objects.has(key)) {
@@ -66,6 +70,9 @@ export async function setup(t, quota = 512 * 1024 * 1024) {
       return store;
     },
     objects,
+    failReads: value => {
+      failReads = value;
+    },
     beforeRead: handler => {
       beforeRead = handler;
     },

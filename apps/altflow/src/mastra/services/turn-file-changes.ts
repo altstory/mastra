@@ -11,7 +11,6 @@ import { CHILD_ROOT, FILE_TURN } from '../subagents/runtime';
 type Scope = { owner: string; thread: string; turn: string };
 export type FileVersion = { digest: string; text: string | null };
 export const trackTurnFiles = new AsyncLocalStorage<Scope>();
-export const snapshotLimit = 64 * 1024;
 
 export const turnChangesSchema = `
   CREATE TABLE IF NOT EXISTS turn_file_changes (
@@ -21,7 +20,7 @@ export const turnChangesSchema = `
 `;
 
 export function textSnapshot(path: string, bytes: Buffer) {
-  if (!/\.(md|markdown|txt)$/i.test(path) || bytes.length > snapshotLimit || bytes.includes(0)) return null;
+  if (!/\.(md|markdown|txt)$/i.test(path) || bytes.includes(0)) return null;
   const text = bytes.toString('utf8');
   return bytes.equals(Buffer.from(text)) ? text : null;
 }

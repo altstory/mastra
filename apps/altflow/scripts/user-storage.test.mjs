@@ -280,6 +280,10 @@ test('file delivery references the private ledger without duplicating quota and 
 
 for (const mode of ['stream', 'generate']) {
   test(`${mode}: workspace tools cannot discover or read another conversation's files`, async t => {
+    const runtimes = [];
+    t.after(async () => {
+      for (const runtime of runtimes) await runtime.close();
+    });
     const { Agent } = await import('@mastra/core/agent');
     const { createAgentTree } = await import('../src/mastra/subagents/agents.ts');
     const { SubagentStore } = await import('../src/mastra/subagents/store.ts');
@@ -306,9 +310,7 @@ for (const mode of ['stream', 'generate']) {
     const treeDir = await mkdtemp(join(tmpdir(), 'conversation-tree-'));
     const treeStore = new SubagentStore(`file:${join(treeDir, 'tree.db')}`);
     await treeStore.init();
-    const runtimes = [];
     t.after(async () => {
-      for (const runtime of runtimes) await runtime.close();
       treeStore.close();
       await storage.close();
       await rm(treeDir, { recursive: true, force: true });
@@ -401,6 +403,7 @@ for (const mode of ['stream', 'generate']) {
       { name: 'save_project_document', args: { path: draft, content: 'ONLY_CONVERSATION_B', purpose: 'document' } },
     ]);
     assert.equal((await f.store.list('alice')).filter(file => file.path.startsWith('/conversations/')).length, 2);
+    await currentTree.runtime.close();
     scoped = new ConversationFiles(await f.reopen(), storage);
     agent = build();
     assert.match(await run('a', [{ name: 'mastra_workspace_read_file', args: { path } }]), /ONLY_CONVERSATION_A/);
@@ -603,4 +606,241 @@ test('moving files rejects versions changed after the agent read either endpoint
     /文件已更新/,
   );
   assert.equal((await store.read('alice', source.path)).toString(), 'manual source');
+});
+
+for (const mode of ['generate', 'stream', 'signal']) {
+  test(mode + ': consecutive manuscript edits survive fresh read trackers and preserve external edits', async t => {
+    const { Agent } = await import('@mastra/core/agent');
+    const { Mastra } = await import('@mastra/core/mastra');
+    const { Memory } = await import('@mastra/memory');
+    const { LibSQLStore } = await import('@mastra/libsql');
+    const { Workspace } = await import('@mastra/core/workspace');
+    const { ConversationFiles } = await import('../src/mastra/services/conversation-files.ts');
+    const { modelServer, context } = await import('./tool-fixture.mjs');
+    const f = await setup(t);
+    const edge = await modelServer(t);
+    const storage = process.env.ALTFLOW_TEST_PG_URL
+      ? new (await import('@mastra/pg')).PostgresStore({
+          id: 'read-tracker-' + mode,
+          connectionString: process.env.ALTFLOW_TEST_PG_URL,
+          schemaName: 'reads_' + (await import('node:crypto')).randomUUID().replaceAll('-', ''),
+        })
+      : new LibSQLStore({ id: 'read-tracker-' + mode, url: ':memory:' });
+    await storage.init();
+    t.after(() => storage.close());
+    const scope = { owner: 'alice', root: 'continuous-edits-' + mode };
+    const path = '/projects/原创/04-完整稿.md';
+    let files = new ConversationFiles(f.store, storage);
+    await files.run(scope, () => files.write('alice', path, Buffer.from('甲：等一下。\n乙：好。\n')));
+    const requestContext = context('alice');
+    let external = false;
+    edge.setHandler(async body => {
+      const n = edge.requests.length;
+      if (n === 1) return { calls: [{ name: 'mastra_workspace_read_file', args: { path } }] };
+      if (n === 2)
+        return {
+          calls: [
+            {
+              name: 'mastra_workspace_edit_file',
+              args: { path, old_string: '甲：等一下。', new_string: '甲：别走。' },
+            },
+          ],
+        };
+      if (n === 3)
+        return {
+          calls: [
+            { name: 'mastra_workspace_edit_file', args: { path, old_string: '乙：好。', new_string: '乙：我等你。' } },
+          ],
+        };
+      if (external && n === 5) {
+        await files.run(scope, () => files.write('alice', path, Buffer.from('作者自己的新稿。')));
+        return {
+          calls: [{ name: 'mastra_workspace_edit_file', args: { path, old_string: '新稿', new_string: '被覆盖的稿' } }],
+        };
+      }
+      return { text: '完成。' };
+    });
+    const build = () => {
+      const agent = new Agent({
+        id: 'files',
+        name: 'Files',
+        instructions: 'Edit the requested lines.',
+        model: edge.model,
+        memory: new Memory({
+          storage,
+          options: {
+            generateTitle: false,
+            lastMessages: 20,
+            semanticRecall: false,
+            observationalMemory: false,
+            workingMemory: { enabled: false },
+          },
+        }),
+        workspace: new Workspace({ filesystem: new UserFilesystem(files, 'alice') }),
+        inputProcessors: [files.processor(async () => scope)],
+      });
+      new Mastra({ agents: { agent }, storage, logger: false });
+      return agent;
+    };
+    const run = async agent => {
+      const options = { memory: { thread: scope.root, resource: 'altflow:alice' }, requestContext, maxSteps: 5 };
+      if (mode === 'signal') {
+        const sub = await agent.subscribeToThread({ threadId: scope.root, resourceId: 'altflow:alice' });
+        try {
+          const consume = (async () => {
+            for await (const p of sub.stream) if (['finish', 'error', 'abort'].includes(p.type)) break;
+          })();
+          await agent.sendSignal(
+            { type: 'user-message', contents: '修改两处。' },
+            { threadId: scope.root, resourceId: 'altflow:alice', ifIdle: { streamOptions: options } },
+          ).accepted;
+          await consume;
+        } finally {
+          await sub.close?.();
+        }
+      } else {
+        const output = await agent[mode]('修改两处。', options);
+        await output.text;
+      }
+    };
+    await run(build());
+    assert.equal(
+      await files.run(scope, async () => (await files.read('alice', path)).toString()),
+      '甲：别走。\n乙：我等你。\n',
+    );
+    external = true;
+    files = new ConversationFiles(f.store, storage);
+    await run(build());
+    assert.equal(await files.run(scope, async () => (await files.read('alice', path)).toString()), '作者自己的新稿。');
+    assert.match(JSON.stringify(edge.requests.at(-1).messages), /modified since last read|文件已更新/);
+  });
+}
+
+test('long manuscript changes keep exact original and final text across restart, later turns and deletion', async t => {
+  const { trackTurnFiles } = await import('../src/mastra/services/turn-file-changes.ts');
+  const f = await setup(t);
+  const path = '/长稿.md';
+  const original = '甲：保留我的原句。\n'.repeat(12000);
+  const middle = original.replace('甲：保留我的原句。', '甲：第一处修改。');
+  const final = middle + '乙：新结尾。\n';
+  await f.store.write('alice', path, Buffer.from(original));
+  const scope = { owner: 'alice', thread: 'long', turn: 'one' };
+  await trackTurnFiles.run(scope, () => f.store.write('alice', path, Buffer.from(middle)));
+  await trackTurnFiles.run(scope, () => f.store.write('alice', path, Buffer.from(final)));
+  await f.reopen();
+  assert.equal((await f.store.turnChanges('alice', 'long'))[0].hasDiff, true);
+  assert.deepEqual(await f.store.turnDiff('alice', 'long', 'one', path), { before: original, after: final });
+  await trackTurnFiles.run({ ...scope, turn: 'two' }, () => f.store.write('alice', path, Buffer.from(original)));
+  assert.deepEqual(await f.store.turnDiff('alice', 'long', 'two', path), { before: final, after: original });
+  await trackTurnFiles.run({ ...scope, turn: 'delete' }, () => f.store.remove('alice', path));
+  await f.reopen();
+  assert.deepEqual(await f.store.turnDiff('alice', 'long', 'delete', path), { before: original, after: null });
+  assert.deepEqual(await f.store.turnDiff('alice', 'long', 'one', path), { before: original, after: final });
+  await assert.rejects(f.store.turnDiff('bob', 'long', 'one', path), /不存在/);
+  await assert.rejects(f.store.turnDiff('alice', 'other', 'one', path), /不存在/);
+});
+test('a failed history read leaves the current manuscript intact and allows a safe retry', async t => {
+  const { trackTurnFiles } = await import('../src/mastra/services/turn-file-changes.ts');
+  const f = await setup(t);
+  const path = '/历史.md';
+  const original = '原稿不能丢。'.repeat(15000);
+  await f.store.write('alice', path, Buffer.from(original));
+  f.failReads(true);
+  const scope = { owner: 'alice', thread: 'history-read', turn: 'one' };
+  await assert.rejects(
+    trackTurnFiles.run(scope, () => f.store.write('alice', path, Buffer.from('新稿'))),
+    /修改前|原文/,
+  );
+  f.failReads(false);
+  assert.equal((await f.store.read('alice', path)).toString(), original);
+  await trackTurnFiles.run(scope, () => f.store.write('alice', path, Buffer.from('重试成功')));
+  assert.deepEqual(await f.store.turnDiff('alice', scope.thread, scope.turn, path), {
+    before: original,
+    after: '重试成功',
+  });
+});
+
+test('parallel reads of different manuscripts keep both versions across a fresh file scope', async t => {
+  const { LibSQLStore } = await import('@mastra/libsql');
+  const { Workspace, createWorkspaceTools, ThreadStateFileReadTracker } = await import('@mastra/core/workspace');
+  const { ConversationFiles } = await import('../src/mastra/services/conversation-files.ts');
+  const f = await setup(t);
+  const storage = new LibSQLStore({ id: 'parallel-file-reads', url: ':memory:' });
+  await storage.init();
+  t.after(() => storage.close());
+  const scope = { owner: 'alice', root: 'parallel-files' };
+  const paths = ['/projects/原创/第一章.md', '/projects/原创/第二章.md'];
+  let files = new ConversationFiles(f.store, storage);
+  for (const path of paths) await files.run(scope, () => files.write('alice', path, Buffer.from('甲：原句。')));
+  let workspace = new Workspace({ filesystem: new UserFilesystem(files, 'alice') });
+  const tools = await createWorkspaceTools(workspace, {
+    workspace,
+    readTracker: new ThreadStateFileReadTracker({ threadId: scope.root, store: await storage.getStore('threadState') }),
+  });
+  const wrap = async () =>
+    (
+      await files
+        .processor(async () => scope)
+        .processInputStep({
+          tools,
+          messageList: { serialize: () => ({ memoryInfo: { threadId: scope.root } }), get: { all: { db: () => [] } } },
+        })
+    ).tools;
+  const reads = await wrap();
+  await Promise.all(paths.map(path => reads.mastra_workspace_read_file.execute({ path }, { workspace })));
+  files = new ConversationFiles(f.store, storage);
+  workspace = new Workspace({ filesystem: new UserFilesystem(files, 'alice') });
+  const edits = await wrap();
+  for (const path of paths) {
+    await edits.mastra_workspace_edit_file.execute({ path, old_string: '原句', new_string: '新句' }, { workspace });
+    assert.equal(await files.run(scope, async () => (await files.read('alice', path)).toString()), '甲：新句。');
+  }
+});
+
+test('a failed delete history read keeps the long original and releases the file operation', async t => {
+  const { trackTurnFiles } = await import('../src/mastra/services/turn-file-changes.ts');
+  const f = await setup(t);
+  const path = '/删除历史.md';
+  const original = '原稿不能丢。'.repeat(15000);
+  await f.store.write('alice', path, Buffer.from(original));
+  const scope = { owner: 'alice', thread: 'delete-history', turn: 'one' };
+  f.failReads(true);
+  await assert.rejects(
+    trackTurnFiles.run(scope, () => f.store.remove('alice', path)),
+    /删除前|原文/,
+  );
+  f.failReads(false);
+  assert.equal((await f.store.read('alice', path)).toString(), original);
+  await trackTurnFiles.run(scope, () => f.store.remove('alice', path));
+  assert.deepEqual(await f.store.turnDiff('alice', scope.thread, scope.turn, path), { before: original, after: null });
+});
+
+test('moving a long manuscript preserves both originals and a failed history read changes neither file', async t => {
+  const { trackTurnFiles } = await import('../src/mastra/services/turn-file-changes.ts');
+  const f = await setup(t);
+  const source = '/旧稿.md',
+    target = '/定稿.md';
+  const original = '源稿原文。'.repeat(15000),
+    replaced = '目标原文。'.repeat(15000);
+  await f.store.write('alice', source, Buffer.from(original));
+  await f.store.write('alice', target, Buffer.from(replaced));
+  const scope = { owner: 'alice', thread: 'move-history', turn: 'one' };
+  f.failReads(true);
+  await assert.rejects(
+    trackTurnFiles.run(scope, () => f.store.move('alice', source, target)),
+    /原文/,
+  );
+  f.failReads(false);
+  assert.equal((await f.store.read('alice', source)).toString(), original);
+  assert.equal((await f.store.read('alice', target)).toString(), replaced);
+  await trackTurnFiles.run(scope, () => f.store.move('alice', source, target));
+  await f.reopen();
+  assert.deepEqual(await f.store.turnDiff('alice', scope.thread, scope.turn, source), {
+    before: original,
+    after: null,
+  });
+  assert.deepEqual(await f.store.turnDiff('alice', scope.thread, scope.turn, target), {
+    before: replaced,
+    after: original,
+  });
 });

@@ -14,6 +14,12 @@ psql -X -v ON_ERROR_STOP=1 -v state_schema=altflow_state -f migrations/001_altfl
 
 保留现有运行初始化以兼容本地 SQLite；生产升级先审查并执行 SQL，再部署。后续变更新增独立编号的增量 SQL 文件，不通过修改已执行的基线升级旧库。每次变更同时更新本目录、相应初始化和部署说明。
 
+## 完整原文历史
+
+`005_full_manuscript_history.sql` 用于文件台账所在的状态库。在 `001` 之后、部署本次 Harness 之前，运行 `psql -X -v ON_ERROR_STOP=1 -v state_schema=altflow_state -f migrations/005_full_manuscript_history.sql`。若配置了独立的 `ALTFLOW_FILES_DATABASE_URL`，在该连接对应 schema 执行。脚本校验原文列为无长度限制的 TEXT，不修改已有表和历史记录，可重复执行。
+
+升级后，在测试会话中连续修改超过 64 KB 的 UTF-8 Markdown 或文本文件，通过文件修改记录检查修改前后全文，再重开会话核对原文。应用读取记录改为每个文件单独持久化；框架旧读取记录保留，升级后首次编辑旧文件需要重新读取。过去未保存的原文不能用当前稿件回填。回退旧版 Harness 会恢复旧的 64 KB 限制，已经保存的长稿历史仍保留。
+
 ## 集中式 Trace
 
 - `002_trace_archive.sql` 仅用于专用 Trace 库。用维护角色在应用目录运行 `node --import tsx scripts/trace-storage.mjs init <运行角色>`，先初始化框架表，再自动执行 SQL、绑定 OSS 前缀、授权和准备分区。
