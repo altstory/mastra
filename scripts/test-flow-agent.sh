@@ -13,6 +13,11 @@ manifest() {
   printf '{\n  "scripts": {\n    "build": "%s",\n    "test": "%s",\n    "test:tools": "%s"\n  },\n  "dependencies": { "zod": "%s" }\n}\n' "$@"
 }
 manifest tsc vitest node 4.0.0 > apps/altflow/package.json
+cp apps/altflow/package.json docker-manifest.json
+node "$flow_manifest_script" < apps/altflow/package.json > fingerprint-manifest.json
+node "$flow_manifest_script" docker-manifest.json
+cmp docker-manifest.json fingerprint-manifest.json
+rm docker-manifest.json fingerprint-manifest.json
 git add .
 base=$(git write-tree)
 flow_keys "$base"
@@ -35,6 +40,7 @@ check() {
 }
 
 for path in README.md docs/src/说明.mdx apps/altflow/docs/guide.md .changeset/update.md \
+  .oxfmtrc.json oxlint.config.ts \
   packages/playground/src/chat.tsx packages/playground-ui/src/图谱.tsx packages/playground-ui/theme.css \
   mastracode/factory-ui/src/view.tsx .yunxiao/altflow-agent.yml scripts/deploy-altflow-agent.sh \
   scripts/test-deploy-rollback.sh Jenkinsfile.dev Dockerfile.jenkins.dev.incremental JENKINS_AGENT_DEV_DEPLOY.md \
@@ -46,6 +52,12 @@ for path in $(grep -o 'migrations/[^ ]*\.sql' "$dockerfile" | sort -u); do
   check "$path" DRP
 done
 check apps/altflow/package.json R "$(manifest tsc 'vitest run' 'node --test new.test.mjs' 4.0.0)"
+for name in test:script-shadow test:references test:new-suite; do
+  changed_manifest=$(manifest tsc vitest node 4.0.0 | node -e 'let text="";process.stdin.on("data",x=>text+=x).on("end",()=>{const m=JSON.parse(text);m.scripts[process.argv[1]]="node --test extra.mjs";console.log(JSON.stringify(m,null,4));});' "$name")
+  check apps/altflow/package.json R "$changed_manifest"
+done
+check apps/altflow/package.json R "$(manifest tsc vitest node 4.0.0 | node -e 'let text="";process.stdin.on("data",x=>text+=x).on("end",()=>{const m=JSON.parse(text);delete m.scripts.test;delete m.scripts["test:tools"];console.log(JSON.stringify(m));});')"
+check apps/altflow/package.json DRP "$(manifest tsc vitest node 4.0.0 | node -e 'let text="";process.stdin.on("data",x=>text+=x).on("end",()=>{const m=JSON.parse(text);m.scripts["test-runtime"]="node start.mjs";console.log(JSON.stringify(m));});')"
 check apps/altflow/package.json DRP "$(manifest tsc vitest node 4.1.0)"
 check apps/altflow/package.json DRP "$(manifest 'tsc -b' vitest node 4.0.0)"
 check apps/altflow/knowledge/library/manifest.json C
@@ -63,4 +75,5 @@ for path in packages/core/src/agent.ts -packages/core/src/agent.ts packages/depl
   apps/altflow/scripts/build-flow-runtime.mjs integrations/altflow-tools/src/index.ts; do
   check "$path" DRP
 done
+check scripts/flow-deps-manifest.mjs DRP
 echo 'PASS: docs, Studio, content, application, framework, dependencies and deletion'

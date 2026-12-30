@@ -30,7 +30,9 @@ Agent 的 Nginx HTTPS `server` 块必须设置 `client_max_body_size 20m;`，与
 
 云效 5423072 的在线 YAML 与 .yunxiao/altflow-agent.yml 需要同步保存。发布分支须包含 scripts/build-flow-agent.sh。该脚本从同一 Git 提交生成运行代码、依赖、内容和导入程序四个指纹，使用 ACR 的 flow-runtime-<指纹> 复用运行镜像。只改 skills 或 knowledge/library 时重新生成内容包并保留提交对应的镜像标签，无需重新打包服务。
 
-文档站、Studio 和 Factory UI 的界面资源、变更说明与流水线配置不参与 Agent 镜像指纹。Jenkins 专用文件、部署脚本测试和未打进镜像的数据库迁移同样不参与；`apps/altflow/package.json` 的 `test`、`test:tools` 命令不触发基础镜像重建。工作区清单、依赖锁文件、Turbo 配置、框架实现和构建入口仍会触发基础镜像校验。业务源码变更仅更新应用层。不要全局忽略 Markdown：技能、知识库和运行时提示词可能使用该格式。修改构建范围时运行 bash scripts/test-flow-agent.sh，核对新增、修改、删除和中文路径的行为。
+文档站、Studio 和 Factory UI 的界面资源、变更说明与流水线配置不参与 Agent 镜像指纹。Jenkins 专用文件、部署脚本测试和未打进镜像的数据库迁移同样不参与。根目录 `.oxfmtrc.json`、`oxlint.config.ts` 不参与运行和依赖指纹；`apps/altflow/package.json` 的 `test` 及全部 `test:*` 命令不触发基础镜像重建。指纹计算与 Docker 安装共用 `scripts/flow-deps-manifest.mjs` 清理并规范化清单，避免新增测试命令或 JSON 排版变化导致重建；应用层仍交付原始清单。工作区清单、依赖锁文件、Turbo 配置、框架实现、非测试命令和构建入口仍会触发基础镜像校验。业务源码变更仅更新应用层。不要全局忽略 Markdown：技能、知识库和运行时提示词可能使用该格式。修改构建范围时运行 bash scripts/test-flow-agent.sh，核对新增、修改、删除和中文路径的行为。
+
+调整指纹算法及清单清理脚本后，首次部署会生成新的依赖指纹，需要构建一次基础镜像；此后按新规则复用。该变更无需修改云效在线 YAML，已有流水线从所选提交加载构建脚本。
 
 依赖指纹未命中时，云效原生 DockerBuildPushACREE 构建 flow-deps-release，包含生产依赖、字体和由 Mastra CLI 模板生成的服务入口，不包含工作区、pnpm 缓存和应用源码。应用层用 COPY --link 叠加当前提交，启动时通过 tsx 加载 TypeScript。应用变更无需重新安装或打包，框架、锁文件、运行入口生成脚本或应用依赖改变时重建基础镜像。构建成功后用 Docker manifest 保存 flow-deps-<指纹> 与 flow-runtime-<指纹>，后续相同输入仅复用已有镜像。公共集群使用 enableDockerDaemon: true 提供 Docker API；不创建 docker-container 驱动的 BuildKit 容器。普通业务构建不再导出全部应用中间缓存。直接调用项目 Node 脚本，避免 pnpm run 重新安装 workspace。入口脚本在运行层最后复制。
 

@@ -22,14 +22,7 @@ RUN turbo prune @internal/altflow --docker
 
 RUN <<'SH'
 set -eu
-node <<'JS'
-const fs = require('node:fs');
-const file = 'out/json/apps/altflow/package.json';
-const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
-delete manifest.scripts.test;
-delete manifest.scripts['test:tools'];
-fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n');
-JS
+node scripts/flow-deps-manifest.mjs out/json/apps/altflow/package.json
 mv out/full/apps/altflow out/altflow-app
 SH
 

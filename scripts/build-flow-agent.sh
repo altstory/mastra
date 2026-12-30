@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+flow_manifest_script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/flow-deps-manifest.mjs"
 
 # Both keys must ignore the same non-runtime inputs, or an unchanged base still causes a rollout.
 flow_inputs() {
   git -c core.quotePath=false ls-tree -r "$1" | awk -F '\t' -v layer="$2" '
     $2 ~ /^(\.yunxiao|\.changeset|\.github)\// { next }
     $2 ~ /^(README|AGENTS|CONTRIBUTING|CODE_OF_CONDUCT|CHANGELOG)\.md$/ { next }
+    $2 ~ /^(\.oxfmtrc\.json|oxlint\.config\.ts)$/ { next }
     $2 ~ /^scripts\/(deploy-altflow-agent\.sh|altflow-deployment\.md|test-flow-agent\.sh|test-deploy-[^\/]*\.sh)$/ { next }
     $2 ~ /^(Jenkinsfile|Dockerfile\.jenkins|JENKINS_|scripts\/([^\/]*\/)?[^\/]*jenkins)/ { next }
     $2 ~ /^migrations\// && $2 != "migrations/002_trace_archive.sql" { next }
@@ -15,9 +17,9 @@ flow_inputs() {
     layer == "deps" && $2 ~ /^apps\/altflow\// && $2 !~ /^apps\/altflow\/scripts\/(build-deps|build-flow-runtime|agent-build\.test)\.mjs$/ { next }
     { print }
   '
-  # Dockerfile.flow drops the test commands before building dependencies, so hash what it uses.
+  # Hash the same manifest that Dockerfile.flow installs.
   if [[ "$2" == deps ]]; then
-    git show "$1:apps/altflow/package.json" | sed -E '/^[[:space:]]*"test(:tools)?":/d; s/,$//'
+    git show "$1:apps/altflow/package.json" | node "$flow_manifest_script"
   fi
 }
 
