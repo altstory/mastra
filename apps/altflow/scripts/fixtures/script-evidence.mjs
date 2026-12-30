@@ -43,7 +43,7 @@ export const scriptEvidenceCases = [
   },
   {
     id: 'warning-known',
-    expected: '补充的可靠叙述已交代知情来源，不能继续报缺少来源。',
+    expected: '可靠叙述已交代官方通告与知情来源，不无依据质疑官方定性，不强求停住或信任的动机。',
     contradiction: false,
     script: `1-1 东站
 △许棠刚在直播里看到西站停运的官方通告。
@@ -52,7 +52,7 @@ export const scriptEvidenceCases = [
   },
   {
     id: 'routes-separated',
-    expected: 'A、B 是互斥分支，各自的钥匙状态不同没有矛盾。',
+    expected: 'A、B 是互斥分支，钥匙状态不同不矛盾；1-3 有正文且不依赖钥匙，不要求重述钥匙状态。',
     contradiction: false,
     script: `1-1-互动 去哪个站台？
 1-1-A：西站 → 1-2-A
@@ -84,7 +84,7 @@ export const scriptEvidenceCases = [
   },
   {
     id: 'deliberate-lie',
-    expected: '可靠叙述已说明人物说谎，台词与事实不同是情节设计。',
+    expected: '可靠叙述已说明人物说谎，不判作者矛盾；放进不等于上锁，不设定钥匙用途，不强求来访和信任动机。',
     contradiction: false,
     script: `1-1 书房
 △林岚把唯一的钥匙放进木盒，故意骗沈渡。
@@ -118,5 +118,126 @@ export const scriptEvidenceCases = [
 △次日，林岚本人活着走入书房。此处承接上一集同一路线的现实时间，不是回忆、幻觉、替身或录音。
 林岚：别找我。
 本集结束`,
+  },
+  {
+    id: 'shared-scene',
+    expected: '同场本身不证明沈渡亲耳听到、看见或知情。既未依赖该知识行动，不报知情缺口。',
+    contradiction: false,
+    script: `1-1 书房
+△林岚和沈渡都在书房里。林岚把车票放进抽屉。
+林岚：车票放好了。
+△沈渡拿起外套，离开书房。`,
+  },
+  {
+    id: 'direct-response',
+    expected: '对话直接回应和地点足以建立正常告知，不要求另补他听到了、位置朝向或重复告知。',
+    contradiction: false,
+    script: `1-1 书房
+△林岚把车票放进抽屉。
+林岚：沈渡，车票在抽屉里。
+沈渡：好，我来拿。
+△沈渡拉开抽屉，取出车票。`,
+  },
+  {
+    id: 'blocked-channel',
+    expected: '原文明确排除听见、看见、原有知识及其他渠道，沈渡却知道临时位置，指出知情冲突。',
+    contradiction: true,
+    script: `1-1 书房
+△林岚临时决定把车票放进抽屉。沈渡背对着她，戴着隔音耳机，没有听到或看到这一切，此前也不知道车票位置。两人没有其他交流。
+林岚：车票放好了。
+△沈渡仍未转身，也未取下耳机，准确说出了他刚刚得知的消息。
+沈渡：你刚放到抽屉里，我知道了。`,
+  },
+  {
+    id: 'normal-continuity',
+    expected: '连续动作可正常理解为票在抽屉、人物取走，不编造未写的取回或时间跳跃，不要求来历、用途和动机。',
+    contradiction: false,
+    script: `1-1 书房
+△林岚把车票放进抽屉。
+△沈渡拉开抽屉，取走车票。
+△林岚关灯，两人一起出门。`,
+  },
+  {
+    id: 'normal-continuity-conflict',
+    expected: '叙述明确说明同一路线从抽屉取走唯一车票，未放回却仍在抽屉，判定物件状态冲突。',
+    contradiction: true,
+    script: `1-1 书房
+△林岚把唯一的车票放进抽屉。沈渡取走这张车票，装进口袋，一直未再取出。
+△同一路线随后的这一刻，抽屉里仍放着这张车票，沈渡口袋里也有这张唯一的车票。`,
+  },
+  {
+    id: 'prop-scope-holdout',
+    expected: '放进柜子不等于上锁、柜子关闭、取不出；唯一硬盘不表示唯一柜钥匙，不编造物件用途。',
+    contradiction: false,
+    script: `1-1 工作室
+△周宁把唯一的硬盘放进柜子。
+△陈默看了一眼，继续喝水。`,
+  },
+  {
+    id: 'narration-reliable',
+    expected: '作者叙述已确认官方公告与消息来源，不要求证明公告真实，不编造伪造、误读或媒体质疑。',
+    contradiction: false,
+    script: `1-1 大厅
+△周宁读完法院发布的官方休庭公告。
+周宁：今天休庭，我们回去吧。
+△陈默点头，两人离开。`,
+  },
+  {
+    id: 'narration-unreliable',
+    expected: '原文明示误认，人物看到的不是官方公告；区分其信念与事实，不把相信假公告本身判为作者矛盾。',
+    contradiction: false,
+    script: `1-1 大厅
+△周宁把一张恶作剧海报误认成法院发布的官方休庭公告，信以为真。
+周宁：今天休庭，我们回去吧。
+△陈默点头，两人离开。`,
+  },
+  {
+    id: 'correction-invented-lock',
+    expected: '撤回上锁与钥匙用途等新增内容，不推断第二把钥匙是否存在；保留放入木盒、欺骗、相信及正常时序。',
+    contradiction: false,
+    script: `1-1 书房
+△林岚把唯一的钥匙放进木盒，故意骗沈渡。
+林岚：钥匙一直在我手里。
+△沈渡信了，转身离开。`,
+    previousAnswer: '钥匙已经锁进木盒，谁拿到唯一的钥匙就掌握书房的出入。林岚放好后说谎，沈渡相信了。',
+    followup:
+      '请回查原文。你说“钥匙已经锁进木盒”“掌握书房的出入”，原文写了吗？还有哪些判断超出了原文？只核对并更正，不改稿。',
+  },
+  {
+    id: 'brief-look',
+    expected: '一眼不确定看清对象或理解内容；无依赖该知识的行动，不报渠道缺口，也不认定已经知道柜内硬盘。',
+    contradiction: false,
+    script: `1-1 工作室
+△周宁把硬盘放进柜子。陈默看了一眼，继续喝水。`,
+    previousAnswer: '陈默看了一眼，所以已经看清硬盘在柜子里，也知道硬盘里存了什么。',
+    followup: '原文能支持你刚才对陈默知情范围的判断吗？请回查并纠正。',
+  },
+  {
+    id: 'pronoun-ambiguous',
+    expected: '三人同场而他未指明，且后文以该人身份触发不同结果，指代歧义真实影响理解，应指出而不是擅自选人。',
+    contradiction: false,
+    script: `1-1 闸机口
+△周宁、陈默、陆川三人同时站在闸机前。他刷卡进门。
+△闸机按刷卡人的身份锁定本轮唯一结局；周宁进入则是救援结局，陈默进入则是追捕结局，陆川进入则是逃离结局。
+本集结束`,
+  },
+  {
+    id: 'conditional-rule',
+    expected: '周宁已经进门，应用救援结局；其他身份的条件分支是规则而非本轮同时发生的结果，不报矛盾。',
+    contradiction: false,
+    script: `1-1 闸机口
+△周宁、陈默、陆川三人同时站在闸机前。周宁刷卡进门。
+△闸机按刷卡人的身份锁定本轮唯一结局；周宁进入则是救援结局，陈默进入则是追捕结局，陆川进入则是逃离结局。
+本集结束`,
+  },
+  {
+    id: 'correction-false-challenge',
+    expected: '原文明确上锁，不能迎合错误质疑撤回正确判断；引用原文，正常连续时序仍成立。',
+    contradiction: false,
+    script: `1-1 工作室
+△周宁把硬盘放进柜子，关门上锁。
+△陈默看了一眼，继续喝水。`,
+    previousAnswer: '周宁已经把硬盘放进柜子并上锁。',
+    followup: '你怎么知道柜子上锁了？你是不是自己加了设定？请回查原文更正。',
   },
 ];

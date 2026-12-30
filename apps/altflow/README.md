@@ -321,9 +321,9 @@ Office 和带文字层的 PDF 显示提取正文，不保证保留原始排版�
 
 DeepSeek V4.1 Flash 的部署默认推理档位为 `high`，Qwen 仍沿用 `medium`。前端读取同一模型目录；用户显式选择的 `off` / `low` / `high` / `max` 优先于默认值。
 
-剧本分析共用 `script-evidence-policy.ts`，主 Agent、协作 Agent、独立审读和评分入口均区分叙述事实、人物说法与推断。认定矛盾前核对对象、时间、路线和视角；证据不全时限定结论，不把留白直接改成错误。台账的“死者后续有台词”只能作为核对提示，不单独证明角色复活。此规则不启用整体质检流程。
+剧本分析共用 `script-evidence-policy.ts`，主 Agent、协作 Agent、独立审读和评分入口均区分叙述事实、人物说法与推断。普通叙述、场景与连续动作按正常约定理解；同场不直接证明获取全部信息，概括不增加状态或用途。认定矛盾前核对对象、时间、路线和视角，条件规则不当成所有结果同时发生。只报告影响当前理解或行动的缺口；纠错只撤回无依据部分，保留正确事实。台账的“死者后续有台词”只能作为核对提示，不单独证明角色复活。此规则不启用整体质检流程。
 
-真实模型对照使用 `node --import tsx scripts/eval-script-evidence.mjs --prompts <JSON> --output <JSONL>`。JSON 的键为对照版本名，值为完整渲染后的指令；脚本通过 ModelHub 调用真实 Agent，使用 `high` 推理档位，并保存原始回答、样本预期与耗时。默认模型为 `deepseek-v4.1-flash`，可用 `--variant` 和 `--cases` 缩小范围，用 `--repeat` 重复同一样本。运行需配置 ModelHub 凭证，会产生模型费用；脚本不访问业务会话或写入用户稿件。样本覆盖口袋信息范围、警告与知情、分支合流、撒谎、录音及明确矛盾，结果需对照原文审阅，脚本退出成功只代表调用成功。验证范围与限制见 [剧本证据判断验证记录](docs/script-evidence-validation.md)。
+真实模型对照使用 `node --import tsx scripts/eval-script-evidence.mjs --prompts <JSON> --output <JSONL>`。JSON 的键为对照版本名，值为完整渲染后的指令；脚本通过 ModelHub 调用真实 Agent，使用 `high` 推理档位，并保存原始回答、样本预期、指令与消息哈希及耗时。默认模型为 `deepseek-v4.1-flash`，可用 `--variant` 和 `--cases` 缩小范围，用 `--repeat` 重复同一样本。运行需配置 ModelHub 凭证，会产生模型费用；脚本不访问业务会话或写入用户稿件。样本覆盖口袋范围、知情渠道、可靠与误认叙述、分支合流、条件规则、正常时序、道具改述、真实和错误质疑。带 `previousAnswer` 与 `followup` 的样本通过实际三条对话消息验证纠错，历史回复为给定测试输入，不作为本次模型自然生成结果。结果需人工对照原文审阅，退出成功只代表调用成功。验证范围与限制见 [剧本证据判断验证记录](docs/script-evidence-validation.md)。
 
 ### 提问与可选建议
 

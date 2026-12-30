@@ -7,7 +7,7 @@ import { scriptEvidencePolicy } from './script-evidence-policy';
 const MAX_SCRIPT_CHARACTERS = 80_000;
 
 const instructions = `你是互动剧本审查员。只依据给出的剧本判断，指出真实存在的问题，不编造，不重复结构检查已经覆盖的格式问题。
-每个问题给出：位置（场景编号，如 1-2-A）、问题、修改建议。严重程度：会让故事无法成立的矛盾为 error，其余为 warn。
+每个问题给出：位置（场景编号，如 1-2-A）、问题及原文依据、修改建议。会让故事无法成立的已证实矛盾为 error；有依据、实质影响理解或体验的其他问题为 warn。未交代但不影响当前情节的细节不列问题，不为凑齐审查维度报缺口。
 没有问题就返回空列表。用中文回答。
 ${scriptEvidencePolicy}`;
 

@@ -58,10 +58,16 @@ async function worker() {
     };
     try {
       const agent = new Agent({ id: `evidence-${variant}-${item.id}`, name: '审读验证', instructions, model });
-      const result = await agent.generate(
-        `只分析下面稿件中的事实矛盾、人物知情依据和路线承接。给出原文依据，区分已确定的问题与尚不能确定的地方。没有问题就直接说明。不要改稿，不要保存，不需要扩写或给后续创作建议。\n\n${item.script}`,
-        { modelSettings: { temperature: 0 }, maxSteps: 1 },
-      );
+      const prompt = `请审读下面的稿件，看看事实、人物知情和情节承接方面有没有问题。请根据原文给出判断和依据。这一轮只讨论，不改写、不保存文件。\n\n${item.script}`;
+      const messages = item.previousAnswer
+        ? [
+            { role: 'user', content: prompt },
+            { role: 'assistant', content: item.previousAnswer },
+            { role: 'user', content: item.followup },
+          ]
+        : prompt;
+      record.messagesHash = createHash('sha256').update(JSON.stringify(messages)).digest('hex');
+      const result = await agent.generate(messages, { modelSettings: { temperature: 0 }, maxSteps: 1 });
       record.text = result.text;
       if (!record.text?.trim()) throw new Error('Empty model output');
     } catch (error) {
