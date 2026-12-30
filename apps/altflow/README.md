@@ -321,6 +321,10 @@ Office 和带文字层的 PDF 显示提取正文，不保证保留原始排版�
 
 DeepSeek V4.1 Flash 的部署默认推理档位为 `high`，Qwen 仍沿用 `medium`。前端读取同一模型目录；用户显式选择的 `off` / `low` / `high` / `max` 优先于默认值。
 
+剧本分析共用 `script-evidence-policy.ts`，主 Agent、协作 Agent、独立审读和评分入口均区分叙述事实、人物说法与推断。认定矛盾前核对对象、时间、路线和视角；证据不全时限定结论，不把留白直接改成错误。台账的“死者后续有台词”只能作为核对提示，不单独证明角色复活。此规则不启用整体质检流程。
+
+真实模型对照使用 `node --import tsx scripts/eval-script-evidence.mjs --prompts <JSON> --output <JSONL>`。JSON 的键为对照版本名，值为完整渲染后的指令；脚本通过 ModelHub 调用真实 Agent，使用 `high` 推理档位，并保存原始回答、样本预期与耗时。默认模型为 `deepseek-v4.1-flash`，可用 `--variant` 和 `--cases` 缩小范围，用 `--repeat` 重复同一样本。运行需配置 ModelHub 凭证，会产生模型费用；脚本不访问业务会话或写入用户稿件。样本覆盖口袋信息范围、警告与知情、分支合流、撒谎、录音及明确矛盾，结果需对照原文审阅，脚本退出成功只代表调用成功。验证范围与限制见 [剧本证据判断验证记录](docs/script-evidence-validation.md)。
+
 ### 提问与可选建议
 
 Agent 在关键信息无法合理假设、协作中存在会实质改变后续创作且尚待用户决定的取舍，或用户要求阶段评审时调用 `ask_user`。正常成果用 `show_creative_work` 展示；任务完成后可用 `suggest_replies` 返回 1–3 条原样发送的后续消息。应用层结束钩子避免建议成功后再调用模型，同时保留混合工具、未完成任务及新用户输入的继续执行。子 Agent 不提供建议工具。

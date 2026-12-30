@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { scriptEvidencePolicy } from '../agents/script-evidence-policy';
 import { analyzeScript } from '../tools/script-analysis';
 import { parseScenes, sceneEdges } from '../tools/script-graph';
 import type { GraphReport } from '../tools/script-graph';
@@ -48,7 +49,11 @@ export function textOf(value: unknown): string {
     if (typeof content.content === 'string' && content.content) return content.content;
     if (Array.isArray(content.parts)) {
       return content.parts
-        .map(part => (part && typeof part === 'object' && (part as { type?: string }).type === 'text' ? (part as { text?: string }).text : ''))
+        .map(part =>
+          part && typeof part === 'object' && (part as { type?: string }).type === 'text'
+            ? (part as { text?: string }).text
+            : '',
+        )
         .filter(Boolean)
         .join('\n');
     }
@@ -67,7 +72,8 @@ export function collectSignals(script: string): ScriptSignals {
   const codeNotApplicable: CodeNotApplicable[] = [];
   if (scenes.length > 0) {
     const incoming = new Map<string, number>();
-    for (const targets of sceneEdges(scenes).values()) for (const target of targets) incoming.set(target, (incoming.get(target) ?? 0) + 1);
+    for (const targets of sceneEdges(scenes).values())
+      for (const target of targets) incoming.set(target, (incoming.get(target) ?? 0) + 1);
     if (![...incoming.values()].some(count => count > 1)) {
       codeNotApplicable.push({ id: 'branch-trace', reason: '结构检查：没有被多条路径指向的汇合场景' });
     }
@@ -113,16 +119,24 @@ export function renderEvidence(signals: ScriptSignals) {
   ];
   const issues = report.issues.slice(0, 30);
   if (issues.length === 0) lines.push('结构检查未发现问题。');
-  else lines.push(...issues.map(issue => `[${issue.severity}] ${issue.rule}｜${issue.message}｜场景 ${issue.scenes.join('、') || '—'}`));
+  else
+    lines.push(
+      ...issues.map(
+        issue => `[${issue.severity}] ${issue.rule}｜${issue.message}｜场景 ${issue.scenes.join('、') || '—'}`,
+      ),
+    );
   if (report.issues.length > issues.length) lines.push(`另有 ${report.issues.length - issues.length} 条问题未列出。`);
   if (signals.codeNotApplicable.length) {
-    lines.push(`已由结构检查判定 N/A、不需要你评分：${signals.codeNotApplicable.map(item => `${item.id}（${item.reason}）`).join('；')}`);
+    lines.push(
+      `已由结构检查判定 N/A、不需要你评分：${signals.codeNotApplicable.map(item => `${item.id}（${item.reason}）`).join('；')}`,
+    );
   }
   return lines.join('\n');
 }
 
 export const judgeInstructions = [
   '你是互动剧本评审员。只评剧本本身（含选择点和分支结构），不评演员表现、画质、剪辑、翻译、配乐、玩梗风格偏好。以交付的剧本为准，不追究为什么不完整。题材新意属于偏好，不计入分数。',
+  scriptEvidencePolicy,
   anchorRule,
   notApplicableRule,
   '每个子指标必须写 evidence：剧本中的具体位置（场景编号，如 1-2-A）加一句原文或概括。找不到位置就按锚点低分处理，并说明缺什么。不得编造剧本里没有的内容。给 N/A 时，evidence 写理由和原文依据。',
@@ -156,10 +170,16 @@ export function resolveRatings(ratings: Rating[], signals: ScriptSignals): Metri
   const byId = new Map(ratings.map(rating => [rating.id, rating]));
   const results: MetricResult[] = expected.map(metric => {
     const rating = byId.get(metric.id)!;
-    const base = { id: metric.id, name: metric.name, dimensionId: dimensionOf(metric.id), evidence: rating.evidence.trim() };
+    const base = {
+      id: metric.id,
+      name: metric.name,
+      dimensionId: dimensionOf(metric.id),
+      evidence: rating.evidence.trim(),
+    };
     if (rating.score !== null) return { ...base, score: rating.score, source: 'judge' as const };
     const allowed = metric.notApplicable?.decidedBy === 'judge';
-    if (allowed && base.evidence.length >= MIN_NOT_APPLICABLE_EVIDENCE) return { ...base, score: null, source: 'judge' as const };
+    if (allowed && base.evidence.length >= MIN_NOT_APPLICABLE_EVIDENCE)
+      return { ...base, score: null, source: 'judge' as const };
     return {
       ...base,
       score: 1,
@@ -170,7 +190,14 @@ export function resolveRatings(ratings: Rating[], signals: ScriptSignals): Metri
   });
   for (const item of signals.codeNotApplicable) {
     const metric = rubricMetrics.find(candidate => candidate.id === item.id)!;
-    results.push({ id: metric.id, name: metric.name, dimensionId: metric.dimensionId, score: null, evidence: item.reason, source: 'code' });
+    results.push({
+      id: metric.id,
+      name: metric.name,
+      dimensionId: metric.dimensionId,
+      score: null,
+      evidence: item.reason,
+      source: 'code',
+    });
   }
   return results;
 }
@@ -191,13 +218,16 @@ export type ScriptScore = {
 export function computeScore(results: MetricResult[]): ScriptScore {
   const dimensions: DimensionResult[] = scriptRubric.map(dimension => {
     const scored = results.filter(result => result.dimensionId === dimension.id && result.score !== null);
-    const score = scored.length ? scored.reduce((sum, result) => sum + (result.score as number), 0) / scored.length : null;
+    const score = scored.length
+      ? scored.reduce((sum, result) => sum + (result.score as number), 0) / scored.length
+      : null;
     return { id: dimension.id, name: dimension.name, weight: dimension.weight, score };
   });
   const active = dimensions.filter(dimension => dimension.score !== null);
   if (active.length === 0) throw new Error('没有任何可计分的子指标');
   const totalWeight = active.reduce((sum, dimension) => sum + dimension.weight, 0);
-  const weighted = active.reduce((sum, dimension) => sum + (dimension.score as number) * dimension.weight, 0) / totalWeight;
+  const weighted =
+    active.reduce((sum, dimension) => sum + (dimension.score as number) * dimension.weight, 0) / totalWeight;
   return {
     score: Math.round(((weighted - 1) / 4) * 10_000) / 10_000,
     weighted,
@@ -215,10 +245,14 @@ export function buildReason(result: ScriptScore, results: MetricResult[], trunca
     .filter(item => item.score !== null)
     .sort((a, b) => (a.score as number) - (b.score as number))
     .slice(0, 3);
-  lines.push(`得分最低的 3 个子指标：\n${lowest.map(item => `- ${item.name} ${item.score} 分：${item.evidence}`).join('\n')}`);
+  lines.push(
+    `得分最低的 3 个子指标：\n${lowest.map(item => `- ${item.name} ${item.score} 分：${item.evidence}`).join('\n')}`,
+  );
   if (result.notApplicable.length) {
     const tag = result.notApplicable.length > COVERAGE_WARNING_THRESHOLD ? '（分数覆盖不全）' : '';
-    lines.push(`N/A ${result.notApplicable.length} 项${tag}：${result.notApplicable.map(item => `${item.name}（${item.evidence}）`).join('；')}`);
+    lines.push(
+      `N/A ${result.notApplicable.length} 项${tag}：${result.notApplicable.map(item => `${item.name}（${item.evidence}）`).join('；')}`,
+    );
   }
   if (result.excludedDimensions.length) lines.push(`未计入的维度：${result.excludedDimensions.join('、')}`);
   const downgraded = results.filter(item => item.downgraded);

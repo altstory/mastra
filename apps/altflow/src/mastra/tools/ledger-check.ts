@@ -31,9 +31,9 @@ export function checkAgainstLedger(script: string, entries: LedgerEntry[]): Ledg
       );
       if (scene)
         issues.push({
-          severity: 'error',
-          rule: '角色状态矛盾',
-          message: `角色「${entry.key}」在第 ${entry.episode} 集已死亡，但场景 ${scene.key} 中仍有他的台词。`,
+          severity: 'warn',
+          rule: '角色状态待核对',
+          message: `台账记载角色「${entry.key}」在第 ${entry.episode} 集已死亡，场景 ${scene.key} 中出现了他的台词。此检查只能定位台词，不能确定是否为本人在当前时间、当前路线发言；请结合回忆、录音和路线核对，不据此直接判定矛盾。`,
         });
     }
   }

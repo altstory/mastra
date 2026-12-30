@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createScriptReviewer } from '../src/mastra/agents/script-reviewer.ts';
+import { checkAgainstLedger } from '../src/mastra/tools/ledger-check.ts';
 import { createScriptQaWorkflow, REVIEW_DIMENSIONS } from '../src/mastra/workflows/script-qa.ts';
 import { context, modelServer } from './tool-fixture.mjs';
 
@@ -66,7 +67,9 @@ test('model findings and structural findings both land in the report', async () 
 test('the reviewer is a standalone agent that resolves its model lazily', async t => {
   const edge = await modelServer(t);
   edge.responses.push({
-    text: JSON.stringify({ issues: [{ severity: 'warn', location: '1-3', problem: '收束偏弱', suggestion: '补一个动作' }] }),
+    text: JSON.stringify({
+      issues: [{ severity: 'warn', location: '1-3', problem: '收束偏弱', suggestion: '补一个动作' }],
+    }),
   });
   let resolved = 0;
   const { review } = createScriptReviewer(async () => {
@@ -90,12 +93,22 @@ const twoEpisodes = `${valid}第2集 暗线
 const ledgerEntries = [
   { kind: 'character', key: '林川', episode: 1, content: '死于雨夜', status: 'dead', revision: 1, updatedAt: '' },
   { kind: 'foreshadow', key: '账本', episode: 1, content: '缺页', plannedRevealEpisode: 2, revision: 1, updatedAt: '' },
-  { kind: 'foreshadow', key: '雨声', episode: 1, content: '重复的雨声', revealedEpisode: 2, revision: 1, updatedAt: '' },
+  {
+    kind: 'foreshadow',
+    key: '雨声',
+    episode: 1,
+    content: '重复的雨声',
+    revealedEpisode: 2,
+    revision: 1,
+    updatedAt: '',
+  },
 ];
 
 async function runWithLedger(script, ledger, extra = { project: '雨夜' }) {
   const workflow = createScriptQaWorkflow(async () => [], ledger);
-  const result = await (await workflow.createRun()).start({
+  const result = await (
+    await workflow.createRun()
+  ).start({
     inputData: { script, ...extra },
     requestContext: context('alice'),
   });
@@ -112,10 +125,28 @@ test('the ledger of the calling user is checked for dead characters and overdue 
     },
   });
   assert.deepEqual(owners, [['alice', '雨夜']]);
-  assert.equal(output.passed, false);
-  assert.match(output.report, /\[角色状态矛盾\] 角色「林川」在第 1 集已死亡，但场景 2-1 中仍有他的台词/);
+  assert.match(output.report, /\[角色状态待核对\] 台账记载角色「林川」在第 1 集已死亡，场景 2-1 中出现了他的台词/);
+  assert.doesNotMatch(output.report, /\[角色状态矛盾\]/);
   assert.match(output.report, /\[伏笔未回收\] 伏笔「账本」/);
   assert.doesNotMatch(output.report, /伏笔「雨声」/);
+});
+
+test('dialogue after a recorded death is a scoped warning, not proof of resurrection', () => {
+  const entries = ledgerEntries.filter(entry => entry.kind === 'character');
+  for (const script of [
+    twoEpisodes,
+    twoEpisodes
+      .replace('2-1 书房（晨）', '2-1 书房（晨）\n△播放林川生前的录音。')
+      .replace('林川：账本呢？', '林川（录音）：账本呢？'),
+    twoEpisodes.replace('2-1 书房（晨）', '2-1 书房（回忆）'),
+  ]) {
+    const issues = checkAgainstLedger(script, entries);
+    assert.equal(issues.length, 1);
+    assert.equal(issues[0].severity, 'warn');
+    assert.match(issues[0].message, /不能确定是否为本人在当前时间、当前路线发言/);
+  }
+  assert.deepEqual(checkAgainstLedger(valid, entries), []);
+  assert.deepEqual(checkAgainstLedger(twoEpisodes.replace('林川：账本呢？', '林川的照片挂在墙上。'), entries), []);
 });
 
 test('an empty ledger is reported, and no project means no ledger lookup', async () => {
@@ -162,7 +193,9 @@ test('creative principles are reviewed only when given, and the reviewer sees th
 test('state problems in the script reach the report when variables are given', async () => {
   const withState = valid.replace('林川：你先说名字。', '（状态：SV_trust+10；FLAG_secret=真）\n林川：你先说名字。');
   const workflow = createScriptQaWorkflow(async () => []);
-  const result = await (await workflow.createRun()).start({
+  const result = await (
+    await workflow.createRun()
+  ).start({
     inputData: { script: withState, variables: [{ name: 'SV_trust', initial: 50 }] },
   });
   assert.match(result.result.report, /\[状态未定义\] FLAG_secret/);
