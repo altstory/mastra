@@ -30,11 +30,15 @@ Agent 的 Nginx HTTPS `server` 块必须设置 `client_max_body_size 20m;`，与
 
 云效 5423072 的在线 YAML 与 .yunxiao/altflow-agent.yml 需要同步保存。发布分支须包含 scripts/build-flow-agent.sh。该脚本从同一 Git 提交生成运行代码、依赖、内容和导入程序四个指纹，使用 ACR 的 flow-runtime-<指纹> 复用运行镜像。只改 skills 或 knowledge/library 时重新生成内容包并保留提交对应的镜像标签，无需重新打包服务。
 
-文档站、Studio 和 Factory UI 的界面资源、变更说明与流水线配置不参与 Agent 镜像指纹。Jenkins 专用文件、部署脚本测试和未打进镜像的数据库迁移同样不参与。根目录 `.oxfmtrc.json`、`oxlint.config.ts` 不参与运行和依赖指纹；`apps/altflow/package.json` 的 `test` 及全部 `test:*` 命令不触发基础镜像重建。指纹计算与 Docker 安装共用 `scripts/flow-deps-manifest.mjs` 清理并规范化清单，避免新增测试命令或 JSON 排版变化导致重建；应用层仍交付原始清单。工作区清单、依赖锁文件、Turbo 配置、框架实现、非测试命令和构建入口仍会触发基础镜像校验。业务源码变更仅更新应用层。不要全局忽略 Markdown：技能、知识库和运行时提示词可能使用该格式。修改构建范围时运行 bash scripts/test-flow-agent.sh，核对新增、修改、删除和中文路径的行为。
+构建准备先从当前提交导出干净源码，应用 `.dockerignore`，再使用 Turbo 2.11.10 实际裁剪 `@internal/altflow`。`scripts/flow-build-inputs.mjs` 将结果整理为 `.flow-build/inputs/deps`、`runtime`、`content` 三份输入目录。依赖与运行指纹对这些目录的路径、权限、链接目标和正文计算，Dockerfile.flow 只复制对应目录，不再对整个仓库扣除少数路径。根目录开发工具、其他 Dockerfile、未参与应用依赖闭包的工作区源码不再导致重建。
 
-调整指纹算法及清单清理脚本后，首次部署会生成新的依赖指纹，需要构建一次基础镜像；此后按新规则复用。该变更无需修改云效在线 YAML，已有流水线从所选提交加载构建脚本。
+依赖输入保留裁剪后的清单、锁文件、框架实现和 Docker 显式使用的脚本、配置、迁移；纯测试文件、变更日志和开发检查配置从依赖交付目录移除。导出的测试辅助入口、技能和运行时 Markdown 保留，不整体排除 test-utils 或 Markdown。`scripts/flow-deps-manifest.mjs` 统一移除依赖清单的 `test` 和全部 `test:*` 命令，规范化 JSON。应用原始清单、README、docs 和其他实际复制的运行文件参与运行层指纹。知识库与应用 skills 通过独立内容包发布，不进入运行层；发布包也直接来自同一内容输入目录。
 
-依赖指纹未命中时，云效原生 DockerBuildPushACREE 构建 flow-deps-release，包含生产依赖、字体和由 Mastra CLI 模板生成的服务入口，不包含工作区、pnpm 缓存和应用源码。应用层用 COPY --link 叠加当前提交，启动时通过 tsx 加载 TypeScript。应用变更无需重新安装或打包，框架、锁文件、运行入口生成脚本或应用依赖改变时重建基础镜像。构建成功后用 Docker manifest 保存 flow-deps-<指纹> 与 flow-runtime-<指纹>，后续相同输入仅复用已有镜像。公共集群使用 enableDockerDaemon: true 提供 Docker API；不创建 docker-container 驱动的 BuildKit 容器。普通业务构建不再导出全部应用中间缓存。直接调用项目 Node 脚本，避免 pnpm run 重新安装 workspace。入口脚本在运行层最后复制。
+依赖指纹未命中时，云效原生 DockerBuildPushACREE 构建 flow-deps-release，包含生产依赖、字体和由 Mastra CLI 模板生成的服务入口。运行层以 COPY --link 叠加应用输入，启动时通过 tsx 加载 TypeScript。构建准备保存本次指纹，finalize 使用同一记录发布标签。镜像查询只有明确返回 manifest 不存在才进入重建；鉴权失败立即停止，其他查询错误最多尝试三次，持续失败停止，不再伪装成缓存未命中。
+
+调整构建目录和指纹算法后，首次部署需要构建一次新基础镜像；此后按输入复用。云效在线 YAML 无需修改，既有步骤仍从所选提交运行构建脚本。Jenkins DEV 使用独立的 `scripts/jenkins-agent-dev-keys.sh` 保留其 Dockerfile 对应的原范围规则，避免误用云效准备目录；本次没有改变 Jenkins 镜像构建口径。
+
+运行 `bash scripts/test-flow-agent.sh`，使用真实 Git、Turbo 裁剪和本地 Docker Registry 检查新增、修改、删除、中文路径、文档、运行时 Markdown、导出测试辅助模块，以及镜像命中、缺失、鉴权与临时故障。需要 Docker 可用和 registry:2 镜像；未安装 Turbo 时通过 npx 固定版本执行。
 
 DEV 使用共享 PostgreSQL。每次通过独立制品交付部署脚本、提交时间、版本、校验清单、知识库与技能。ECS 在发布锁内核对提交号、文件校验和、构建序号和提交时间。上次成功记录位于 /apps/altflow/.flow-release。镜像 ID、运行指纹、环境文件摘要和健康状态均匹配才跳过重启。切换镜像仍执行 Trace 预检。启动期每 2 秒探测健康状态，健康后恢复 20 秒间隔（Docker Engine 25+）。各环节耗时写入流水线日志，最近一次成功记录见 /apps/altflow/.flow-timing。旧提交应在最新 altflow 上做回退提交后重新发布。
 

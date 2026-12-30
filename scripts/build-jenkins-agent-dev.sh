@@ -2,7 +2,7 @@
 # Jenkins Dev 增量构建入口；Codeup 的指纹函数只读复用，镜像标签独立。
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
-source scripts/build-flow-agent.sh
+source scripts/jenkins-agent-dev-keys.sh
 
 commit=$(git rev-parse HEAD)
 [[ "$commit" =~ ^[a-f0-9]{40}$ && "$commit" == "${RELEASE_SHA:?}" ]] || { echo '检出提交与发布版本不一致。' >&2; exit 2; }

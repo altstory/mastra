@@ -26,6 +26,8 @@ function fixture(t) {
   };
   for (const file of [
     'scripts/build-flow-agent.sh',
+    'scripts/jenkins-agent-dev-keys.sh',
+    'scripts/flow-deps-manifest.mjs',
     'scripts/deploy-altflow-agent.sh',
     'scripts/build-jenkins-agent-dev.sh',
     'scripts/deploy-jenkins-agent-dev.sh',

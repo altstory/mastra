@@ -24,3 +24,8 @@ flow-release
 
 .flow-build
 .flow-auth
+
+!.flow-build/
+.flow-build/*
+!.flow-build/inputs/
+!.flow-build/inputs/**
