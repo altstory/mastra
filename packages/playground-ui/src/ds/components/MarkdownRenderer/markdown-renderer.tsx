@@ -1,27 +1,27 @@
 import type { Root } from 'mdast';
 import { memo, useMemo } from 'react';
-import type { MouseEvent, MouseEventHandler, ReactNode } from 'react';
+import type { ComponentProps, MouseEvent, MouseEventHandler, ReactNode } from 'react';
 import Markdown from 'react-markdown';
 import type { Components, ExtraProps, Options } from 'react-markdown';
 import rehypeKatex from 'rehype-katex';
 import remarkCjkFriendly from 'remark-cjk-friendly';
-import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
+import remarkGfm from 'remark-gfm';
 import remend from 'remend';
-import { rehypeArriving } from './arriving';
 
+import { rehypeArriving } from './arriving';
 import { splitBlocks, splitList } from './blocks';
 import type { ListBlock } from './blocks';
+import { remarkKeepLineBreaks } from './line-breaks';
 import { MarkdownTable } from './markdown-table';
 import { remarkTableMarkdown } from './table-markdown';
 import { useSettledWords } from './use-settled';
 import { CodeBlock } from '@/ds/components/CodeBlock';
 import { InlineCode } from '@/ds/components/InlineCode';
 import { useLocale, t as studioT } from '@/lib/i18n';
-
+import 'katex/dist/katex.min.css';
 import { cn } from '@/lib/utils';
 
-import 'katex/dist/katex.min.css';
 import './markdown-renderer.css';
 
 export type MarkdownExternalLinkTarget = 'tab' | 'window';
@@ -30,12 +30,6 @@ type RemarkPlugins = NonNullable<Options['remarkPlugins']>;
 type RehypePlugins = NonNullable<Options['rehypePlugins']>;
 type ListItem = 'tight' | 'loose';
 type MarkdownChild = NonNullable<ExtraProps['node']>['children'][number];
-
-const markdownSizes = {
-  body: '',
-  // A utility, so it also takes the caption's line height over the prose leading.
-  caption: 'text-caption',
-};
 
 const markdownTones = {
   ink: '',
@@ -47,20 +41,25 @@ const markdownTones = {
 export interface MarkdownRendererProps {
   children: string;
   className?: string;
+  externalLinkTarget?: MarkdownExternalLinkTarget;
+  tableActions?: boolean;
   /** Text size of the prose. `body` is the `body-sm` role, the size of regular UI text; `caption` for markdown set
    * inside a detail or a fold. Defaults to `body`. */
-  size?: keyof typeof markdownSizes;
+  size?: 'body' | 'caption';
   /** Ink of the prose. `muted` for text that steps back (a thought, a suggestion); `inherit` takes the ink of the
    * surface it sits on. Defaults to `ink`. Headings, bold text and links keep their own ink. */
   tone?: keyof typeof markdownTones;
-  externalLinkTarget?: MarkdownExternalLinkTarget;
   /** The text is a prefix of one still being written: close the markers the stream has not reached. */
   streaming?: boolean;
-  /** Opt in to table copy/download controls; disabled while this text is streaming. */
-  tableActions?: boolean;
-  /** Remark plugins run after the built-in ones, e.g. to turn a syntax of the host's into elements. Keep it stable. */
+  /** The text is cut at a column width, as in a README or a SKILL.md: a single newline joins its two lines, and only
+   * two spaces or a backslash before it break them. Defaults to `false`: each newline shows, as its author saw it. */
+  hardWrapped?: boolean;
+  /** For this package's own domains, which give markdown a syntax or an element of theirs: a caller elsewhere needs
+   * neither. Remark plugins run after the built-in ones, e.g. to turn a syntax into elements. Keep it stable.
+   * Each run sees one block, or one item of a list: to change a list itself, override `ul` or `ol` in `components`. */
   remarkPlugins?: RemarkPlugins;
-  /** Element overrides merged over the built-in ones. Keep it stable: a new object re-renders every block. */
+  /** For this package's own domains too. Element overrides merged over the built-in ones. Keep it stable: a new
+   * object re-renders every block. */
   components?: Components;
 }
 
@@ -86,23 +85,24 @@ export interface MarkdownRendererProps {
 export const MarkdownRenderer = memo(function MarkdownRenderer({
   children,
   className,
+  externalLinkTarget = 'tab',
+  tableActions = true,
   size = 'body',
   tone = 'ink',
-  externalLinkTarget = 'tab',
   streaming = false,
-  tableActions = false,
+  hardWrapped = false,
   remarkPlugins: extraRemarkPlugins,
   components: extraComponents,
 }: MarkdownRendererProps) {
-  const shown = decodeEscapedNewlines(children);
+  useLocale();
   const baseComponents = (tableActions ? TABLE_COMPONENTS : DEFAULT_COMPONENTS)[externalLinkTarget];
+  const shown = decodeEscapedNewlines(children);
   const components = useMemo(
     () => (extraComponents ? { ...baseComponents, ...extraComponents } : baseComponents),
     [baseComponents, extraComponents],
   );
-  // A list cut into items draws its own `<ul>`/`<ol>`, which neither an override of either nor a host plugin
-  // rewriting the list would reach.
-  const listsWhole = Boolean(components.ul ?? components.ol ?? extraRemarkPlugins?.length);
+  // A list cut into items draws its own `<ul>`/`<ol>`, which an override of either would not reach.
+  const listsWhole = Boolean(components.ul ?? components.ol);
   const blocks = useMemo(
     () => splitBlocks(shown).map(block => (listsWhole ? block : (splitList(block) ?? block))),
     [shown, listsWhole],
@@ -136,14 +136,15 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
       listItem={listItem}
       components={components}
       streaming={streaming}
-      tableActions={tableActions}
+      unfinished={streaming && at === last}
+      hardWrapped={hardWrapped}
       extraRemarkPlugins={extraRemarkPlugins}
     />
   );
   let next = 0;
 
   return (
-    <div className={cn('mastra-markdown', markdownSizes[size], markdownTones[tone], className)}>
+    <div data-size={size} className={cn('mastra-markdown', markdownTones[tone], className)}>
       {blocks.map((block, index) => {
         const first = next;
 
@@ -186,8 +187,9 @@ const MarkdownBlock = memo(function MarkdownBlock({
   content,
   settledWords,
   listItem,
+  unfinished,
   streaming,
-  tableActions,
+  hardWrapped,
   extraRemarkPlugins,
 }: {
   components: Components;
@@ -195,22 +197,31 @@ const MarkdownBlock = memo(function MarkdownBlock({
   settledWords?: number;
   /** The content is one item of a list drawn by `MarkdownList`, which says whether that list is loose. */
   listItem?: ListItem;
+  /** Still being written: exporting a table now would hand over part of it. */
+  unfinished: boolean;
   streaming: boolean;
-  tableActions: boolean;
+  hardWrapped: boolean;
   extraRemarkPlugins?: RemarkPlugins;
 }) {
   const remarkPlugins = useMemo(() => {
-    // Like DSH, parse TeX only after the reply finishes: incomplete streamed
-    // formulas remain readable instead of flashing KaTeX errors on every delta.
-    const builtIn = streaming ? REMARK_PLUGINS : tableActions ? COPYABLE_REMARK_PLUGINS : MATH_REMARK_PLUGINS;
-    const plugins = extraRemarkPlugins ? [...builtIn, ...extraRemarkPlugins] : builtIn;
-    return listItem === 'loose' ? [...plugins, remarkLooseList] : plugins;
-  }, [tableActions, streaming, extraRemarkPlugins, listItem]);
+    // The exports are for the built-in table: a host's own would only pass them on to the page.
+    const exporting = !unfinished && components.table === MarkdownTable;
+    const builtIn = streaming
+      ? exporting
+        ? STREAMING_EXPORT_REMARK_PLUGINS
+        : REMARK_PLUGINS
+      : exporting
+        ? EXPORTING_REMARK_PLUGINS
+        : MATH_REMARK_PLUGINS;
+    const plugins = [...builtIn, ...(extraRemarkPlugins ?? [])];
+    if (listItem === 'loose') plugins.push(remarkLooseList);
+    // Last: a host's syntax can span two lines, and would not be found in text already cut at the newline.
+    if (!hardWrapped) plugins.push(remarkKeepLineBreaks);
+    return plugins;
+  }, [unfinished, streaming, components.table, extraRemarkPlugins, listItem, hardWrapped]);
   const rehypePlugins = useMemo(() => {
     const arriving = settledWords === undefined ? SETTLED : [rehypeArriving(settledWords)];
     const plugins = listItem ? [rehypeListItem, ...arriving] : arriving;
-    // Arrival handles code atomically before KaTeX replaces math code nodes, so
-    // word wrappers never enter the generated MathML or formula layout.
     return streaming ? plugins : [...plugins, rehypeKatex];
   }, [settledWords, listItem, streaming]);
 
@@ -266,8 +277,7 @@ function countWords(text: string): number {
   return text.match(/\S+/g)?.length ?? 0;
 }
 
-// Legacy network text can carry literal `\n`. Restrict this heuristic to plain
-// text: code and TeX own their backslashes (e.g. `\nu`, `\neq`, `\nabla`).
+// Legacy network text can carry literal `\n`. Code and TeX own their backslashes.
 function decodeEscapedNewlines(text: string): string {
   return /[\n`$]/.test(text) ? text : text.replace(/\\n/g, '\n');
 }
@@ -299,7 +309,6 @@ function MarkdownCodeBlock({
   children?: ReactNode;
   className?: string;
 }) {
-  useLocale();
   const fenced = fencedCode(node);
   if (!fenced) return <pre className={className}>{children}</pre>;
 
@@ -308,7 +317,7 @@ function MarkdownCodeBlock({
       code={fenced.code}
       lang={fenced.language}
       overflow="scroll"
-      className={cn('my-3 bg-nested', className)}
+      className={className}
       copyMessage={studioT('Copied code to clipboard')}
     />
   );
@@ -352,7 +361,8 @@ function markdownLink(externalLinkTarget: MarkdownExternalLinkTarget): NonNullab
 // CommonMark's emphasis boundaries can reject fullwidth punctuation next to unspaced CJK text.
 const REMARK_PLUGINS = [remarkGfm, remarkCjkFriendly];
 const MATH_REMARK_PLUGINS = [...REMARK_PLUGINS, remarkMath];
-const COPYABLE_REMARK_PLUGINS = [...MATH_REMARK_PLUGINS, remarkTableMarkdown];
+const STREAMING_EXPORT_REMARK_PLUGINS = [...REMARK_PLUGINS, remarkTableMarkdown];
+const EXPORTING_REMARK_PLUGINS = [...MATH_REMARK_PLUGINS, remarkTableMarkdown];
 
 // Links stay text until their URL lands: remend's placeholder href would render
 // a live anchor to nowhere. TeX stays literal until the stream finishes.
@@ -372,11 +382,7 @@ const COMPONENTS: Components = {
   a: markdownLink('tab'),
 };
 
-const WINDOW_COMPONENTS: Components = {
-  ...COMPONENTS,
-  a: markdownLink('window'),
-};
-
+const WINDOW_COMPONENTS: Components = { ...COMPONENTS, a: markdownLink('window') };
 const DEFAULT_COMPONENTS = { tab: COMPONENTS, window: WINDOW_COMPONENTS };
 const TABLE_COMPONENTS = {
   tab: { ...COMPONENTS, table: MarkdownTable },

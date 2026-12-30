@@ -12,6 +12,8 @@ export default defineConfig({
   nodeProtocol: 'strip',
   dts: process.env.ALTFLOW_AGENT_RUNTIME_BUILD === '1' ? false : { sourcemap: false },
   clean: true,
+  // A private workspace package, so its code has to ship inside this one.
+  deps: { alwaysBundle: ['@internal/core'] },
   onSuccess: async () => {
     await cp(join('src', 'ee', 'workspace'), join('dist', 'ee', 'workspace'), { recursive: true });
   },

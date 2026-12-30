@@ -32,7 +32,9 @@ export function SkillMessage({
       defaultOpen={defaultOpen}
     >
       <ScrollArea maxHeight="24rem" revealScrollbarOnHover={false}>
-        <MarkdownRenderer size="caption">{instructions}</MarkdownRenderer>
+        <MarkdownRenderer size="caption" hardWrapped>
+          {instructions}
+        </MarkdownRenderer>
       </ScrollArea>
     </ActivityItem>
   );

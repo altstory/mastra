@@ -1,17 +1,20 @@
+import { t as studioT } from '@/lib/i18n';
 import { factoryParticipantId, PULL_REQUEST_SOURCE_FILTER } from '@internal/factory-contract';
 import type { LucideIcon } from 'lucide-react';
 import { BOARD_FILTER_OPERATORS, boardFilterOptions, boardFilterSummary } from '../board';
 import type { BoardFilterField as SharedBoardFilterField, BoardFilterOption } from '../board';
+
 import { boardFilterFieldIds } from './board-filters';
 import type { BoardFilterFieldId, BoardFilterState } from './board-filters';
-
 import type { BoardParticipant } from './board-people';
 import { BOARD_SOURCE_OPTIONS } from './board-source-filters';
+import type { BoardSourceOption } from './board-source-filters';
+
 import { BoardSourceIcon } from './board-source-icon';
 import { Avatar } from '@/ds/components/Avatar';
-
 import type { FilterBarOption } from '@/ds/components/FilterBar';
 import { IconElectrocardiogram } from '@/ds/icons/central/IconElectrocardiogram';
+import { IconGlobe } from '@/ds/icons/central/IconGlobe';
 import { IconInboxEmpty } from '@/ds/icons/central/IconInboxEmpty';
 import { IconKanbanView } from '@/ds/icons/central/IconKanbanView';
 import { IconPersona } from '@/ds/icons/central/IconPersona';
@@ -19,10 +22,9 @@ import { IconPullRequest } from '@/ds/icons/central/IconPullRequest';
 import { IconShieldCheck } from '@/ds/icons/central/IconShieldCheck';
 import { IconTag } from '@/ds/icons/central/IconTag';
 import { IconUserAdded } from '@/ds/icons/central/IconUserAdded';
+
 import { IconUserDuo } from '@/ds/icons/central/IconUserDuo';
 import { IconUserEdit } from '@/ds/icons/central/IconUserEdit';
-
-import { t as studioT } from '@/lib/i18n';
 
 /** Which issue sources the host has connected, so the board only offers filters that can match. */
 export interface BoardFilterSources {
@@ -31,18 +33,25 @@ export interface BoardFilterSources {
 }
 export type FactoryBoardFilterField = SharedBoardFilterField<BoardFilterFieldId>;
 
-const FIELD_PRESENTATION: Record<BoardFilterFieldId, { label: string; icon: LucideIcon }> = {
+const FIELD_PRESENTATION: Record<
+  BoardFilterFieldId,
+  Pick<FactoryBoardFilterField, 'relation' | 'matchesAll'> & { label: string; icon: LucideIcon }
+> = {
   source: { label: studioT('Intake source'), icon: IconInboxEmpty },
   linearProject: { label: studioT('Linear project'), icon: IconKanbanView },
   pullRequest: { label: studioT('Pull request'), icon: IconPullRequest },
   trust: { label: studioT('Trust'), icon: IconShieldCheck },
-  teammate: { label: studioT('Involves'), icon: IconUserDuo },
-  author: { label: studioT('Author'), icon: IconUserEdit },
-  assignee: { label: studioT('Assignee'), icon: IconUserAdded },
-  reviewer: { label: studioT('Review requested'), icon: IconPersona },
-  worked: { label: studioT('Worked on by'), icon: IconElectrocardiogram },
-  label: { label: studioT('Label'), icon: IconTag },
+  teammate: { label: studioT('Involves'), icon: IconUserDuo, relation: 'involves' },
+  author: { label: studioT('Author'), icon: IconUserEdit, relation: 'opened by' },
+  assignee: { label: studioT('Assignee'), icon: IconUserAdded, relation: 'assigned to' },
+  reviewer: { label: studioT('Review requested'), icon: IconPersona, relation: 'review requested from' },
+  worked: { label: studioT('Worked on by'), icon: IconElectrocardiogram, relation: 'worked on by' },
+  label: { label: studioT('Label'), icon: IconTag, matchesAll: true },
 };
+
+function sourceOption(option: BoardSourceOption): BoardFilterOption {
+  return { value: option.value, label: option.label, start: <BoardSourceIcon option={option} /> };
+}
 
 function peopleOptions(
   participants: readonly BoardParticipant[],
@@ -53,7 +62,7 @@ function peopleOptions(
     value: participant.id,
     label: participant.id === you ? studioT('You') : participant.name,
     alsoMatches: participant.id === you ? participant.name : undefined,
-    start: <Avatar src={participant.avatarUrl} name={participant.name} size="sm" />,
+    start: <Avatar src={participant.avatarUrl} name={participant.name} size="inline" />,
   });
   return [
     ...participants.filter(participant => participant.id === you).map(option),
@@ -81,17 +90,17 @@ export function boardFilterFields({
   linearProjects = [],
 }: BoardFilterFieldsOptions): FactoryBoardFilterField[] {
   const people = peopleOptions(participants, currentUserId);
+  const sourceOffered = ({ value }: BoardSourceOption) =>
+    value === 'manual' ||
+    value === 'detail' ||
+    connectedSources?.has(value) === true ||
+    (value === PULL_REQUEST_SOURCE_FILTER &&
+      (connectedSources?.has('github') === true || connectedSources?.has('gitlab') === true));
   const suggestions: Record<BoardFilterFieldId, FilterBarOption[]> = {
-    // Keep already-picked sources so saved views still label and edit them after a provider disconnects.
-    source: BOARD_SOURCE_OPTIONS.filter(
-      option =>
-        option.value === 'manual' ||
-        option.value === 'detail' ||
-        connectedSources?.has(option.value) ||
-        (option.value === PULL_REQUEST_SOURCE_FILTER &&
-          (connectedSources?.has('github') === true || connectedSources?.has('gitlab') === true)) ||
-        filters.source.has(option.value),
-    ).map(option => ({ value: option.value, label: option.label, start: <BoardSourceIcon option={option} /> })),
+    // A picked source stays in its place, checked, after its provider disconnects.
+    source: BOARD_SOURCE_OPTIONS.filter(option => sourceOffered(option) || filters.source.has(option.value)).map(
+      sourceOption,
+    ),
     linearProject: linearProjects.map(project => ({
       value: project.id,
       label: project.name,
@@ -103,7 +112,7 @@ export function boardFilterFields({
     ],
     trust: [
       { value: 'trusted', label: studioT('Trusted'), start: <IconShieldCheck aria-hidden /> },
-      { value: 'untrusted', label: studioT('From outside'), start: <IconShieldCheck aria-hidden /> },
+      { value: 'untrusted', label: studioT('From outside'), start: <IconGlobe aria-hidden /> },
     ],
     teammate: people,
     author: people,
@@ -121,5 +130,10 @@ export function boardFilterFields({
     strict: true,
     hidden: fieldId === 'linearProject' && !linearProjectOffered,
     suggestions: suggestions[fieldId],
+    // The other saved views still name a source they picked after its provider disconnects.
+    notOffered:
+      fieldId === 'source'
+        ? BOARD_SOURCE_OPTIONS.filter(option => !sourceOffered(option)).map(sourceOption)
+        : undefined,
   }));
 }

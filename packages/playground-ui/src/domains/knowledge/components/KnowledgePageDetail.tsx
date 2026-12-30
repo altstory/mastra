@@ -1,8 +1,8 @@
+import { t as studioT, useLocale } from '@/lib/i18n';
 import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
-import type { Components, ExtraProps } from 'react-markdown';
-import { bodyHeadings } from '../lib/bodyHeadings';
 
+import { bodyHeadings } from '../lib/bodyHeadings';
 import { scopeTitle } from '../lib/pageAddress';
 import { pageKindLabel } from '../lib/pageKind';
 import {
@@ -20,14 +20,8 @@ import {
 import { bodyLinks, knowledgePageRefIndex, noteMentionTarget, resolveKnowledgeBodyLink } from '../lib/pageRefs';
 import type { KnowledgePageRefIndex } from '../lib/pageRefs';
 import { KnowledgePagesByRef } from '../lib/pagesByRefContext';
-
 import { parseRecordSegments } from '../lib/recordText';
-import {
-  KNOWLEDGE_LABEL_PROPERTY,
-  KNOWLEDGE_REF_PROPERTY,
-  remarkKeepLineBreaks,
-  remarkKnowledgeLinks,
-} from '../lib/remarkKnowledgeLinks';
+import { KNOWLEDGE_LABEL_PROPERTY, KNOWLEDGE_REF_PROPERTY, remarkKnowledgeLinks } from '../lib/remarkKnowledgeLinks';
 import type {
   KnowledgeActivityAction,
   KnowledgePageActivityPayload,
@@ -37,22 +31,20 @@ import type {
 } from '../pageTypes';
 import { KnowledgeSourceIcon } from './KnowledgeSourceIcon';
 import { KnowledgeTooltip } from './KnowledgeTooltip';
+
 import { Badge } from '@/ds/components/Badge';
 import { Breadcrumb, Crumb } from '@/ds/components/Breadcrumb';
 import { Button } from '@/ds/components/Button';
 import { DataKeysAndValues } from '@/ds/components/DataKeysAndValues';
 import { MarkdownRenderer } from '@/ds/components/MarkdownRenderer';
+import type { MarkdownComponents, MarkdownElementProps } from '@/ds/components/MarkdownRenderer';
 import { Metadata } from '@/ds/components/Metadata';
-
 import { RelativeTimestamp } from '@/ds/components/RelativeTimestamp';
 import { ScrollArea } from '@/ds/components/ScrollArea';
 import { Txt } from '@/ds/components/Txt';
 import { IconArrowLeft } from '@/ds/icons/central/IconArrowLeft';
 import { IconArrowRight } from '@/ds/icons/central/IconArrowRight';
 import { IconPin } from '@/ds/icons/central/IconPin';
-import { t as studioT, useLocale } from '@/lib/i18n';
-
-import { Trans } from '@/lib/i18n/trans';
 
 const ACTIVITY_LABELS: Record<KnowledgeActivityAction, string> = {
   'scope-created': 'Scope created',
@@ -66,7 +58,7 @@ const ACTIVITY_LABELS: Record<KnowledgeActivityAction, string> = {
   'note-restamped': 'Note restamped',
   'note-removed': 'Note removed',
   'note-restored': 'Note restored',
-  'pin-added': 'Pinned',
+  'pin-added': studioT('Pinned'),
   'pin-removed': 'Unpinned',
   'sequence-updated': 'Items updated',
 };
@@ -119,7 +111,7 @@ const BodyLinks = createContext<{
  * A `[[ref]]` from a page body: the page's name as a link when a loaded page answers to the ref, the ref
  * itself in a quiet style when none does. Every other `<span>` the markdown makes passes through.
  */
-function BodySpan({ node, ...props }: ComponentProps<'span'> & ExtraProps) {
+function BodySpan({ node, ...props }: ComponentProps<'span'> & MarkdownElementProps) {
   useLocale();
   const links = useContext(BodyLinks);
   const rawRef = node?.properties[KNOWLEDGE_REF_PROPERTY];
@@ -158,7 +150,6 @@ function BodySpan({ node, ...props }: ComponentProps<'span'> & ExtraProps) {
 }
 
 const BODY_REMARK_PLUGINS = [remarkKnowledgeLinks];
-const LINE_BREAK_REMARK_PLUGINS = [remarkKnowledgeLinks, remarkKeepLineBreaks];
 
 type LinkedPage = { page: KnowledgePagePayload; count: number };
 export type PageLinkLists = { in: LinkedPage[]; out: LinkedPage[] };
@@ -189,28 +180,22 @@ export function PeekCount({ label, value }: { label: string; value: ReactNode })
     </div>
   );
 }
-const BODY_COMPONENTS: Components = { span: BodySpan };
+const BODY_COMPONENTS: MarkdownComponents = { span: BodySpan };
 
 /** Markdown with `[[ref]]` page links, as a page body draws it, for text outside a page body (sequence items). */
 export function KnowledgeLinkedMarkdown({
   text,
   index,
   onPageClick,
-  keepLineBreaks = false,
 }: {
   text: string;
   index: KnowledgePageRefIndex;
   onPageClick: (page: KnowledgePagePayload, itemId?: string) => void;
-  /** Show single line breaks as written, as chat-like item text expects. */
-  keepLineBreaks?: boolean;
 }) {
   const links = useMemo(() => ({ index, onPageClick }), [index, onPageClick]);
   return (
     <BodyLinks.Provider value={links}>
-      <MarkdownRenderer
-        remarkPlugins={keepLineBreaks ? LINE_BREAK_REMARK_PLUGINS : BODY_REMARK_PLUGINS}
-        components={BODY_COMPONENTS}
-      >
+      <MarkdownRenderer remarkPlugins={BODY_REMARK_PLUGINS} components={BODY_COMPONENTS}>
         {text}
       </MarkdownRenderer>
     </BodyLinks.Provider>
@@ -324,8 +309,7 @@ export function KnowledgeNoteItem({
             {onPage ? (
               <>
                 {' '}
-                {studioT('on') + ' '}
-                <PageLink page={onPage} onPageClick={onPageClick} />
+                {studioT('on')} <PageLink page={onPage} onPageClick={onPageClick} />
               </>
             ) : null}
           </Txt>
@@ -355,7 +339,7 @@ export function KnowledgeNoteItem({
         {note.stampScopeIds.length > 0 ? (
           <div className="flex min-w-0 flex-wrap gap-1" aria-label={studioT('Stamped to')}>
             {note.stampScopeIds.map(id => (
-              <Badge aria-label={scopeLabel(id)} key={id} variant="neutral" size="xs">
+              <Badge key={id} variant="neutral" size="xs" title={scopeLabel(id)}>
                 <span className="truncate">{scopeLabel(id)}</span>
               </Badge>
             ))}
@@ -457,7 +441,7 @@ export function KnowledgePageDetail({
   );
   const noBody = (
     <Txt variant="body" tone="muted">
-      <Trans id="This {part0} has no body yet." values={{ part0: page.isScope ? studioT('scope') : studioT('page') }} />
+      {studioT('This')} {page.isScope ? studioT('scope') : studioT('page')} {studioT('has no body yet.')}{' '}
     </Txt>
   );
   const noteList = (items: KnowledgeNotePayload[]) => (
@@ -502,7 +486,7 @@ export function KnowledgePageDetail({
           {linksTo.length > 0 ? (
             <section aria-label={studioT('Links to')} className="flex flex-col gap-1.5">
               <Txt as="h4" variant="caption" tone="muted">
-                {studioT('Links to')}
+                {studioT('Links to')}{' '}
               </Txt>
               <ul className="flex flex-col gap-1">
                 {linksTo.map(({ page: target, count }) => (
@@ -528,7 +512,7 @@ export function KnowledgePageDetail({
           {linkedFrom.length > 0 ? (
             <section aria-label={studioT('Linked from')} className="flex flex-col gap-1.5">
               <Txt as="h4" variant="caption" tone="muted">
-                {studioT('Linked from')}
+                {studioT('Linked from')}{' '}
               </Txt>
               <ul className="flex flex-col gap-1">
                 {linkedFrom.map(({ page: source, count }) => (
@@ -554,7 +538,7 @@ export function KnowledgePageDetail({
           {mentionedBy.length > 0 ? (
             <section aria-label={studioT('Mentioned in')} className="flex flex-col gap-1.5">
               <Txt as="h4" variant="caption" tone="muted">
-                {studioT('Mentioned in')}
+                {studioT('Mentioned in')}{' '}
               </Txt>
               <ul className="flex flex-col gap-2">
                 {mentionedBy.map(note => (
@@ -623,8 +607,7 @@ export function KnowledgePageDetail({
                 <Metadata>
                   {page.isScope || !scope ? null : (
                     <Metadata.Item>
-                      {studioT('In') + ' '}
-                      {scopeTitle(scope)}
+                      {studioT('In')} {scopeTitle(scope)}
                     </Metadata.Item>
                   )}
                   <Metadata.Item>
@@ -675,7 +658,8 @@ export function KnowledgePageDetail({
               {noteList(peekNotes)}
               {onOpenPage && notes.length > peekNotes.length ? (
                 <Button variant="ghost" size="sm" className="self-start" onClick={onOpenPage}>
-                  {notesMore ? studioT('All notes') : studioT('All {count} notes', { count: notes.length })}
+                  {studioT('All')} {notesMore ? '' : `${notes.length} `}
+                  {studioT('notes')}{' '}
                 </Button>
               ) : null}
             </KnowledgeDetailSection>

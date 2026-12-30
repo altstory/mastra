@@ -40,12 +40,12 @@ describe('MovesGraph', () => {
     const plot = screen.getByRole('slider', { name: 'Moves' });
 
     fireEvent.pointerMove(plot, { clientX: 60, clientY: 14 });
-    const parked = screen.getByText('Parked, no agent').closest('[data-slot="chart-tooltip"]')?.textContent;
+    const parked = plot.getAttribute('aria-valuetext');
     expect(parked).toContain('Intake');
     expect(parked).toContain('30m');
 
     fireEvent.pointerMove(plot, { clientX: 340, clientY: 42 });
-    const working = screen.getByText('Agent working').closest('[data-slot="chart-tooltip"]')?.textContent;
+    const working = plot.getAttribute('aria-valuetext');
     expect(working).toContain('Planning');
     expect(working).toContain('30m so far');
     expect(screen.queryByText('Parked, no agent')).toBeNull();
@@ -66,13 +66,11 @@ describe('MovesGraph', () => {
     expect(document.activeElement).toBe(plot);
     expect(container.querySelector('[data-hypnogram-caret]')).not.toBeNull();
     expect(container.querySelector('line[stroke-dasharray]')).toBeNull();
-    expect(screen.getByText('Parked, no agent').closest('[data-slot="chart-tooltip"]')?.textContent).toContain(
-      'Intake',
-    );
+    expect(container.querySelector('[data-slot="chart-tooltip"]')).toBeNull();
     expect(plot.getAttribute('aria-valuetext')).toMatch(/^Intake, 30m, entered .+, Parked, no agent$/);
 
     await user.keyboard('{ArrowRight}');
-    expect(screen.getByText('Agent working').closest('[data-slot="chart-tooltip"]')?.textContent).toContain('Planning');
+    expect(plot.getAttribute('aria-valuetext')).toContain('Planning');
 
     // Moving the pointer selects the stay under it, and the focus line follows to that stay's start.
     const planningAt = container.querySelector('[data-hypnogram-caret]')?.getAttribute('x1');
@@ -88,10 +86,10 @@ describe('MovesGraph', () => {
     const plot = screen.getByRole('slider', { name: 'Moves' });
 
     fireEvent.pointerMove(plot, { clientX: 60, clientY: 14 });
-    expect(screen.getByText('Parked, no agent')).toBeTruthy();
+    expect(plot.getAttribute('aria-valuetext')).toContain('Parked, no agent');
     fireEvent.keyDown(plot, { key: 'ArrowRight' });
 
-    const tooltip = screen.getByText('Agent working').closest('[data-slot="chart-tooltip"]')?.textContent;
+    const tooltip = plot.getAttribute('aria-valuetext');
     expect(tooltip).toContain('Planning');
     expect(screen.queryByText('Parked, no agent')).toBeNull();
     expect(plot.getAttribute('aria-valuetext')).toMatch(/^Planning, 30m so far, entered .+, Agent working$/);

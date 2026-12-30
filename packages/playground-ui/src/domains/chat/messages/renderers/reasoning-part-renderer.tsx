@@ -29,9 +29,7 @@ export const ReasoningPartRenderer = ({ part, defaultOpen, showPreview }: Reason
         status={content.streaming ? 'running' : 'idle'}
         detail={showPreview && !content.redacted ? preview?.trim().split('\n')[0]?.replace(/\*\*/g, '') : undefined}
       >
-        {(content.text.trim() || content.redacted) && (
-          <ReasoningText content={content} className="text-caption text-muted-foreground [&_p]:my-0.5" />
-        )}
+        {(content.text.trim() || content.redacted) && <ReasoningText content={content} size="caption" />}
       </ProcessRow>
     );
   }

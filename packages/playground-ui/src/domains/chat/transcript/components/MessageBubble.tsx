@@ -8,6 +8,7 @@ import type {
   TextPart,
   ToolInvocationPart,
 } from '@mastra/react/ui';
+import type { ReactNode } from 'react';
 import { channelOrigin, messageAuthor } from '../services/message-author';
 import { replyCredentialLabel } from '../services/reply-credential';
 import type { ThreadOwner } from '../services/reply-credential';
@@ -37,6 +38,7 @@ import { useTurnLanded } from './TurnReveal';
 import { MessageAttachments } from '@/domains/chat/attachments/message-attachments';
 import { splitMessageAttachments } from '@/domains/chat/attachments/split-message-attachments';
 import { PinnedKnowledgeActivity } from '@/domains/chat/knowledge';
+import { MessageProse } from '@/domains/chat/messages/renderers/message-prose';
 import { ReasoningPartRenderer } from '@/domains/chat/messages/renderers/reasoning-part-renderer';
 import { UserFilePartRenderer } from '@/domains/chat/messages/renderers/user-file-part-renderer';
 import { parseSkillActivation } from '@/domains/chat/messages/skill-activation';
@@ -45,7 +47,6 @@ import { SignalActivity } from '@/ds/components/ai/activity';
 import { useRevealedParts } from '@/ds/components/ai/message-reveal';
 import { TranscriptDivider } from '@/ds/components/ai/transcript-divider';
 import { Arriving } from '@/ds/components/Arrival';
-import { MarkdownRenderer } from '@/ds/components/MarkdownRenderer';
 import { Message, MessageActions, MessageCopyButton, MessageMetadata, MessageTimestamp } from '@/ds/components/Message';
 import { Metadata } from '@/ds/components/Metadata';
 import { Notice } from '@/ds/components/Notice';
@@ -199,8 +200,8 @@ export function MessageBubble({
         {children}
       </Message>
     ),
-    System: ({ children }) => <div className={textStyle({ variant: 'caption', tone: 'muted' })}>{children}</div>,
-    Signal: ({ children }) => <div className={textStyle({ variant: 'caption', tone: 'muted' })}>{children}</div>,
+    System: MutedMessage,
+    Signal: MutedMessage,
   };
 
   const renderers = {
@@ -212,15 +213,11 @@ export function MessageBubble({
         return activation ? (
           <SkillMessage activation={activation} appearance="inline" />
         ) : (
-          <MarkdownRenderer>{part.text}</MarkdownRenderer>
+          <MessageProse text={part.text} />
         );
       }
 
-      return (
-        <MarkdownRenderer className="my-3" streaming={entry.streaming}>
-          {part.text}
-        </MarkdownRenderer>
-      );
+      return <MessageProse text={part.text} streaming={entry.streaming} />;
     },
     Reasoning: (part: ReasoningPart) => {
       const key = keyOfPart.get(part);
@@ -330,6 +327,15 @@ export function MessageBubble({
   if (!drawsAnything) return null;
 
   return <MessageFactory message={message} roles={roles} {...renderers} fallback={() => null} />;
+}
+
+/** What neither side said: spaced like a reply, with its non-prose parts in quieter ink. */
+function MutedMessage({ children }: { children: ReactNode }) {
+  return (
+    <div data-annotatable="false" className={textStyle({ variant: 'caption', tone: 'muted' })}>
+      <Message from="assistant">{children}</Message>
+    </div>
+  );
 }
 
 function StatusMetadataCard({ status }: { status: StatusMetadata }) {

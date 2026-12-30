@@ -78,7 +78,7 @@ export function SkillSimpleForm({
         {readOnly ? (
           <div className="min-h-0 flex-1 overflow-y-auto rounded-lg bg-nested p-4">
             {instructions ? (
-              <MarkdownRenderer>{instructions}</MarkdownRenderer>
+              <MarkdownRenderer hardWrapped>{instructions}</MarkdownRenderer>
             ) : (
               <Txt variant="caption" tone="muted">
                 {studioT('No instructions provided.')}

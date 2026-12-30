@@ -1,18 +1,23 @@
+import { t as studioT, useLocale } from '@/lib/i18n';
 import { useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { BoardFilterOptions } from './board-filter-options';
 import type { BoardFilterOptionsProps } from './board-filter-options';
 import { DropdownMenu } from '@/ds/components/DropdownMenu';
-import { t as studioT, useLocale } from '@/lib/i18n';
 
 import { rankBySearch } from '@/lib/search/search-score';
 
 export function SearchableBoardFilterContent({
+  Content,
   label,
   options,
   selected,
   onChange,
-}: BoardFilterOptionsProps & { label: string }) {
+}: BoardFilterOptionsProps & {
+  /** The popup the options sit in: a menu of their own, or a submenu. */
+  Content: typeof DropdownMenu.Content | typeof DropdownMenu.SubContent;
+  label: string;
+}) {
   useLocale();
   const [query, setQuery] = useState('');
   const [pickedOnOpen] = useState(() => new Set(selected));
@@ -39,7 +44,7 @@ export function SearchableBoardFilterContent({
   };
 
   return (
-    <DropdownMenu.SubContent
+    <Content
       onKeyDownCapture={keepTypingInSearch}
       header={
         <DropdownMenu.Search
@@ -57,6 +62,6 @@ export function SearchableBoardFilterContent({
       ) : (
         <BoardFilterOptions options={ordered} selected={selected} onChange={onChange} />
       )}
-    </DropdownMenu.SubContent>
+    </Content>
   );
 }
