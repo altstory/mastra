@@ -433,3 +433,19 @@ test('a newer draft created during project readback is not consumed with the pre
     assert.equal((await files.read('alice', sourcePath)).toString(), '第二版');
   });
 });
+
+for (const [body, start, end] of [
+  ['## 第一场 门口\n甲：开门。\n**本场结束**', '第一场 门口', '本场结束'],
+  ['**第一场 门口**\n甲：开门。\n__本场结束__', '第一场 门口', '本场结束'],
+]) {
+  test('saving a pasted manuscript keeps the Markdown around its boundary anchors: ' + body.slice(0, 3), async t => {
+    await workspace(t, async (files, save) => {
+      const result = await save.execute(
+        { path: 'projects/门口/原稿.md', purpose: 'document', fromUser: { start, end } },
+        options(signal('请原样保存下面这份稿。\n\n' + body + '\n\n不要补写。')),
+      );
+      assert.equal(result.saved, true);
+      assert.equal((await files.read('alice', result.path)).toString(), body + '\n');
+    });
+  });
+}

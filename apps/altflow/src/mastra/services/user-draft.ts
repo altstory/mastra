@@ -49,7 +49,17 @@ export function pastedDraft(messages: readonly MastraDBMessage[], range: TextRan
     if (from < 0 || to < from || to + end.length < from + start.length)
       throw new UserDraftNotSaved('没有保存。较新的用户消息只匹配了部分原文，请核对这版稿子的首尾，不要回退到旧稿。');
     const repeated = text.indexOf(start, from + start.length) >= 0;
-    return { text: text.slice(from, to + end.length), repeated };
+    const lineStart = text.lastIndexOf('\n', from - 1) + 1;
+    const after = to + end.length;
+    const lineEnd = text.indexOf('\n', after);
+    const prefix = text.slice(lineStart, from);
+    const suffix = text.slice(after, lineEnd < 0 ? text.length : lineEnd);
+    const keepPrefix = /^[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*|__|\*|_|~~|\x60)?$/.test(prefix);
+    const keepSuffix = /^(?:\*\*|__|\*|_|~~|\x60)[ \t]*$/.test(suffix);
+    return {
+      text: text.slice(keepPrefix ? lineStart : from, keepSuffix ? (lineEnd < 0 ? text.length : lineEnd) : after),
+      repeated,
+    };
   }
   throw new UserDraftNotSaved(
     '没有保存：在用户的消息里找不到这样开头和结尾的稿子。fromUser.start、fromUser.end 要从用户消息里逐字照抄（含标点），各取一小句。不要改用 content 重打用户的稿子。',
