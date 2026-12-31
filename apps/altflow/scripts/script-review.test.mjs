@@ -1014,14 +1014,14 @@ test('a disputed ending and an unverified replacement cannot become the starting
             description: '分别续写',
             evidence: [{ source, quote: request }],
             mode: 'continue',
-            units: lines.slice(0, 2).map(quote => [{ material: 0, quote }]),
+            units: lines.slice(0, 2).map(quote => [{ material: 0, quote, heading: quote.slice(0, 4) }]),
           },
         ],
       });
     }
     if (kind === 'local') {
       singles.push({ input, tools: body.tools });
-      return input.passages.includes(lines[0]) ? '门卫推开窗。' : '门卫拦了辆车。';
+      return input.passages.includes('门卫留在楼上。') ? '门卫推开窗。' : '门卫拦了辆车。';
     }
     if (kind === 'check') {
       checked = input;
@@ -1055,6 +1055,7 @@ test('a disputed ending and an unverified replacement cannot become the starting
   const result = await f.agent.generate(author);
   assert.equal(result.usage.inputTokens, f.hub.state.requests.length);
   assert.equal(singles.length, 2);
+  assert.deepEqual(singles.flatMap(r => r.input.passages).sort(), ['门卫留在楼上。', '门卫走出大楼。'].sort());
   for (const { input, tools } of singles) {
     assert.equal(tools?.length ?? 0, 0);
     assert.equal(input.passages.length, 1);
@@ -1125,6 +1126,7 @@ test('a missed draft in the first audit does not use up the correction for a lat
     if (kind === 'plan') {
       const source = input.sources.find(s => s.role === 'user').id;
       return planFor(input, {
+        review: { requested: true, display: true, only: true, edits: false },
         materials: texts.map(quote => ({ source, quote, label: quote.slice(0, 2), usage: 'reference' })),
         deliverables: [
           {
@@ -1143,48 +1145,29 @@ test('a missed draft in the first audit does not use up the correction for a lat
     if (kind === 'execute') return (++writes === 1 ? bad : good) + '\n' + second;
     checks++;
     const ok = {
-      counterexample: '',
-      target: '乙稿',
       index: 1,
-      status: 'satisfied',
-      excerpt: second,
-      support: 'interpretation',
+      span: input.spans?.length - 1,
+      sourceScope: '答复',
+      answerScope: '明确答复',
+      subject: 'presentation',
+      supported: true,
       reason: '明确写了答复',
     };
     if (checks === 1) return { issues: [], readings: [ok] };
-    if (input.answer.includes(bad))
-      return {
-        readings: [
-          ok,
-          {
-            counterexample: '收信人可以当面答应',
-            index: 0,
-            status: 'violated',
-            support: 'overreach',
-            excerpt: bad,
-            reason: '未交代不表示否定',
-          },
-        ],
-        issues: [
-          {
-            kind: 'scope',
-            requirement: { source: input.sources.find(s => s.role === 'user').id, quote: texts[0] },
-            excerpt: bad,
-            description: '甲稿没有交代是否答应',
-          },
-        ],
-      };
+    const supported = !input.answer.includes(bad);
     return {
       issues: [],
       readings: [
         ok,
         {
-          counterexample: '',
           index: 0,
-          status: 'satisfied',
-          support: 'explicit',
-          excerpt: good,
-          reason: '没有替人物决定',
+          span: 0,
+          sourceScope: '通知送到',
+          answerScope: supported ? '是否答应未交代' : '没有答应',
+          revision: supported ? '' : good.slice(0, -1),
+          subject: supported ? 'presentation' : 'story',
+          supported,
+          reason: supported ? '没有替人物决定' : '未交代不表示否定',
         },
       ],
     };
@@ -1192,7 +1175,47 @@ test('a missed draft in the first audit does not use up the correction for a lat
   const result = await f.agent.stream([author, ...texts].join('\n'));
   await result.consumeStream();
   assert.equal(await result.text, good + '\n' + second);
+  assert.equal(writes, 1);
   assert.equal(localCalls, 0);
   assert.equal(checks, 3);
   assert.equal(plans, 2);
+});
+
+test('route headings stay out of the action while real actors with the same names are preserved', async t => {
+  const request = '各续一句。',
+    lines = ['甲、乙递给甲一封信。', '乙、甲将信退给乙。'];
+  const inputs = [];
+  const f = await semanticFixture(t, (kind, input) => {
+    if (kind === 'plan') {
+      const source = input.sources.find(s => s.role === 'user').id;
+      return planFor(input, {
+        deliverables: [
+          {
+            mode: 'continue',
+            description: '各续一句',
+            evidence: [{ source, quote: request }],
+            units: lines.map(quote => [{ material: 0, quote, heading: quote.slice(0, 2) }]),
+          },
+        ],
+        materials: [{ source, quote: lines.join('\n'), usage: 'current', label: '两条路线' }],
+      });
+    }
+    if (kind === 'local') {
+      inputs.push(...input.passages);
+      return '收到信的人拆开了信。';
+    }
+    if (kind === 'execute') return '甲拆开信。乙收好信。';
+    return {
+      readings: ['甲拆开信。', '乙收好信。'].map((excerpt, index) => ({
+        index,
+        status: 'satisfied',
+        excerpt,
+        counterexample: '',
+        reason: '收件人一致',
+      })),
+      issues: [],
+    };
+  });
+  await f.agent.generate([request, ...lines].join('\n'));
+  assert.deepEqual(inputs.sort(), ['乙递给甲一封信。', '甲将信退给乙。'].sort());
 });

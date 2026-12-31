@@ -13,7 +13,7 @@ import {
 import { createSaveProjectDocumentTool } from '../src/mastra/tools/save-project-document.ts';
 import { UserFilesystem } from '../src/mastra/user-filesystem.ts';
 import { setup } from './storage-fixture.mjs';
-import { context, fixture as agentFixture } from './tool-fixture.mjs';
+import { context, modelServer } from './tool-fixture.mjs';
 
 const user = text => ({
   id: 'u' + Math.random(),
@@ -255,7 +255,7 @@ test('text passed in directly is counted like a saved file', () => {
 });
 
 test('edit_file results carry the measured length of the saved file; failed edits and other files are untouched', async t => {
-  const runtime = await agentFixture(t);
+  const runtime = await modelServer(t);
   await workspace(t, async (files, save) => {
     const first = await save.execute(
       { path: 'projects/雨夜/正文.md', content: ep(1, '△一。') + '\n\n' + ep(2, '△二。'), purpose: 'script' },
@@ -295,7 +295,7 @@ test('edit_file results carry the measured length of the saved file; failed edit
 });
 
 test('lost original lines add up over the turn and clear once restored; a later save starts over', async t => {
-  const runtime = await agentFixture(t);
+  const runtime = await modelServer(t);
   await workspace(t, async (files, save) => {
     const old = ep(1, '△一。\n甲：走。');
     const { path } = await save.execute({ path: 'projects/雨夜/正文.md', content: old, purpose: 'script' }, options());
@@ -357,7 +357,7 @@ test('long runs of blank lines are measured quickly', () => {
 });
 
 test('a real agent run hands the tool the message the user actually sent', async t => {
-  const runtime = await agentFixture(t);
+  const runtime = await modelServer(t);
   await workspace(t, async (files, save) => {
     const mine = ep(1, '甲：我自己改的，“一字”不动。');
     runtime.responses.push(
