@@ -94,6 +94,19 @@ function readScript(calls: ReturnType<typeof currentWork>) {
   if (offset === null && !character) return pages.join('');
 }
 
+function currentIntent(request: string) {
+  return request
+    .replace(/(?:分别|特别|个别|区别)/gu, ' ')
+    .replace(
+      /(?:不(?:要|用|必|需(?:要)?)?|别|无需)(?:再|直接)?(?:贴|展示|引用|分析|比较|考虑)(?:一下)?(?:旧稿|旧版|原版)/gu,
+      '',
+    )
+    .replace(
+      /(?:刚刚?|之前|此前|先前)?(?:已(?:经)?)(?:保存|生成|写入|导出|修改|改写)(?:完毕|完成|好了|过|好|了)?/gu,
+      '',
+    )
+    .replace(/(?:刚刚?|之前|此前|先前)(?:保存|生成|写入|导出|修改|改写)(?:过|好|了)?(?=的)/gu, '');
+}
 const attachmentPattern = /<attachment>\s*([^\n]+)\s*<\/attachment>/g;
 function priorScript(args: ProcessInputStepArgs, request: string) {
   if (
@@ -159,7 +172,7 @@ export function reviewRequest(args: ProcessInputStepArgs) {
     )
   )
     return;
-  const intent = request.replace(/(?:分别|特别|个别|区别)/gu, ' ');
+  const intent = currentIntent(request);
   const action = intent.replace(
     /(?:不(?:要|用|必|需(?:要)?)?|别|无需)(?:再|直接)?(?:改写|改稿|修改|保存|写入|落稿|续写|重写|润色|改动)/gu,
     '',
@@ -169,12 +182,15 @@ export function reviewRequest(args: ProcessInputStepArgs) {
     /(?:改稿|修改(?!建议|方案|意见)|帮我改|修复(?!建议)|纠正|接着写|续写|改写|扩写|重写|改编|润色|改好|直接改|分析人物|分析角色|写入|保存|落稿|导出|生成|创作|打分|评分|分数|排序|逐句|逐场|逐段|精确|改一|输出为|节奏|文笔|好玩|台词风格|分镜|人物塑造|结合|按.*格式|表格|JSON|翻译|rewrite|save|export|continue writing|polish|score)/iu.test(
       action,
     );
-  const reviewFirst =
+  const continuation =
     mixed &&
-    !/(?:写入|保存|落稿|导出|评分|打分|改写|重写|润色|翻译|改编|逐场|逐段|(?:只|仅)(?:输出|要|给|返回|写|展示)|(?:不用|不|不要)(?:展示|输出|给出|列出|返回)|格式|表格|JSON|save|export|only|format)/iu.test(
+    !/(?:写入|保存|落稿|导出|评分|打分|改写|重写|润色|翻译|改编|逐场|逐段|格式|表格|JSON|save|export|format)/iu.test(
       action,
     ) &&
     /(?:检查|审读|分析|核对|review|check).*(?:续写|接着写|continue writing)/isu.test(action);
+  const reviewFirst =
+    continuation &&
+    !/(?:只|仅)(?:输出|要|给|返回|写|展示)|(?:不用|不|不要)(?:展示|输出|给出|列出|返回)|only/iu.test(action);
   const calls = currentWork(messages);
   if (unresolvedWork(calls).length || calls.some(c => fileMutation.test(c.toolName))) return;
   const attachments = user.content.parts.flatMap(p =>
@@ -192,7 +208,7 @@ export function reviewRequest(args: ProcessInputStepArgs) {
   }
 
   const inline = start > 0 ? lines.slice(start).join('\n').trim() : undefined;
-  const previous = !files && !inline ? priorScript(args, request) : undefined;
+  const previous = !files && !inline ? priorScript(args, intent) : undefined;
   const sources = [...(files ?? []), ...(inline || previous ? [{ name: '', text: inline ?? previous! }] : [])];
   if (!sources.some(s => s.text.split('\n').some(scene))) return;
   if (inline && /\n(?:请(?:你|帮|把|再|直接)|另外请|帮我|我的要求|我的问题)/u.test(inline)) return;
@@ -204,6 +220,6 @@ export function reviewRequest(args: ProcessInputStepArgs) {
   const edits =
     !/(?:不要|不用|无需|不需要|别)(?:给出|提供|给)?(?:修改)?(?:建议|改法)|no suggestions/iu.test(intent) &&
     /(?:怎么改|如何改|修改意见|修改建议|改法|修改方案|修复建议|怎样改|怎么修|suggest|how to fix)/iu.test(request);
-  return { script, request, english, edits, mixed, reviewFirst, previous, sources, turn: user.id };
+  return { script, request, english, edits, mixed, reviewFirst, continuation, previous, sources, turn: user.id };
 }
 export type ReviewRequest = NonNullable<ReturnType<typeof reviewRequest>>;

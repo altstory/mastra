@@ -2031,9 +2031,11 @@ test('signed creator admission, native thread delivery and billed model usage sh
         const payload = JSON.parse(req.messages.at(-1).content);
         hub.state.replyParts = [
           JSON.stringify(
-            payload.pairs
-              ? { checks: [{ decision: 'confirmed', reason }] }
-              : { basis: [], findings: [{ first, second, kind: 'conflict' }] },
+            payload.continuation
+              ? { acceptable: true, issues: [] }
+              : payload.pairs
+                ? { checks: [{ decision: 'confirmed', reason }] }
+                : { basis: [], findings: [{ first, second, kind: 'conflict' }] },
           ),
         ];
       };
@@ -2056,8 +2058,8 @@ test('signed creator admission, native thread delivery and billed model usage sh
         return r.state === 'completed' && r;
       });
       const calls = hub.state.requests.slice(before).map(r => r.body);
-      assert.equal(calls.length, 3);
-      assert.equal(receipt.usages.length, 3);
+      assert.equal(calls.length, 4);
+      assert.equal(receipt.usages.length, 4);
       assert.ok(calls.every(c => c.metadata.job_id === operation && c.modelhub_reasoning_effort === 'high'));
       assert.ok(JSON.stringify(calls.at(-1).messages).includes(reason));
       const saved = await f.memoryStore.listMessages({ threadId, resourceId, perPage: false });

@@ -16,11 +16,14 @@ const draft = '1-1 录音棚\n△高远把试音文件发给何青。\n1-2 演�
 const review =
   '请审读下面的稿件，看看事实、人物知情和情节承接方面有没有问题。请根据原文给出判断和依据。这一轮只讨论，不改写、不保存文件。';
 const clear = { findings: [], basis: ['高远把试音文件发给何青。', '何青拿起话筒，向观众鞠躬。'] };
-async function fixture(t, respond, docs) {
+async function fixture(t, respond, docs, continuationRespond) {
   const hub = await modelHubFixture();
   t.after(hub.close);
   hub.state.onRequest = body => {
-    const content = respond(body, hub.state.requests.length);
+    const payload = body.response_format && JSON.parse(body.messages.at(-1).content);
+    const content = payload?.continuation
+      ? (continuationRespond?.(payload) ?? { acceptable: true, issues: [] })
+      : respond(body, hub.state.requests.length);
     hub.state.replyParts = [typeof content === 'string' ? content : JSON.stringify(content)];
   };
   const storage = new LibSQLStore({ id: 'review', url: ':memory:' });
@@ -314,7 +317,7 @@ for (const mode of ['generate', 'stream'])
     const text = await result.text;
     assert.equal(text.split(confirmed.reason).length, 2);
     assert.match(text, /^\*\*事实冲突[\s\S]*第4行[\s\S]*\n\n续写的下一场$/);
-    const prompt = JSON.stringify(requests.at(-1).body.messages);
+    const prompt = JSON.stringify(requests.at(-2).body.messages);
     assert.match(prompt, /从未阅读与昨天读过冲突/);
     assert.match(prompt, /续写下一场/);
     assert.doesNotMatch(prompt, /findings/);
@@ -458,8 +461,8 @@ test('a previous manuscript is available to the writer while the author controls
     { role: 'user', content: '请先检查上次发的最新剧本有没有事实矛盾，再续写下一场，只输出正文。' },
   ]);
   assert.equal(text, '孟雨摇头。');
-  assert.equal(requests.length, 3);
-  const notice = JSON.stringify(requests.at(-1).body.messages.at(-1).content);
+  assert.equal(requests.length, 4);
+  const notice = JSON.stringify(requests.at(-2).body.messages.at(-1).content);
   assert.ok(notice.includes(confirmed.reason) && notice.includes('放进布袋'), notice);
 });
 
@@ -472,3 +475,157 @@ test('分别续写 requests both branches while 别续写 keeps the response rea
   assert.doesNotMatch(only.text, /A 路线/);
   assert.equal(requests.filter(r => !r.body.response_format).length, 1);
 });
+
+for (const mode of ['generate', 'stream']) {
+  test(mode + ' treats completed saving as context and delivers only the checked review', async t => {
+    const { agent, requests } = await fixture(t, body => (body.response_format ? clear : '信封还在，前篇写了昨晚。'));
+    const result = await agent[mode]('请检查刚保存的下面这份稿件的事实逻辑，之前已经生成，不改文件。\n' + draft);
+    if (mode === 'stream') await result.consumeStream();
+    assert.match(await result.text, /未发现/);
+    assert.doesNotMatch(await result.text, /信封|昨晚/);
+    assert.equal(requests.filter(r => !r.body.response_format).length, 0);
+  });
+  test(mode + ' rejects retained scraps before they reach the answer or stored history', async t => {
+    const source = '1-1 码头\n△吴淼撕毁了那张入场券。';
+    const bad = '△吴淼摊开手，掌心是纸屑。';
+    const good = '△检票人伸手。吴淼摇头：“票已经撕了。”';
+    let written = 0;
+    const { agent, storage, requests } = await fixture(
+      t,
+      body => {
+        const payload = body.response_format ? JSON.parse(body.messages.at(-1).content) : null;
+        if (payload?.continuation)
+          return payload.continuation === bad
+            ? {
+                acceptable: false,
+                issues: [
+                  {
+                    source: '作者约束与原稿已说明票被撕毁，不能默认还持有残片。',
+                    continuation: bad,
+                    reason: '未交代保留残片。',
+                  },
+                ],
+              }
+            : { acceptable: true, issues: [] };
+        if (body.response_format) return { basis: ['吴淼撕毁了那张入场券。'], findings: [] };
+        return written++ ? good : bad;
+      },
+      undefined,
+      payload =>
+        payload.continuation === bad
+          ? {
+              acceptable: false,
+              issues: [
+                {
+                  source: '作者约束与原稿已说明票被撕毁，不能默认还持有残片。',
+                  continuation: bad,
+                  reason: '未交代保留残片。',
+                },
+              ],
+            }
+          : { acceptable: true, issues: [] },
+    );
+    const result = await agent[mode]('先检查事实逻辑，再续写下一场，不保存。\n' + source, {
+      memory: { thread: 'scraps', resource: 'author' },
+    });
+    if (mode === 'stream') await result.consumeStream();
+    assert.ok((await result.text).includes(good));
+    assert.ok(!(await result.text).includes(bad));
+    const saved = await (await storage.getStore('memory')).listMessages({ threadId: 'scraps', perPage: false });
+    assert.ok(!JSON.stringify(saved.messages).includes(bad));
+    assert.equal(written, 2);
+    assert.equal(requests.length, 5);
+  });
+}
+
+for (const mode of ['generate', 'stream']) {
+  test(mode + ' withholds an unverified continuation and never publishes another unchecked replacement', async t => {
+    const source = '1-1 码头\n△吴淼撕毁了那张入场券。';
+    const bad = '△吴淼摊开手，掌心是纸屑。';
+    let written = 0;
+    const { agent, storage } = await fixture(
+      t,
+      body => (body.response_format ? { basis: ['吴淼撕毁了那张入场券。'], findings: [] } : (written++, bad)),
+      undefined,
+      () => ({
+        acceptable: false,
+        issues: [{ source: '吴淼撕毁了那张入场券。', continuation: bad, reason: '未交代保留残片。' }],
+      }),
+    );
+    const result = await agent[mode]('先检查事实逻辑，再续写下一场，只输出正文，不保存。\n' + source, {
+      memory: { thread: 'withheld', resource: 'author' },
+    });
+    if (mode === 'stream') await result.consumeStream();
+    const text = await result.text;
+    assert.match(text, /续写尚未通过/);
+    assert.doesNotMatch(text, /纸屑|未发现|第2行/);
+    assert.equal(written, 2);
+    assert.equal((mode === 'stream' ? await result.getFullOutput() : result).usage.inputTokens, 4);
+    const saved = await (await storage.getStore('memory')).listMessages({ threadId: 'withheld', perPage: false });
+    assert.ok(!JSON.stringify(saved.messages).includes(bad));
+  });
+}
+test('excluding the old draft does not disable review of the latest author manuscript', async t => {
+  const { agent, requests } = await fixture(t, () => clear);
+  const { text } = await agent.generate([
+    { role: 'user', content: chart },
+    { role: 'assistant', content: '收到。' },
+    { role: 'user', content: draft },
+    { role: 'assistant', content: '收到。' },
+    { role: 'user', content: '请检查我上次发的最新剧本有没有事实矛盾，不用再贴旧稿，只讨论。' },
+  ]);
+  assert.match(text, /未发现/);
+  assert.equal(requests.length, 1);
+  const payload = JSON.parse(requests[0].body.messages.at(-1).content);
+  assert.equal(payload.script, draft);
+});
+test('already saved files are read together and the final reply is not expanded by a writer', async t => {
+  const { store } = await setup(t);
+  const paths = ['/uploads/前篇.md', '/uploads/后篇.md'];
+  await store.write('alice', paths[0], Buffer.from('1-1 医务室\n△' + first));
+  await store.write('alice', paths[1], Buffer.from('1-2 次日\n△' + second));
+  const docs = createDocumentTools(new OfficeReader(store));
+  const { agent, hub, requests } = await fixture(
+    t,
+    body =>
+      body.response_format
+        ? JSON.parse(body.messages.at(-1).content).pairs
+          ? { checks: [confirmed] }
+          : { basis: [], findings: [{ kind: 'conflict', ...pair, edit }] }
+        : '原文写了昨晚，信封仍在。',
+    docs,
+  );
+  let i = 0;
+  hub.state.nextToolCall = () =>
+    i < 2 ? { name: 'read_document', id: 'file-' + i, args: { path: paths[i++] } } : undefined;
+  const { text } = await agent.generate('请跨文件检查刚保存的两份稿件的事实逻辑，给出修改建议。只讨论，不改文件。', {
+    requestContext: context('alice'),
+    memory: { thread: 'saved-files', resource: 'altflow:alice' },
+    maxSteps: 5,
+  });
+  assert.match(text, /事实冲突/);
+  assert.ok(text.includes(edit.after));
+  assert.doesNotMatch(text, /昨晚|信封/);
+  assert.equal(requests.filter(r => !r.body.response_format).length, 2);
+});
+
+for (const mode of ['generate', 'stream'])
+  test(mode + ' withholds a continuation when the verifier returns invalid or mismatched evidence', async t => {
+    const body = '1-1 码头\n△吴淼撕毁了那张入场券。';
+    const candidate = '△吴淼向检票员摊开手里的碎票。';
+    let written = 0;
+    const { agent } = await fixture(
+      t,
+      req => (req.response_format ? { basis: ['吴淼撕毁了那张入场券。'], findings: [] } : (written++, candidate)),
+      undefined,
+      () => ({
+        acceptable: false,
+        issues: [{ source: '一条不存在的原句。', continuation: '续写中不存在的句子。', reason: '虚构判据' }],
+      }),
+    );
+    const result = await agent[mode]('先检查事实逻辑，再续写下一场，不保存。\n' + body);
+    if (mode === 'stream') await result.consumeStream();
+    assert.match(await result.text, /续写尚未通过/);
+    assert.doesNotMatch(await result.text, /碎票/);
+    assert.equal(written, 1);
+  });
