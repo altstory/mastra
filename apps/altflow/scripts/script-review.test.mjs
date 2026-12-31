@@ -702,3 +702,165 @@ for (const mode of ['generate', 'stream'])
     assert.ok(!(await result.text).includes(bad));
     assert.equal(written, 2);
   });
+
+function writerText(requests) {
+  const { content } = requests.find(r => !r.body.response_format).body.messages.at(-1);
+  return typeof content === 'string' ? content : content.map(part => part.text).join('\n');
+}
+test('the first writer sees branch outcomes without the contradicted merge, while the review and history retain it', async t => {
+  const a = 'A 进塔。林雁把唯一的对讲机交给周宁，独自到达塔顶。';
+  const b = 'B 留守。林雁仍在塔下，拿着对讲机。';
+  const merge = '两条路线里，林雁都在塔顶用那台对讲机呼叫周宁。';
+  const scene = 'A线，林雁在塔顶敲响铁梯。B线，林雁在塔下举灯。';
+  const prompt =
+    '先检查合流事实矛盾，保留各自的选择结果，再分别续写两条路线。\n2-1 塔下\n' +
+    a +
+    '\n' +
+    b +
+    '\n合流 2-2 雨夜\n△' +
+    merge +
+    '\n△停电了。';
+  const { agent, storage, requests } = await fixture(
+    t,
+    body => {
+      if (!body.response_format) return scene;
+      const payload = JSON.parse(body.messages.at(-1).content);
+      if (payload.pairs) return { checks: [{ decision: 'confirmed', reason: '交出对讲机后不能使用。' }] };
+      return {
+        basis: [],
+        findings: [{ kind: 'conflict', first: a, second: merge }],
+        openings: [
+          {
+            route: 'A',
+            facts: [
+              { actor: '周宁', kind: '仍持有', quote: '把唯一的对讲机交给周宁' },
+              { actor: '路人', kind: '仍持有', quote: '林雁把唯一的对讲机交给周宁' },
+              { actor: '林雁', kind: '仍持有', quote: '林雁仍在塔下，拿着对讲机。' },
+            ],
+          },
+        ],
+      };
+    },
+    undefined,
+    () => ({
+      acceptable: true,
+      supported: true,
+      issues: [],
+      routes: [
+        { source: a, continuation: '林雁在塔顶敲响铁梯。', preserved: true },
+        { source: b, continuation: '林雁在塔下举灯。', preserved: true },
+      ],
+    }),
+  );
+  const result = await agent.stream(prompt, { memory: { thread: 'tower', resource: 'author' } });
+  await result.consumeStream();
+  const writer = JSON.stringify(requests.find(r => !r.body.response_format).body.messages);
+  const opening = JSON.parse(
+    writerText(requests)
+      .split('\n')
+      .find(line => line.startsWith('{"routes"')),
+  );
+  assert.deepEqual(opening.routes[0].facts, [
+    { actor: '周宁', kind: '仍持有', source: '林雁把唯一的对讲机交给周宁，独自到达塔顶。' },
+  ]);
+  assert.ok(!writer.includes(merge));
+  assert.ok(writer.includes('停电了。') && writer.includes('雨夜') && writer.includes(a) && writer.includes(b));
+  assert.ok((await result.text).includes(merge) && (await result.text).includes(scene));
+  const history = await (await storage.getStore('memory')).listMessages({ threadId: 'tower', perPage: false });
+  assert.equal(history.messages.find(m => m.role === 'user').content.parts[0].text, prompt);
+});
+
+const branches =
+  '1-1 入口\nA 入场\nB 等待\n2-1 塔下\n2-1-A：上楼 → 2-2-A\n2-1-B：看守 → 2-2-B\n2-2-A 楼上\n△林雁把纸条夹进书里。\n（合流 → 2-3）\n2-2-B 门外\n△林雁烧掉纸条。';
+test('only the requested route and its destination are required for an individual continuation', async t => {
+  const after = '林雁在楼上翻开书。';
+  const { agent, requests } = await fixture(
+    t,
+    body => (body.response_format ? { basis: ['林雁把纸条夹进书里。'], findings: [] } : after),
+    undefined,
+    () => ({
+      acceptable: true,
+      supported: true,
+      issues: [],
+      routes: [{ source: '2-1-A：上楼 → 2-2-A', continuation: after, preserved: true }],
+    }),
+  );
+  const result = await agent.generate('请先检查事实矛盾，再只续写A线。\n' + branches);
+  assert.ok(result.text.includes(after));
+  const writer = writerText(requests).split('开场依据').at(-1);
+  assert.match(writer, /夹进书里/);
+  assert.doesNotMatch(writer, /烧掉|入场/);
+});
+test('direct branch writing receives the choice outcomes in one model call without an unsolicited review', async t => {
+  const { agent, requests } = await fixture(t, () => '林雁在门外拍掉手上的灰。');
+  await agent.generate('只续写B线。\n' + branches);
+  assert.equal(requests.length, 1);
+  const prompt = writerText(requests);
+  assert.match(prompt, /开场依据/);
+  assert.match(prompt.split('开场依据').at(-1), /烧掉/);
+  assert.doesNotMatch(prompt.split('开场依据').at(-1), /夹进书里|审读已完成/);
+});
+
+for (const changed of [false, true])
+  test('route evidence tolerates heading emphasis but not altered plot, changed=' + changed, async t => {
+    const a = 'A 上楼。林雁到达楼顶。',
+      b = 'B 留下。林雁守在门外。';
+    const first = '林雁摸着栏杆。';
+    const second = '林雁敲了敲门。';
+    const { agent, requests } = await fixture(
+      t,
+      body =>
+        body.response_format ? { basis: [a], findings: [] } : '**A 楼顶**\n\n' + first + '\n**B 门外**\n' + second,
+      undefined,
+      () => ({
+        acceptable: true,
+        supported: true,
+        issues: [],
+        routes: [
+          { source: a, continuation: 'A 楼顶\n\n' + (changed ? '林雁翻过栏杆。' : first), preserved: true },
+          { source: b, continuation: second, preserved: true },
+        ],
+      }),
+    );
+    const result = await agent.generate('先检查事实矛盾，再分别续写两条路线。\n1-1 楼下\n' + a + '\n' + b);
+    assert.equal(result.text.includes(first), !changed);
+    assert.equal(
+      requests.some(r => r.body.messages[0].content.includes('只审查续写')),
+      !changed,
+    );
+  });
+
+const departure = 'A 推开门。阿栀把钥匙留给陈安。';
+const locked = '两条路线中，阿栀都掏出同一把钥匙。';
+const keyScene = '1-1 走廊\n' + departure + '\nB 等待。阿栀拿着钥匙。\n合流 1-2 入夜\n△' + locked;
+for (const [decision, request] of [
+  ['uncertain', '保留分支结果'],
+  ['confirmed', '保留合流句，不保留分支结果'],
+]) {
+  test('the writer keeps the full merge without both author direction and verified conflict: ' + decision, async t => {
+    const { agent, requests } = await fixture(t, body => {
+      if (!body.response_format) return '阿栀停了下来。';
+      const payload = JSON.parse(body.messages.at(-1).content);
+      if (payload.pairs) return { checks: [{ decision, reason: '钥匙的归属。' }] };
+      return { basis: [], findings: [{ kind: 'conflict', first: departure, second: locked }] };
+    });
+    await agent.generate('请先检查事实矛盾，' + request + '，再分别续写两条路线。\n' + keyScene);
+    assert.ok(writerText(requests).split('开场依据')[0].includes(locked));
+  });
+}
+test('a previous draft cannot put the rejected merge back into the writer history', async t => {
+  const { agent, requests } = await fixture(t, body => {
+    if (!body.response_format) return '阿栀停了下来。';
+    const payload = JSON.parse(body.messages.at(-1).content);
+    if (payload.pairs) return { checks: [{ decision: 'confirmed', reason: '阿栀把钥匙给了陈安。' }] };
+    return { basis: [], findings: [{ kind: 'conflict', first: departure, second: locked }] };
+  });
+  await agent.generate([
+    { role: 'user', content: keyScene },
+    { role: 'assistant', content: '收到。' },
+    { role: 'user', content: '先检查上次发的最新剧本的事实矛盾，保留分支结果，再分别续写两条路线。' },
+  ]);
+  const messages = JSON.stringify(requests.find(r => !r.body.response_format).body.messages);
+  assert.ok(messages.includes(departure));
+  assert.ok(!messages.includes(locked));
+});

@@ -165,18 +165,25 @@ export function reviewRequest(args: ProcessInputStepArgs) {
   const lines = raw.split('\n');
   const start = lines.findIndex(scene);
   const request = (start < 0 ? raw : lines.slice(0, start).join('\n')).trim();
-  if (
-    !/(?:审读|审稿|审查|检查|核对|分析|看看|找出|有没有|是否存在|review|check)/iu.test(request) ||
-    !/(?:事实|知情|承接|前后|矛盾|逻辑|漏洞|穿帮|连续性|一致性|冲突|continuity|contradiction|inconsisten)/iu.test(
+  const review =
+    /(?:审读|审稿|审查|检查|核对|分析|看看|找出|有没有|是否存在|review|check)/iu.test(request) &&
+    /(?:事实|知情|承接|前后|矛盾|逻辑|漏洞|穿帮|连续性|一致性|冲突|continuity|contradiction|inconsisten)/iu.test(
       request,
-    )
-  )
-    return;
+    );
+  if (!review && (start <= 0 || !/(?:续写|接着写)/u.test(request))) return;
   const intent = currentIntent(request);
   const action = intent.replace(
-    /(?:不(?:要|用|必|需(?:要)?)?|别|无需)(?:再|直接)?(?:改写|改稿|修改|保存|写入|落稿|续写|重写|润色|改动)/gu,
+    /(?:不(?:要|用|必|需(?:要)?)?|别|无需)(?:再|直接)?(?:改写|改稿|修改|保存|写入|落稿|续写|接着写|重写|润色|改动)/gu,
     '',
   );
+  const direct = !review;
+  if (
+    direct &&
+    (!/(?:续写|接着写)/u.test(action) ||
+      !/(?:分别|分支|路线|[A-F]\s*(?:线|路)|各写)/iu.test(request) ||
+      /保存|写入|落稿|改写|重写|翻译|检查|分析|审读|附件|文件/u.test(action))
+  )
+    return;
   if (/(?:不要|不用|别|无需)(?:审读|检查|分析|核对)|do not (?:check|review)/iu.test(action)) return;
   const mixed =
     /(?:改稿|修改(?!建议|方案|意见)|帮我改|修复(?!建议)|纠正|接着写|续写|改写|扩写|重写|改编|润色|改好|直接改|分析人物|分析角色|写入|保存|落稿|导出|生成|创作|打分|评分|分数|排序|逐句|逐场|逐段|精确|改一|输出为|节奏|文笔|好玩|台词风格|分镜|人物塑造|结合|按.*格式|表格|JSON|翻译|rewrite|save|export|continue writing|polish|score)/iu.test(
@@ -192,10 +199,12 @@ export function reviewRequest(args: ProcessInputStepArgs) {
     continuation &&
     !/(?:只|仅)(?:输出|要|给|返回|写|展示)|(?:不用|不|不要)(?:展示|输出|给出|列出|返回)|only/iu.test(action);
   const calls = currentWork(messages);
+  if (direct && calls.length) return;
   if (unresolvedWork(calls).length || calls.some(c => fileMutation.test(c.toolName))) return;
   const attachments = user.content.parts.flatMap(p =>
     p.type === 'text' ? Array.from(p.text.matchAll(attachmentPattern), m => m[1]!.trim()) : [],
   );
+  if (direct && attachments.length) return;
   if (user.content.parts.some(p => p.type !== 'text') || new Set(attachments).size !== attachments.length) return;
   if (calls.some(c => c.toolName === 'ask_user')) return;
   const files = readScripts(calls, attachments, request);
@@ -220,6 +229,18 @@ export function reviewRequest(args: ProcessInputStepArgs) {
   const edits =
     !/(?:不要|不用|无需|不需要|别)(?:给出|提供|给)?(?:修改)?(?:建议|改法)|no suggestions/iu.test(intent) &&
     /(?:怎么改|如何改|修改意见|修改建议|改法|修改方案|修复建议|怎样改|怎么修|suggest|how to fix)/iu.test(request);
-  return { script, request, english, edits, mixed, reviewFirst, continuation, previous, sources, turn: user.id };
+  return {
+    script,
+    request,
+    english,
+    edits,
+    direct,
+    mixed,
+    reviewFirst,
+    continuation,
+    previous,
+    sources,
+    turn: user.id,
+  };
 }
 export type ReviewRequest = NonNullable<ReturnType<typeof reviewRequest>>;
