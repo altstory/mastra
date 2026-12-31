@@ -380,17 +380,9 @@ export function scriptReviewProcessor(gateway: ModelHubGateway, files?: Pick<Con
         if (task.review.only && !task.constraints.length && review)
           return { answer: { ...review, usage: usage ?? review.usage }, usage };
         const routes = readings.filter(r => r.mode === 'continue');
-        const constraints = task.constraints
-          .flatMap(c => c.evidence.map(e => e.quote))
-          .filter(
-            quote =>
-              !selected.some(m => m.quote && (m.quote.includes(quote) || quote.includes(m.quote))) &&
-              !readings.some(r => r.passages.some(p => quote.includes(p.quote))),
-          );
         const localInputs = routes.map(({ passages }) => ({
           language: task.language,
           passages: passages.map(p => p.quote),
-          constraints,
         }));
         let localDrafts =
           args.state.localKey === reviewKey ? (args.state.localDrafts as (string | undefined)[]) : undefined;

@@ -1006,6 +1006,7 @@ test('a disputed ending and an unverified replacement cannot become the starting
     if (kind === 'plan') {
       const source = input.sources.find(s => s.text === author).id;
       return planFor(input, {
+        constraints: [{ description: '审读和续写', evidence: [{ source, quote: request }] }],
         materials: [{ source, quote: lines.join('\n'), label: '原文', usage: 'current' }],
         review: { requested: true, only: false, display: true, edits: false },
         deliverables: [
@@ -1058,6 +1059,7 @@ test('a disputed ending and an unverified replacement cannot become the starting
     assert.equal(tools?.length ?? 0, 0);
     assert.equal(input.passages.length, 1);
     assert.ok(!JSON.stringify(input).includes(lines[2]));
+    assert.ok(!JSON.stringify(input).includes(request));
   }
   assert.doesNotMatch(writing, /偷偷折返/);
   const data = JSON.parse(writing.split('<current-task>')[1].split('</current-task>')[0]);
