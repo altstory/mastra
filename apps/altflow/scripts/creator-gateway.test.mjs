@@ -2015,4 +2015,55 @@ test('signed creator admission, native thread delivery and billed model usage sh
     assert.match(reply, /事实冲突/);
     assert.doesNotMatch(reply, /findings|checks|confirmed/);
   });
+  await t.test(
+    'mixed writing bills the review and continuation together without appending the review to user history',
+    async () => {
+      const operation = randomUUID();
+      const before = hub.state.requests.length;
+      const first = '兰从未见过这个人。',
+        second = '兰昨天和这个人见过面。';
+      const reason = '从未见面和昨天见面互斥。';
+      hub.state.onRequest = req => {
+        if (!req.response_format) {
+          hub.state.replyParts = ['兰没有认出眼前的陌生人。'];
+          return;
+        }
+        const payload = JSON.parse(req.messages.at(-1).content);
+        hub.state.replyParts = [
+          JSON.stringify(
+            payload.pairs
+              ? { checks: [{ decision: 'confirmed', reason }] }
+              : { basis: [], findings: [{ first, second, kind: 'conflict' }] },
+          ),
+        ];
+      };
+      await assertStatus(
+        await request('/creator-gateway/send', {
+          method: 'POST',
+          operation,
+          body: {
+            ...body,
+            message: {
+              contents: '请先检查事实矛盾，再按从未见过续写一场。\n1-1 书房\n△' + first + second,
+              metadata: { creatorLocale: 'zh' },
+            },
+          },
+        }),
+        200,
+      );
+      const receipt = await until(async () => {
+        const r = await (await request('/creator-gateway/operation', { operation })).json();
+        return r.state === 'completed' && r;
+      });
+      const calls = hub.state.requests.slice(before).map(r => r.body);
+      assert.equal(calls.length, 3);
+      assert.equal(receipt.usages.length, 3);
+      assert.ok(calls.every(c => c.metadata.job_id === operation && c.modelhub_reasoning_effort === 'high'));
+      assert.ok(JSON.stringify(calls.at(-1).messages).includes(reason));
+      const saved = await f.memoryStore.listMessages({ threadId, resourceId, perPage: false });
+      assert.ok(!JSON.stringify(saved.messages.filter(m => m.role === 'user')).includes(reason));
+      assert.ok(JSON.stringify(saved.messages.at(-1)).includes(reason));
+      assert.ok(JSON.stringify(saved.messages.at(-1)).includes('陌生人'));
+    },
+  );
 });

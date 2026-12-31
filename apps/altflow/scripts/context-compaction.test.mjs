@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { DisabledRecallMemory } from '../src/mastra/agents/disabled-recall-memory.ts';
 import { HistoryMemory } from '../src/mastra/agents/history-memory.ts';
 import { OutputRecovery, continueOutputRecovery } from '../src/mastra/agents/output-recovery.ts';
+import { scriptReviewProcessor } from '../src/mastra/agents/script-review.ts';
 import { configureContextMemory } from '../src/mastra/context-memory.ts';
 import { contextPolicy } from '../src/mastra/context-policy.ts';
 import { ModelHubGateway } from '../src/mastra/modelhub-gateway.ts';
@@ -108,7 +109,7 @@ async function setup(t, trace = false, persistedOptOut = false, gatewayOptions =
         }),
         new DisabledRecallMemory({ storage, options: { generateTitle: false } }),
       ),
-      inputProcessors: [recovery, ...contextMemory.processors],
+      inputProcessors: [recovery, scriptReviewProcessor(gateway), ...contextMemory.processors],
       outputProcessors: [recovery, ...contextMemory.processors],
       defaultOptions: { onIterationComplete: continueOutputRecovery },
       errorProcessors: contextMemory.processors,
@@ -1010,4 +1011,32 @@ test('Disabling account memory also disables native observations without deletin
   assert.equal(await store.getObservationalMemory('thread', 'owner'), null);
   const stored = await store.listMessages({ threadId: 'thread', resourceId: 'owner', perPage: 100 });
   assert.ok(stored.messages.some(message => message.id === 'old-0'));
+});
+
+test('review after checkpoint reads only the latest author manuscript, not the summary or older draft', async t => {
+  const { agent, seed, store, hub } = await setup(t);
+  const current = '1-1 甲板\n△安梨把信留在船上。';
+  await store.saveMessages({
+    messages: ['1-1 甲板\n△安梨带走了信。', current].map((text, i) => ({
+      id: 'draft-' + i,
+      threadId: 'thread',
+      resourceId: 'owner',
+      role: 'user',
+      createdAt: new Date(Date.UTC(2025, 0, 1, 0, 0, i)),
+      content: { format: 2, parts: [{ type: 'text', text }] },
+    })),
+  });
+  await seed(40, 27000);
+  await (await agent()).generate('继续讨论', options);
+  assert.ok(hub.state.requests.some(isSummary));
+  hub.state.onRequest = req => {
+    hub.state.replyParts = [
+      req.response_format ? JSON.stringify({ basis: ['安梨把信留在船上。'], findings: [] }) : '未找到稿件',
+    ];
+  };
+  const result = await (await agent()).generate('请审读我上次发的最新剧本，检查前后矛盾。', options);
+  assert.match(result.text, /安梨把信留在船上/);
+  const payload = JSON.parse(hub.state.requests.at(-1).body.messages.at(-1).content);
+  assert.equal(payload.script, current);
+  assert.doesNotMatch(JSON.stringify(payload), /带走了信|old-39|compacted-summary/);
 });

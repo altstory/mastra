@@ -72,6 +72,7 @@ const confirmed = {
   decision: 'confirmed',
   reason: '从未阅读与昨天读过冲突。',
   counterEvidence: '',
+  prerequisites: [second],
   executable: true,
   resolves: true,
   preserves: true,
@@ -153,7 +154,8 @@ test('writing, multi-task and follow-up requests still use the creator with the 
     '不要检查矛盾，帮我改稿。',
   ]) {
     const { text } = await agent.generate(prompt + '\n' + draft);
-    assert.equal(text, '保留作者安排。', prompt);
+    if (prompt.includes('后续写')) assert.match(text, /未能完成核实。\s+保留作者安排。$/);
+    else assert.equal(text, '保留作者安排。', prompt);
   }
 });
 for (const changed of [false, true])
@@ -211,7 +213,7 @@ test('an empty assessment gets one fresh reading, not an all-clear', async t => 
   assert.match(result.text, /拿起话筒/);
   assert.equal(result.usage.inputTokens, 2);
 });
-test('a combined trial is withheld if one route still needs an unavailable prop', async t => {
+test('a safe subset is rechecked alone if another route still needs an unavailable prop', async t => {
   const other = { first: '老梁烧掉了协议。', second: '老梁出示了完好的协议。' };
   const extra = { before: other.second, after: '老梁出示了协议。' };
   const script = chart + '\n' + other.first + other.second;
@@ -227,13 +229,15 @@ test('a combined trial is withheld if one route still needs an unavailable prop'
       : { checks: [confirmed, { ...confirmed, ...other, reason: '协议已被销毁。', executable: false }] },
   );
   const result = await agent.generate(ask + script);
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 3);
   assert.equal(
     JSON.parse(requests[1].body.messages.at(-1).content).trial,
     script.replace(first, edit.after).replace(extra.before, extra.after),
   );
   assert.match(result.text, /协议已被销毁/);
-  assert.doesNotMatch(result.text, /建议把|老梁出示了协议|孟雨昨天翻过/);
+  assert.equal(JSON.parse(requests[2].body.messages.at(-1).content).trial, script.replace(first, edit.after));
+  assert.match(result.text, /孟雨昨天翻过/);
+  assert.doesNotMatch(result.text, /老梁出示了协议/);
 });
 test('missing actor in a consequence rule is independently checked even when omitted by the first reader', async t => {
   const first = '△甲和乙进入升降梯。她按下红键。',
@@ -268,4 +272,203 @@ test('a redundant re-quotation cannot change the attributed source of the single
   const result = await agent.generate(review + '\n' + chart);
   assert.match(result.text, /事实冲突/);
   assert.ok(result.text.includes('「' + first + '」'));
+});
+
+test('a misplaced edit is verified and can be shown, but never bypasses the verifier', async t => {
+  const { agent, requests } = await fixture(t, (_, n) =>
+    n === 1 ? { basis: [], findings: [{ kind: 'conflict', ...pair, ...edit }] } : { checks: [confirmed] },
+  );
+  const result = await agent.generate(ask + chart);
+  assert.equal(JSON.parse(requests[1].body.messages.at(-1).content).trial, chart.replace(first, edit.after));
+  assert.ok(result.text.includes(edit.after));
+});
+test('a failed proposal is replaced once, checked against the unchanged source and only then published', async t => {
+  const bad = { before: first, after: '孟雨从未打开过病历。' };
+  const { agent, requests } = await fixture(
+    t,
+    (_, n) =>
+      [
+        { basis: [], findings: [{ kind: 'conflict', ...pair, edit: bad }] },
+        { checks: [{ ...confirmed, resolves: false }], replacement: edit },
+        { checks: [confirmed] },
+      ][n - 1],
+  );
+  const result = await agent.generate(ask + chart);
+  assert.ok(result.text.includes(edit.after));
+  assert.ok(!result.text.includes(bad.after));
+  const retry = JSON.parse(requests[2].body.messages.at(-1).content);
+  assert.equal(retry.trial, chart.replace(first, edit.after));
+  assert.equal(result.usage.inputTokens, 3);
+});
+for (const mode of ['generate', 'stream'])
+  test(mode + ' shows the verified review once before the continuation', async t => {
+    const { agent, requests } = await fixture(t, (b, n) =>
+      b.response_format
+        ? n === 1
+          ? { basis: [], findings: [{ kind: 'conflict', ...pair }] }
+          : { checks: [confirmed] }
+        : '续写的下一场',
+    );
+    const result = await agent[mode]('先检查知情逻辑，再续写下一场。\n' + chart);
+    if (mode === 'stream') await result.consumeStream();
+    const text = await result.text;
+    assert.equal(text.split(confirmed.reason).length, 2);
+    assert.match(text, /^\*\*事实冲突[\s\S]*第4行[\s\S]*\n\n续写的下一场$/);
+    const prompt = JSON.stringify(requests.at(-1).body.messages);
+    assert.match(prompt, /从未阅读与昨天读过冲突/);
+    assert.match(prompt, /续写下一场/);
+    assert.doesNotMatch(prompt, /findings/);
+  });
+test('interleaved reads cite both documents with independent line numbers', async t => {
+  const { store } = await setup(t);
+  const paths = ['/uploads/前篇.md', '/uploads/后篇.md'];
+  await store.write('alice', paths[0], Buffer.from('1-1 书房\n△' + first));
+  await store.write('alice', paths[1], Buffer.from('2-1 医院\n△' + second));
+  const docs = createDocumentTools(new OfficeReader(store));
+  const { agent, hub, requests } = await fixture(
+    t,
+    (body, n) =>
+      body.response_format
+        ? n === 4
+          ? { basis: [], findings: [{ kind: 'conflict', ...pair }] }
+          : { checks: [confirmed] }
+        : '未完成',
+    docs,
+  );
+  let page = 0;
+  hub.state.nextToolCall = () => {
+    const args = [{ path: paths[0], limit: 1 }, { path: paths[1] }, { path: paths[0], offset: 2 }][page++];
+    return args ? { name: 'read_document', id: 'read-' + page, args } : undefined;
+  };
+  const result = await agent.generate('请跨文件检查剧本的知情逻辑和事实矛盾。', {
+    requestContext: context('alice'),
+    memory: { resource: 'altflow:alice', thread: 'doc' },
+    maxSteps: 6,
+  });
+  assert.match(result.text, /前篇.md.*1-1.*第2行/);
+  assert.match(result.text, /后篇.md.*2-1.*第2行/);
+  assert.doesNotMatch(result.text, /uploads/);
+  assert.equal(requests.filter(x => x.body.response_format).length, 2);
+});
+for (const complete of [true, false])
+  test('two same-name attachments use separate labels and require full reads: ' + complete, async t => {
+    const { store } = await setup(t);
+    const paths = ['/uploads/one/稿件.md', '/uploads/two/稿件.md'];
+    await store.write('alice', paths[0], Buffer.from('1-1 书房\n△' + first));
+    await store.write('alice', paths[1], Buffer.from('2-1 医院\n△' + second));
+    const docs = createDocumentTools(new OfficeReader(store));
+    const { agent, hub, requests } = await fixture(
+      t,
+      body =>
+        body.response_format
+          ? JSON.parse(body.messages.at(-1).content).pairs
+            ? { checks: [confirmed] }
+            : { basis: [], findings: [{ kind: 'conflict', ...pair, edit }] }
+          : '尚未读完',
+      docs,
+    );
+    let i = 0;
+    hub.state.nextToolCall = () =>
+      i < (complete ? 2 : 1) ? { name: 'read_document', id: 'read-' + i, args: { path: paths[i++] } } : undefined;
+    const result = await agent.generate(
+      [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: '检查附件的情节承接和事实矛盾，给出修改建议。' },
+            ...paths.map(path => ({ type: 'text', text: '<attachment>\n' + path + '\n</attachment>' })),
+          ],
+        },
+      ],
+      { requestContext: context('alice'), memory: { resource: 'altflow:alice', thread: 'files' }, maxSteps: 5 },
+    );
+    const checks = requests.filter(r => r.body.response_format);
+    if (!complete) {
+      assert.equal(checks.length, 0);
+      assert.doesNotMatch(result.text, /未发现/);
+      return;
+    }
+    assert.ok(result.text.includes('稿件.md (1)') && result.text.includes('稿件.md (2)'));
+    assert.doesNotMatch(result.text, /uploads/);
+    const payload = JSON.parse(checks.at(-1).body.messages.at(-1).content);
+    assert.equal(payload.trial[0].text, payload.documents[0].text.replace(first, edit.after));
+    assert.deepEqual(payload.trial[1], payload.documents[1]);
+  });
+test('a rejected replacement is never published even when it offers a third alternative', async t => {
+  const bad = { before: first, after: '孟雨从未打开过病历。' };
+  const { agent, requests } = await fixture(t, (_, n) =>
+    n === 1
+      ? { basis: [], findings: [{ kind: 'conflict', ...pair, edit: bad }] }
+      : { checks: [{ ...confirmed, executable: false, replacement: edit }] },
+  );
+  const result = await agent.generate(ask + chart);
+  assert.equal(requests.length, 3);
+  assert.match(result.text, /事实冲突/);
+  assert.doesNotMatch(result.text, /建议把|昨天翻过/);
+});
+test('a withdrawn draft and an assistant suggestion cannot supply the latest author manuscript', async t => {
+  const { agent, requests } = await fixture(t, () => '请提供新稿');
+  const { text } = await agent.generate([
+    { role: 'user', content: chart },
+    { role: 'assistant', content: draft },
+    { role: 'user', content: '上面的稿子作废了。' },
+    { role: 'assistant', content: '知道了。' },
+    { role: 'user', content: '请检查我上次发的最新剧本有没有逻辑矛盾。' },
+  ]);
+  assert.equal(text, '请提供新稿');
+  assert.ok(requests.every(r => !r.body.response_format));
+});
+
+for (const missing of [first, '虚构的依据'])
+  test('an edit cannot cite a removed or fabricated premise: ' + missing, async t => {
+    const { agent } = await fixture(t, (_, n) =>
+      n === 1
+        ? { basis: [], findings: [{ kind: 'conflict', ...pair, edit }] }
+        : { checks: [{ ...confirmed, prerequisites: [missing] }] },
+    );
+    const result = await agent.generate(ask + chart);
+    assert.match(result.text, /事实冲突/);
+    assert.doesNotMatch(result.text, /建议把|昨天翻过/);
+  });
+
+test('keeping a detail inside a rewritten line does not invalidate independent evidence', async t => {
+  const evidence = '刘湘把唯一一封信烧成了灰。没有副本。';
+  const before = '刘湘把完好原信交给警察。',
+    after = '刘湘向警察说明了烧信的经过。';
+  const { agent } = await fixture(t, (_, n) =>
+    n === 1
+      ? { basis: [], findings: [{ kind: 'conflict', first: evidence, second: before, edit: { before, after } }] }
+      : { checks: [{ ...confirmed, reason: '原信已毁。', prerequisites: [evidence, '警察'] }] },
+  );
+  const { text } = await agent.generate(ask + '1-1 书房\n△' + evidence + '\n1-2 次日\n△' + before);
+  assert.ok(text.includes(after));
+});
+
+test('a previous manuscript is available to the writer while the author controls output scope', async t => {
+  const { agent, requests } = await fixture(t, (b, n) =>
+    b.response_format
+      ? n === 1
+        ? { basis: [], findings: [{ kind: 'conflict', ...pair }] }
+        : { checks: [confirmed] }
+      : '孟雨摇头。',
+  );
+  const { text } = await agent.generate([
+    { role: 'user', content: chart },
+    { role: 'assistant', content: '收到。' },
+    { role: 'user', content: '请先检查上次发的最新剧本有没有事实矛盾，再续写下一场，只输出正文。' },
+  ]);
+  assert.equal(text, '孟雨摇头。');
+  assert.equal(requests.length, 3);
+  const notice = JSON.stringify(requests.at(-1).body.messages.at(-1).content);
+  assert.ok(notice.includes(confirmed.reason) && notice.includes('放进布袋'), notice);
+});
+
+test('分别续写 requests both branches while 别续写 keeps the response read-only', async t => {
+  const { agent, requests } = await fixture(t, body => (body.response_format ? clear : 'A 路线。B 路线。'));
+  const both = await agent.generate('先检查合流逻辑及事实矛盾，再分别续写两条路线，不保存。\n' + draft);
+  assert.match(both.text, /未发现[\s\S]*A 路线。B 路线。$/);
+  const only = await agent.generate('分别检查两条路线的前后逻辑，别续写。\n' + draft);
+  assert.match(only.text, /未发现/);
+  assert.doesNotMatch(only.text, /A 路线/);
+  assert.equal(requests.filter(r => !r.body.response_format).length, 1);
 });

@@ -1,16 +1,24 @@
 import { isUserAuthoredMessage } from '@mastra/core/agent';
 import type { ProcessInputStepArgs } from '@mastra/core/processors';
 import { z } from 'zod';
+import { fileMutation } from '../services/turn-file-changes';
 import { userTexts } from '../services/user-draft';
 import { currentWork, unresolvedWork } from '../services/work-results';
 import { SCENE, SECTION, scriptLineText } from '../tools/script-syntax';
 import { resolveCreatorLocale } from './creator-output-language';
 
+export const reviewTag = 'altflow-script-review';
+const readInput = z.object({
+  path: z.string().min(1),
+  showLineNumbers: z.boolean().optional(),
+  characterOffset: z.number().optional(),
+});
 const page = z.object({
   path: z.string(),
   version: z.string().min(1),
   text: z.string(),
   offset: z.number(),
+  nextCharacter: z.number().optional(),
   nextOffset: z.number().nullable(),
   coverage: z.object({ complete: z.boolean() }),
 });
@@ -20,49 +28,113 @@ const scene = (line: string) =>
   SECTION.test(line) ||
   /^\s*(?:#+\s*)?(?:△|第[\d一二三四五六七八九十]+场|INT\.|EXT\.)/iu.test(line);
 
-function readScript(args: ProcessInputStepArgs, attachments: string[]) {
-  const calls = args.steps.flatMap(step => step.toolCalls ?? []);
-  const reads = calls.filter(c => readTool.test(c.toolName));
-  if (
-    !reads.length ||
-    calls.some(
-      c => !readTool.test(c.toolName) && !/(?:list_files|list_directory|skill_read|knowledge_read)$/.test(c.toolName),
-    )
-  )
-    return;
-  const ids = new Set(reads.map(c => c.toolCallId));
+function readScripts(calls: ReturnType<typeof currentWork>, attachments: string[], request: string) {
+  const groups = new Map<string, typeof calls>();
+  for (const call of calls) {
+    if (!readTool.test(call.toolName)) continue;
+    const input = readInput.safeParse(call.args).data;
+    if (!input || (attachments.length && !attachments.includes(input.path))) return;
+    const { path } = input;
+    const parsed = page.safeParse(call.result).data;
+    const reset = parsed?.offset === 1 && !input.characterOffset;
+    const group = reset ? [] : (groups.get(path) ?? []);
+    group.push(call);
+    groups.set(path, group);
+  }
+  if (!groups.size || attachments.some(path => !groups.has(path))) return;
+  const count = request.match(/(\d+|[一两二三四五六七八九十])(?:份|篇|个)(?:附件|文件|文档|剧本|稿件|稿子|脚本)/u)?.[1];
+  const expected = count === '两' ? 2 : count ? Number(count) || '零一二三四五六七八九十'.indexOf(count) : undefined;
+  if (!attachments.length && expected && groups.size !== expected) return;
+  if (!attachments.length && !expected) {
+    const multiple = /(?:跨文件|对照|多份|各份|两份|两篇|两稿|both|across|all files)/iu.test(request);
+    if (multiple ? groups.size < 2 : groups.size !== 1) return;
+  }
+  const paths = attachments.length ? attachments : [...groups.keys()];
+  const sources: Manuscript[] = [];
+  for (const path of paths) {
+    const pages = groups.get(path)!;
+    const text = readScript(pages);
+    if (!text?.trim()) return;
+    const name = path.split('/').at(-1)!;
+    const duplicate = paths.filter(p => p.split('/').at(-1) === name).length > 1;
+    sources.push({ name: duplicate ? name + ' (' + (sources.length + 1) + ')' : name, text });
+  }
+  return sources;
+}
+
+type Manuscript = { name: string; text: string };
+function readScript(calls: ReturnType<typeof currentWork>) {
   const pages: string[] = [];
   let version: string | undefined;
   let offset: number | null = 1;
-  let path: string | undefined;
-  for (const call of currentWork(args.messageList.get.all.db())) {
-    if (!ids.delete(call.toolCallId)) continue;
-    const input = z
-      .object({ path: z.string(), showLineNumbers: z.boolean().optional(), characterOffset: z.number().optional() })
-      .safeParse(call.args);
-    if (!input.success || input.data.characterOffset || (path && path !== input.data.path)) return;
-    path = input.data.path;
-    if (attachments.length && !attachments.includes(path)) return;
-    if (typeof call.result === 'string' && call.toolName !== 'read_document' && reads.length === 1) {
+  let character = 0;
+  for (const call of calls) {
+    const input = readInput.safeParse(call.args);
+    if (!input.success || character !== (input.data.characterOffset ?? 0)) return;
+    if (typeof call.result === 'string' && call.toolName !== 'read_document' && calls.length === 1) {
       const [header, ...lines] = call.result.split('\n');
       if (!/ \(\d+ bytes\)$/.test(header!) || call.result.includes('[output truncated:')) return;
       return lines.map(line => (input.data.showLineNumbers === false ? line : line.replace(/^ *\d+→/, ''))).join('\n');
     }
-    const parsed = page.safeParse(call.result);
-    if (!parsed.success) return;
-    const p = parsed.data;
+    const p = page.safeParse(call.result).data;
     if (
-      p.path !== path ||
+      !p ||
+      p.path !== input.data.path ||
       (version && p.version !== version) ||
       offset !== p.offset ||
       (p.nextOffset === null && !p.coverage.complete)
     )
       return;
+    if (pages.length && !character) pages.push('\n');
+    pages.push(p.text);
     version = p.version;
     offset = p.nextOffset;
-    pages.push(p.text);
+    character = p.nextCharacter ?? 0;
   }
-  if (!ids.size && offset === null) return pages.join('\n');
+  if (offset === null && !character) return pages.join('');
+}
+
+const attachmentPattern = /<attachment>\s*([^\n]+)\s*<\/attachment>/g;
+function priorScript(args: ProcessInputStepArgs, request: string) {
+  if (
+    !/(?:上次|刚才|前面|之前|上文|上一版|最新|上面|刚发|上轮|previous|last draft|latest)/iu.test(request) ||
+    /(?:旧版|对比|对照|最初|第一版|旧稿|比较|倒数|上上|原版|附件|文件|你写|你发|你刚|你上次|你之前|你改|第.+[集章]|其他会话|别的会话|其他项目)/u.test(
+      request,
+    )
+  )
+    return;
+  const messages = args.messageList.get.all.db();
+  const thread = args.messageList.serialize().memoryInfo;
+  for (const msg of messages.slice(0, messages.findLastIndex(isUserAuthoredMessage)).reverse()) {
+    if (
+      (msg.threadId && thread?.threadId && msg.threadId !== thread.threadId) ||
+      (msg.resourceId && thread?.resourceId && msg.resourceId !== thread.resourceId)
+    )
+      continue;
+    if (msg.content.parts.some(p => p.type === 'tool-invocation' && fileMutation.test(p.toolInvocation.toolName)))
+      return;
+    if (!isUserAuthoredMessage(msg)) continue;
+    if (
+      msg.content.parts.some(
+        p => p.type !== 'text' || /^<(?:pinned-knowledge|workspace-attachment|attachment)\b/u.test(p.text),
+      )
+    )
+      return;
+    const text = userTexts([msg])[0];
+    if (!text) continue;
+    const lines = text.split('\n'),
+      start = lines.findIndex(scene);
+    if (start >= 0) {
+      if (/(?:旧版|作废|废稿|示例|不要用|仅供参考)/u.test(lines.slice(0, start).join('\n'))) return;
+      return lines.slice(start).join('\n').trim();
+    }
+    if (
+      /(?:改为|改成|替换|作废|换成|以.*为准|删掉|纠正|最新版|重新上传|设定变更|改掉|修改了|新设定|不再|推翻|更正|废弃|弃用|以此为准)/u.test(
+        text,
+      )
+    )
+      return;
+  }
 }
 
 export function reviewRequest(args: ProcessInputStepArgs) {
@@ -75,7 +147,7 @@ export function reviewRequest(args: ProcessInputStepArgs) {
     )
   )
     return;
-  const raw = userTexts([user])[0];
+  const raw = userTexts([user])[0]?.replace(attachmentPattern, '').trim();
   if (!raw) return;
   const lines = raw.split('\n');
   const start = lines.findIndex(scene);
@@ -87,42 +159,51 @@ export function reviewRequest(args: ProcessInputStepArgs) {
     )
   )
     return;
-  const action = request.replace(
+  const intent = request.replace(/(?:分别|特别|个别|区别)/gu, ' ');
+  const action = intent.replace(
     /(?:不(?:要|用|必|需(?:要)?)?|别|无需)(?:再|直接)?(?:改写|改稿|修改|保存|写入|落稿|续写|重写|润色|改动)/gu,
     '',
   );
-  if (
-    /(?:(?:不要|不用|别|无需)(?:审读|检查|分析|核对)|改稿|修改(?!建议|方案|意见)|帮我改|修复(?!建议)|纠正|接着写|续写|改写|扩写|重写|改编|润色|改好|直接改|分析人物|分析角色|写入|保存|落稿|导出|生成|创作|打分|评分|分数|排序|逐句|逐场|逐段|精确|改一|输出为|节奏|文笔|好玩|台词风格|分镜|人物塑造|结合|之前|上文|上次|刚才|按.*格式|表格|JSON|翻译|rewrite|save|export|continue writing|polish|score)/iu.test(
+  if (/(?:不要|不用|别|无需)(?:审读|检查|分析|核对)|do not (?:check|review)/iu.test(action)) return;
+  const mixed =
+    /(?:改稿|修改(?!建议|方案|意见)|帮我改|修复(?!建议)|纠正|接着写|续写|改写|扩写|重写|改编|润色|改好|直接改|分析人物|分析角色|写入|保存|落稿|导出|生成|创作|打分|评分|分数|排序|逐句|逐场|逐段|精确|改一|输出为|节奏|文笔|好玩|台词风格|分镜|人物塑造|结合|按.*格式|表格|JSON|翻译|rewrite|save|export|continue writing|polish|score)/iu.test(
       action,
-    )
-  )
-    return;
-  if (unresolvedWork(currentWork(messages)).length) return;
+    );
+  const reviewFirst =
+    mixed &&
+    !/(?:写入|保存|落稿|导出|评分|打分|改写|重写|润色|翻译|改编|逐场|逐段|(?:只|仅)(?:输出|要|给|返回|写|展示)|(?:不用|不|不要)(?:展示|输出|给出|列出|返回)|格式|表格|JSON|save|export|only|format)/iu.test(
+      action,
+    ) &&
+    /(?:检查|审读|分析|核对|review|check).*(?:续写|接着写|continue writing)/isu.test(action);
+  const calls = currentWork(messages);
+  if (unresolvedWork(calls).length || calls.some(c => fileMutation.test(c.toolName))) return;
   const attachments = user.content.parts.flatMap(p =>
-    p.type === 'text'
-      ? Array.from(p.text.matchAll(/<attachment>\s*([^\n]+)\s*<\/attachment>/g), m => m[1]!.trim())
-      : [],
+    p.type === 'text' ? Array.from(p.text.matchAll(attachmentPattern), m => m[1]!.trim()) : [],
   );
-  if (attachments.length > 1 || user.content.parts.some(p => p.type !== 'text')) return;
-  const script =
-    start > 0 && !args.steps.length && !attachments.length
-      ? lines.slice(start).join('\n').trim()
-      : start < 0
-        ? readScript(args, attachments)
-        : undefined;
-  if (
-    !script ||
-    !script.split('\n').some(scene) ||
-    /\n(?:请(?:你|帮|把|再|直接)|另外请|帮我|我的要求|我的问题)/u.test(script)
-  )
+  if (user.content.parts.some(p => p.type !== 'text') || new Set(attachments).size !== attachments.length) return;
+  if (calls.some(c => c.toolName === 'ask_user')) return;
+  const files = readScripts(calls, attachments, request);
+  if (!files && (attachments.length || calls.some(c => readTool.test(c.toolName)))) {
+    args.messageList.addSystem(
+      '审读材料还未完整定位。核对本轮所有指定稿件，用 read_document 补读缺页。版本变更时从新版本开头重读，不得混用。若无法读全，只说明已读范围及缺失部分。',
+      reviewTag,
+    );
     return;
+  }
+
+  const inline = start > 0 ? lines.slice(start).join('\n').trim() : undefined;
+  const previous = !files && !inline ? priorScript(args, request) : undefined;
+  const sources = [...(files ?? []), ...(inline || previous ? [{ name: '', text: inline ?? previous! }] : [])];
+  if (!sources.some(s => s.text.split('\n').some(scene))) return;
+  if (inline && /\n(?:请(?:你|帮|把|再|直接)|另外请|帮我|我的要求|我的问题)/u.test(inline)) return;
+  const script = sources.map(s => s.text).join('\n\n');
   const locale = resolveCreatorLocale(args);
   const english =
     /英文回答|用英文|in english/iu.test(request) ||
     (!/中文回答|用中文|in chinese/iu.test(request) && (locale ? locale === 'en' : !/[\p{Script=Han}]/u.test(request)));
   const edits =
-    !/(?:不要|不用|无需|不需要|别)(?:给出|提供|给)?(?:修改)?(?:建议|改法)|no suggestions/iu.test(request) &&
+    !/(?:不要|不用|无需|不需要|别)(?:给出|提供|给)?(?:修改)?(?:建议|改法)|no suggestions/iu.test(intent) &&
     /(?:怎么改|如何改|修改意见|修改建议|改法|修改方案|修复建议|怎样改|怎么修|suggest|how to fix)/iu.test(request);
-  return { script, request, english, edits };
+  return { script, request, english, edits, mixed, reviewFirst, previous, sources, turn: user.id };
 }
 export type ReviewRequest = NonNullable<ReturnType<typeof reviewRequest>>;
