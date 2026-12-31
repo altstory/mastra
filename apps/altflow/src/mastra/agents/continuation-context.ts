@@ -99,7 +99,11 @@ export function continuationRoutes(input: ReviewRequest) {
         .split(/[。！；，]/u)[0]
         ?.trim();
       const stayAt =
-        !target && /^(?:留下|留在原地|原地等待|留守|不走)$/u.test(choice ?? '') ? headings.get(key) : undefined;
+        !target &&
+        !/(?:留在|守在|停在|站在|待在)\S+/u.test(entry.text) &&
+        /^(?:留下|留在原地|原地等待|留守|不走)$/u.test(choice ?? '')
+          ? headings.get(key)
+          : undefined;
       group.push({
         stayAt,
         name,
@@ -157,6 +161,14 @@ function closingAction(source: string) {
     .at(-1)
     ?.trim();
   if (!last) return;
+  if (
+    /^[\p{Script=Han}]+(?:上到|下到|走到|抵达|到达|回到|来到|驶到)[\p{Script=Han}]+$/u.test(last) &&
+    !/(?:未|没|不|要|将|想|拟|若|能|会|等|准备|计划|打算|以为|听说|希望|正在|途中|之前|之后|时|后|才|让|问|当|曾)/u.test(
+      last,
+    )
+  ) {
+    return '已完成「' + last + '」，从抵达后的下一步开始。';
+  }
   return '承接末句「' + last + '」。已完成的动作从结果写起，计划、假设和未发生的动作仍按原文处理。';
 }
 

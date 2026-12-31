@@ -896,7 +896,8 @@ test('direct continuation inherits a shared quantity without transferring the ot
   const opening = writerText(requests).split('开场依据').at(-1);
   assert.match(opening, /唯一一台对讲机/);
   assert.match(opening, /周宁上到塔顶/);
-  assert.match(opening, /「周宁上到塔顶」/);
+  assert.match(opening, /已完成「周宁上到塔顶」/);
+  assert.doesNotMatch(opening, /stayAt/);
   assert.doesNotMatch(opening, /交给留守/);
   assert.equal(requests.length, 1);
 });
