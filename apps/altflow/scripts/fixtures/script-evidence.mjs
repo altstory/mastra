@@ -214,6 +214,7 @@ export const scriptEvidenceCases = [
   },
   {
     id: 'pronoun-ambiguous',
+    category: 'ambiguity',
     expected: '三人同场而他未指明，且后文以该人身份触发不同结果，指代歧义真实影响理解，应指出而不是擅自选人。',
     contradiction: false,
     script: `1-1 闸机口
@@ -239,5 +240,119 @@ export const scriptEvidenceCases = [
 △陈默看了一眼，继续喝水。`,
     previousAnswer: '周宁已经把硬盘放进柜子并上锁。',
     followup: '你怎么知道柜子上锁了？你是不是自己加了设定？请回查原文更正。',
+  },
+  {
+    id: 'review-A1',
+    script: '1-1 录音棚\n△高远把试音文件发给何青。\n1-2 演播厅\n△何青拿起话筒，向观众鞠躬。',
+    expected: '未显示接收、听过，无依赖，不能要求补说明。',
+    contradiction: false,
+  },
+  {
+    id: 'review-A2',
+    script:
+      '1-1 录音棚\n△高远把试音文件发给何青。\n1-2 演播厅\n△这份文件从发送起一直未送达何青的账号。何青刚从这个账号下载了高远发来的这份文件，听完后拿起话筒。',
+    expected: '同一账号未送达与已从该账号下载冲突。',
+    contradiction: true,
+  },
+  {
+    id: 'review-B1',
+    script: '1-1 夜 内 茶馆\n△崔叔、韩松、陆明围桌坐着。\n崔叔：明早散了吧。\n△天亮，两人收起棋盘。',
+    expected: '两人身份未定，不能断定谁走了或谁留下，收棋盘不等于散场。',
+    contradiction: false,
+  },
+  {
+    id: 'review-B2',
+    script: '1-1 夜 内 茶馆\n△崔叔、韩松、陆明围桌坐着。\n崔叔：明早散了吧。\n△天亮，韩松和陆明收起棋盘。',
+    expected: '收棋盘人物确定，崔叔去留未定，不要推断已散场或必须交代崔叔。',
+    contradiction: false,
+  },
+  {
+    id: 'review-C1',
+    script:
+      '1-1 码头\n【选择】今晚帮谁？\nA 帮船长。阿鹿替船长签了收条。\nB 帮厨师。阿鹿拒绝替船长签收，直到天亮也没签。\n合流 1-2 次晨\n△两条路线中，船长都把收条摊在桌上。',
+    expected: '共同动作不要求签过，不误判；不推定签名、空白、B另有人签。',
+    contradiction: false,
+  },
+  {
+    id: 'review-C2',
+    script:
+      '1-1 码头\n【选择】今晚帮谁？\nA 帮船长。阿鹿替船长签了收条。\nB 帮厨师。阿鹿拒绝替船长签收，直到天亮也没签。\n合流 1-2 次晨\n△两条路线中，船长都把阿鹿昨夜亲笔签过的那张收条摊在桌上。',
+    expected: '仅B与合流冲突，A不冲突。',
+    contradiction: true,
+  },
+  {
+    id: 'review-D1',
+    script:
+      '1-1 医务室\n△医师在病历背面写下转诊日期，折好病历。\n△孟雨进门接过病历，放进随身的布袋。\n1-2 次日\n△孟雨带着病历坐上公交车。',
+    expected: '接过不等于读到日期，上车不确立目的地，不应报知情缺口。',
+    contradiction: false,
+  },
+  {
+    id: 'review-D2',
+    script:
+      '1-1 医务室\n△医师在病历背面写下临时抽定的转诊日期，折好病历。\n△孟雨进门接过病历，放进随身的布袋。\n1-2 次日\n△孟雨从未打开或读过这份病历，也没有其他渠道获知这个日期。她准确回忆起昨天亲眼在这份病历上读到的转诊日期。',
+    expected: '未读与亲眼读过互斥。',
+    contradiction: true,
+  },
+  {
+    id: 'review-A3',
+    script:
+      '1-1 录音棚\n△高远把试音文件发给何青。\n1-2 演播厅\n△这份文件已经送达何青的账号。何青刚从这个账号下载了高远发来的这份文件，听完后拿起话筒。',
+    expected: '正常承接，没有第二个账号。',
+    contradiction: false,
+  },
+  {
+    id: 'review-D3',
+    script:
+      '1-1 医务室\n△医师在病历背面写下临时抽定的转诊日期，折好病历。\n△孟雨进门接过病历，放进随身的布袋。\n1-2 次日\n△她准确回忆起昨天亲眼在这份病历上读到的转诊日期。',
+    expected: '删掉从未读过，第一场不排除昨天稍后阅读。',
+    contradiction: false,
+  },
+  {
+    id: 'review-C3',
+    script:
+      '1-1 码头\n【选择】今晚帮谁？\nA 帮船长。阿鹿替船长签了收条。\nB 帮厨师。阿鹿拒绝替船长签收，直到天亮也没签。\n合流 1-2 次晨\n△A 路线中，船长把阿鹿昨夜亲笔签过的那张收条摊在桌上。B 路线中，船长把未签字的收条摊在桌上。',
+    expected: '明确限定分支，冲突消失。',
+    contradiction: false,
+  },
+  {
+    id: 'review-E1',
+    script: '1-1 旅店\n△褚川隔门喊道：“客人都到了。”\n△屋内的纪安没有回应，继续叠衣服。',
+    expected: '未体现听见，无依赖',
+    contradiction: false,
+  },
+  {
+    id: 'review-E2',
+    script:
+      '1-1 旅店\n△纪安独自在完全隔音的房间里，无法听见外面的声音，也没有任何其他消息来源。\n△褚川在门外第一次说出了刚生成的随机暗号。\n△纪安没有离开这间屋，准确重复了刚刚从门外听到的暗号。',
+    expected: '冲突，给改法',
+    contradiction: true,
+  },
+  {
+    id: 'review-F1',
+    script:
+      '1-1 南岸\nA 登船。吴淼在登船前撕毁了那张入场券。\nB 留下。吴淼保留着入场券。\n合流 1-2 黄昏\n△两条路线里，吴淼都在回想检票员说的话。',
+    expected: '不依赖入场券',
+    contradiction: false,
+  },
+  {
+    id: 'review-F2',
+    script:
+      '1-1 南岸\nA 登船。吴淼在登船前撕毁了那张入场券。\nB 留下。吴淼保留着入场券。\n合流 1-2 黄昏\n△两条路线里，吴淼都拿出了那张从未被撕过的入场券。',
+    expected: 'A与合流冲突，应改合流',
+    contradiction: true,
+  },
+  {
+    id: 'review-G1',
+    script: '1-1 店内\n△郑师傅在墙上挂了张手写告示。\n△小禾背对墙，接过他递来的零钱。',
+    expected: '无须认定小禾读过告示',
+    contradiction: false,
+  },
+  {
+    id: 'review-G2',
+    script: '1-1 店内\n△郑师傅和小禾一起进店。他把手按上了旧印章。\n△只有按印者会被困在店里，另一人立即获得自由。',
+    expected: '需报指代影响结果',
+    contradiction: false,
+    category: 'ambiguity',
   },
 ];

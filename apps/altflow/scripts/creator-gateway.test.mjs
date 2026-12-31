@@ -12,6 +12,7 @@ import { CreatorMemory } from '../src/mastra/agents/creator-memory.ts';
 import { creatorOutputLanguage } from '../src/mastra/agents/creator-output-language.ts';
 import { internalReferencePolicy } from '../src/mastra/agents/internal-reference-policy.ts';
 import { protectConversationResponses } from '../src/mastra/agents/reference-visibility.ts';
+import { scriptReviewProcessor } from '../src/mastra/agents/script-review.ts';
 import { createAltFlowAuth } from '../src/mastra/altflow-auth.ts';
 import { requestLogging } from '../src/mastra/application-log.ts';
 import { CREATOR_MEMORY_OPTIONS } from '../src/mastra/context-memory.ts';
@@ -140,6 +141,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
         },
       },
       creatorOutputLanguage,
+      scriptReviewProcessor(catalog),
       tree.processor,
       turnFileChangesProcessor(),
       files.processor(async (_context, root) => ({ owner: account, root })),
@@ -1960,5 +1962,57 @@ test('signed creator admission, native thread delivery and billed model usage sh
     assert.ok(topic.title);
     assert.equal(titleRequests().length, beforeTitles + 1);
     assert.match(JSON.stringify(titleRequests().at(-1).body.messages), /冰河楼栋/);
+  });
+
+  await t.test('a signed review bills both readings and stores only the checked answer', async () => {
+    const first = '兰从未见过这个人。',
+      second = '兰昨天和这个人见过面。';
+    const operation = randomUUID();
+    const before = hub.state.requests.length;
+    hub.state.onRequest = req => {
+      const payload = JSON.parse(req.messages.at(-1).content);
+      hub.state.replyParts = [
+        JSON.stringify(
+          payload.pairs
+            ? { checks: [{ first, second, decision: 'confirmed', reason: '从未见过和昨天见面相互排斥。' }] }
+            : { basis: [], findings: [{ first, second, kind: 'conflict' }] },
+        ),
+      ];
+    };
+    await assertStatus(
+      await request('/creator-gateway/send', {
+        method: 'POST',
+        operation,
+        body: {
+          ...body,
+          message: {
+            contents: '请审读下文的事实矛盾。只讨论，不改写。\n1-1 书房\n△' + first + second,
+            metadata: { creatorLocale: 'zh' },
+          },
+        },
+      }),
+      200,
+    );
+    const receipt = await until(async () => {
+      const r = await (await request('/creator-gateway/operation', { operation })).json();
+      return r.state === 'completed' && r;
+    });
+    assert.deepEqual(
+      receipt.usages.map(c => c.modelId),
+      ['altflow/qwen3.8-max', 'altflow/qwen3.8-max'],
+    );
+    for (const { body: call } of hub.state.requests.slice(before)) {
+      assert.equal(call.modelhub_reasoning_effort, 'high');
+      assert.equal(call.metadata.job_id, operation);
+      assert.doesNotMatch(JSON.stringify(call.messages), /Unique current conversation prompt/);
+    }
+    const saved = await f.memoryStore.listMessages({ threadId, resourceId, perPage: false });
+    const reply = saved.messages
+      .findLast(m => m.role === 'assistant')
+      .content.parts.filter(p => p.type === 'text')
+      .map(p => p.text)
+      .join('');
+    assert.match(reply, /事实冲突/);
+    assert.doesNotMatch(reply, /findings|checks|confirmed/);
   });
 });

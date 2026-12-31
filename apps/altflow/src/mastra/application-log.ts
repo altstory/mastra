@@ -90,6 +90,7 @@ const events = new Map<string, string>([
   ['tool.input.checked', 'Tool input checked'],
   ['tool.input.repair', 'Tool input repair diagnostic'],
   ['tool.input.recovery', 'Tool input recovery state changed'],
+  ['script.review.checked', 'Script evidence checked'],
   ['model.stream.order', 'Model stream order diagnostic'],
   ['draft.cleanup.failed', 'Draft cleanup failed'],
   ['policy.fallback', 'Invalid execution setting; using default'],

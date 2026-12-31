@@ -34,6 +34,7 @@ import {
   protectConversationResponses,
 } from './agents/reference-visibility';
 import { scriptEvidencePolicy } from './agents/script-evidence-policy';
+import { scriptReviewProcessor } from './agents/script-review';
 import { StreamOrderLog } from './agents/stream-order-log';
 import { taskFinalization } from './agents/task-finalization';
 import { ToolInputRecovery } from './agents/tool-input-recovery';
@@ -362,6 +363,7 @@ async function createAltFlow() {
         protectMemoryWrites,
         toolPolicy,
         fileScope,
+        scriptReviewProcessor(modelHub),
         ...contextMemory.processors,
       ],
       outputProcessors: [toolPolicy, new OutputRecovery(), ...contextMemory.processors],
@@ -449,6 +451,7 @@ ${scriptEvidencePolicy}`,
       protectMemoryWrites,
       toolPolicy,
       fileScope,
+      scriptReviewProcessor(modelHub),
       ...contextMemory.processors,
     ],
     outputProcessors: [
