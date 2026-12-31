@@ -16,7 +16,7 @@ import { fetchWithProgressTimeout } from './model-progress-timeout';
 import type { ModelProgressTimeouts } from './model-progress-timeout';
 import { fillToolCallReasoning } from './modelhub-reasoning';
 import { modelHubBaseURL } from './modelhub-url';
-import { boundConversationForTitle } from './services/conversation-title';
+import { boundConversationForTitle, titleNaming } from './services/conversation-title';
 import { taggedReasoning } from './tagged-reasoning';
 
 type ChatModel = ReturnType<ReturnType<typeof createOpenAICompatible>['chatModel']>;
@@ -467,7 +467,12 @@ export class ModelHubGateway extends MastraModelGateway {
       },
     });
     const rawModel = provider.chatModel(modelId);
-    const model = purpose === 'chat' ? wrapLanguageModel({ model: rawModel, middleware: taggedReasoning }) : rawModel;
+    const model =
+      purpose === 'chat'
+        ? wrapLanguageModel({ model: rawModel, middleware: taggedReasoning })
+        : purpose === 'title'
+          ? wrapLanguageModel({ model: rawModel, middleware: titleNaming })
+          : rawModel;
     const callLog = () => {
       const meter = creatorMeterContext.getStore();
       const ids = logIds();

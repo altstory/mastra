@@ -44,12 +44,17 @@ function sharedQuantities(options: string[], source: string) {
 }
 
 export function continuationRequest(request: string) {
-  // Exclude completed review and delivery instructions, not constraints on the characters.
-  return request
-    .replace(
-      /^(?:请)?先?(?:检查|审读|分析|核对)(?:知情|人物|合流|前后|事实|剧情|逻辑|承接|矛盾|冲突|及|和|与|一致性|连续性|漏洞|、|的|有无|是否存在|有没有|\s)+(?:[，,。；;]\s*再?|后再?)(?=.*(?:续写|接着写))/su,
-      '',
-    )
+  const reviewStep = request.match(/^(?:请)?先?(?:检查|审读|分析|核对)[^，,。；;\n]+[，,。；;]/u)?.[0];
+  const writing =
+    reviewStep &&
+    /(?:续写|接着写)/u.test(request.slice(reviewStep.length)) &&
+    !/(?:保留|沿用|不改|设定|必须|禁止)/u.test(reviewStep)
+      ? request
+          .slice(reviewStep.length)
+          .trimStart()
+          .replace(/^再(?=\S)/u, '')
+      : request;
+  return writing
     .replace(
       /(?:^|[。；;，,\n])\s*(?:请)?(?:不要|不用|不|无需|别)(?:另行|再)?(?:保存|写入|另存)(?:成|为)?(?:文件|稿件|文档)?\s*(?=[。；;，,\n]|$)/gu,
       '',
@@ -100,7 +105,7 @@ export function continuationRoutes(input: ReviewRequest) {
         ?.trim();
       const stayAt =
         !target &&
-        !/(?:留在|守在|停在|站在|待在)\S+/u.test(entry.text) &&
+        !/(?:留在|守在|停在|站在|待在|仍在|还在|仍然在)\S+/u.test(entry.text) &&
         /^(?:留下|留在原地|原地等待|留守|不走)$/u.test(choice ?? '')
           ? headings.get(key)
           : undefined;

@@ -15,6 +15,7 @@ import { internalReferencePolicy, referenceRedirect } from '../src/mastra/agents
 import { projectConversation } from '../src/mastra/agents/reference-visibility.ts';
 import { createCreatorMeter, creatorMeterContext } from '../src/mastra/creator-meter.ts';
 import { ModelHubGateway } from '../src/mastra/modelhub-gateway.ts';
+import { conversationTitleInstructions } from '../src/mastra/services/conversation-title.ts';
 import { creatorBillingFixture } from './creator-billing-fixture.mjs';
 import { modelHubFixture } from './modelhub-fixture.mjs';
 
@@ -883,3 +884,73 @@ test('strict opt-in is model specific and only strips wire placeholders on a con
       );
   }
 });
+
+for (const mode of ['generate', 'stream'])
+  test(
+    mode + ' title naming treats a continuation prompt as source material and never stores a draft as its title',
+    async t => {
+      const hub = await modelHubFixture();
+      t.after(hub.close);
+      hub.state.replyParts = ['周宁爬至塔顶。对讲机嘶嘶杂音里，林雁道：“看到什么？”周宁顿住：“塔下有人正在走来。”'];
+      const gateway = new ModelHubGateway({ apiKey: 'test', baseURL: hub.baseURL });
+      const model = await gateway.resolveTitleModel('deepseek-v4-pro');
+      const prompt = [
+        { role: 'system', content: conversationTitleInstructions },
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'text',
+              text: 'User: 只续写B线，80字以内，只输出剧本正文，不保存。\n2-1 塔下\nA 进塔。林雁把唯一一台对讲机交给周宁。\nB 留守。林雁留在塔下，周宁上到塔顶。',
+            },
+          ],
+        },
+      ];
+      let answer;
+      if (mode === 'generate')
+        answer = (await model.doGenerate({ prompt })).content
+          .filter(p => p.type === 'text')
+          .map(p => p.text)
+          .join('');
+      else {
+        const out = await model.doStream({ prompt });
+        const parts = [];
+        for await (const p of out.stream) if (p.type === 'text-delta') parts.push(p.delta);
+        answer = parts.join('');
+      }
+      assert.doesNotMatch(answer, /嘶嘶|看到什么|走来/);
+      assert.ok([...answer].length <= 20);
+      assert.match(answer, /塔下/);
+      const body = hub.state.requests.at(-1).body;
+      assert.equal(body.response_format?.type, 'json_object');
+      const data = JSON.parse(body.messages.at(-1).content);
+      assert.match(data.transcript, /只续写B线/);
+    },
+  );
+
+for (const valid of [true, false])
+  test(
+    'title evidence ' + (valid ? 'preserves an existing work name' : 'cannot come from outside the conversation'),
+    async t => {
+      const hub = await modelHubFixture();
+      t.after(hub.close);
+      hub.state.replyParts = [
+        JSON.stringify({
+          title: valid ? '霜河记：B线续写' : '陌生人敲门',
+          evidence: [valid ? '《霜河记》' : '一个陌生人走到门前'],
+        }),
+      ];
+      const gateway = new ModelHubGateway({ apiKey: 'test', baseURL: hub.baseURL });
+      const agent = new Agent({
+        id: 'named-title',
+        name: 'Title',
+        instructions: 'Name',
+        model: await gateway.resolveTitleModel('deepseek-v4-pro'),
+      });
+      const title = await agent.generateTitleFromUserMessage({
+        message: '请续写《霜河记》的B线。\n2-1 塔下\nA 入塔\nB 留守',
+        instructions: conversationTitleInstructions,
+      });
+      assert.equal(title, valid ? '霜河记：B线续写' : '塔下 · 续写');
+    },
+  );

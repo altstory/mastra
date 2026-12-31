@@ -158,6 +158,16 @@ const continuationCheck = z.object({
   routes: z
     .array(z.object({ source: z.string().min(1), continuation: z.string().min(1), preserved: z.boolean() }))
     .default([]),
+  locations: z
+    .array(
+      z.object({
+        source: z.string().min(1),
+        location: z.string().min(1),
+        continuation: z.string().min(1),
+        preserved: z.boolean(),
+      }),
+    )
+    .default([]),
   issues: z.array(z.object({ source: z.string().min(1), continuation: z.string().min(1), reason: z.string().min(1) })),
 });
 const checkScope =
@@ -166,7 +176,7 @@ const checkScope =
 const continuationInstruction =
   '独立核查续写正文。' +
   checkScope +
-  '核对作者要求的场景、路线、篇幅及格式。分别续写时每条路线都需独立成段，缺失、合并、重复审读、倒退到选择前或改成另一故事均不通过。允许本场新事件和自然转场，开场已有状态无需复述。核对关键位置和正在使用的物件。未交代留存时不能沿用已毁物件的残片，伸手进口袋不等于持有物件。只返回JSON，逐项填写 {"acceptable":true,"routes":[{"source":"逐字复制requiredRoutes项","continuation":"续写中承接选择结果的连续原句","preserved":true}],"issues":[]}。单线无指定路线时routes为空数组。失败则acceptable为false，在issues中列出source、continuation、reason，continuation必须逐字复制正文中的连续片段，不能用省略号拼接。';
+  '核对作者要求的场景、路线、篇幅及格式。分别续写时每条路线都需独立成段，缺失、合并、重复审读、倒退到选择前或改成另一故事均不通过。允许本场新事件和自然转场，开场已有状态无需复述。核对关键位置和正在使用的物件。未交代留存时不能沿用已毁物件的残片，伸手进口袋不等于持有物件。只返回JSON，逐项填写 {"acceptable":true,"routes":[{"source":"逐字复制requiredRoutes项","continuation":"续写中承接选择结果的连续原句","preserved":true}],"locations":[{"source":"对应路线原句","location":"逐字复制该路线的stayAt","continuation":"正文中说明人物所在地点的连续原句，不能仅引用持有物件","preserved":true}],"issues":[]}。有stayAt时逐条返回locations，地点可以用现场动作表明，不能只用保留道具代替；没有stayAt时locations为空。单线无指定路线时routes为空数组。失败则acceptable为false，在issues中列出source、continuation、reason，continuation必须逐字复制正文中的连续片段，不能用省略号拼接。';
 const continuationPremises = z.object({
   supported: z.boolean(),
   issues: continuationCheck.shape.issues,
@@ -240,12 +250,25 @@ function continuationModel(
             plain.includes(citedText(route.continuation)),
         ),
       );
-      const routeAccepted = verdict?.acceptable && verdict.issues.length === 0 && routesVerified;
+      const missingLocations = opening.routes.filter(
+        route =>
+          route.stayAt &&
+          !verdict?.locations.some(
+            item =>
+              item.source === route.source &&
+              item.location === route.stayAt &&
+              item.preserved &&
+              !!item.continuation.trim() &&
+              plain.includes(citedText(item.continuation)),
+          ),
+      );
+      const locationVerified = missingLocations.length === 0;
+      const routeAccepted = verdict?.acceptable && verdict.issues.length === 0 && routesVerified && locationVerified;
       const premises =
         routeAccepted && fits(premiseInstruction, payload)
           ? continuationPremises.safeParse(await check(premiseInstruction)).data
           : undefined;
-      const stage = checkStage(verdict, routesVerified, premises);
+      const stage = checkStage(verdict, routesVerified && locationVerified, premises);
       const limit = tracePayloadLimit();
       resolveCurrentSpan()
         ?.createChildSpan({
@@ -281,13 +304,22 @@ function continuationModel(
         attempt: attempt + 1,
         error_code: stage,
       });
-      const feedback = routeAccepted
-        ? premises && !premises.supported
-          ? premises.issues
-          : undefined
-        : verdict && !verdict.acceptable
-          ? verdict.issues
-          : undefined;
+      const feedback = missingLocations.length
+        ? missingLocations.map(route => ({
+            source: route.source,
+            continuation,
+            reason:
+              '续写开场还没有可核对的地点依据，按原场景' +
+              route.stayAt +
+              '写出人物留下后的新动作，保留各路线原有结果。',
+          }))
+        : routeAccepted
+          ? premises && !premises.supported
+            ? premises.issues
+            : undefined
+          : verdict && !verdict.acceptable
+            ? verdict.issues
+            : undefined;
       if (attempt || !feedback?.length) break;
       const issues = feedback.filter(q => q.continuation.trim() && plain.includes(citedText(q.continuation)));
       if (!issues.length) break;

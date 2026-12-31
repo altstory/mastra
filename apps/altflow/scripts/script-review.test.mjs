@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Agent } from '@mastra/core/agent';
+import { Agent, createSignal } from '@mastra/core/agent';
 import { Mastra } from '@mastra/core/mastra';
 import { TracingEventType } from '@mastra/core/observability';
 import { LibSQLStore } from '@mastra/libsql';
@@ -1137,6 +1137,7 @@ test('stay inherits the scene heading in the writer and both checks, separate fr
       supported: true,
       issues: [],
       routes: [{ source: b, preserved: true, continuation: next }],
+      locations: [{ source: b, location: '1-1 公交站', continuation: next, preserved: true }],
     }),
   );
   await agent.generate('先检查事实矛盾，再只续写B线。\n1-1 公交站\n【选择】怎么做？\n' + a + '\n' + b);
@@ -1149,3 +1150,106 @@ test('stay inherits the scene heading in the writer and both checks, separate fr
   assert.match(opening, /公交站/);
   for (const payload of requestsToCheck) assert.equal(payload.opening.routes[0].stayAt, '1-1 公交站');
 });
+
+for (const mode of ['generate', 'signal'])
+  test(
+    mode + ' a historical request is replaced by its current writing task without repeating the completed review',
+    async t => {
+      const script =
+        '1-1 南岸\nA 登船。吴淼在登船前撕毁了那张入场券。\nB 留下。吴淼保留着入场券。\n合流 1-2 黄昏\n△两条路线里，吴淼都拿出了那张从未被撕过的入场券。';
+      const request = '先检查上次发的最新剧本的事实矛盾，保留分支结果，再分别续写两条路线。每条路线80字以内，不保存。';
+      const a = '吴淼在登船前撕毁了那张入场券。',
+        b = '两条路线里，吴淼都拿出了那张从未被撕过的入场券。';
+      const { agent, requests } = await fixture(
+        t,
+        body => {
+          if (!body.response_format) return 'A 吴淼在甲板上。B 吴淼坐在南岸石阶。';
+          const payload = JSON.parse(body.messages.at(-1).content);
+          return payload.pairs
+            ? { checks: [{ decision: 'confirmed', reason: '票已毁。' }] }
+            : { basis: [], findings: [{ kind: 'conflict', first: a, second: b }] };
+        },
+        undefined,
+        () => ({
+          acceptable: true,
+          supported: true,
+          issues: [],
+          locations: [
+            {
+              source: 'B 留下。吴淼保留着入场券。',
+              location: '1-1 南岸',
+              continuation: '吴淼坐在南岸石阶。',
+              preserved: true,
+            },
+          ],
+          routes: [
+            { source: 'A 登船。' + a, continuation: '吴淼在甲板上。', preserved: true },
+            { source: 'B 留下。吴淼保留着入场券。', continuation: '吴淼坐在南岸石阶。', preserved: true },
+          ],
+        }),
+      );
+      if (mode === 'generate')
+        await agent.generate([
+          {
+            role: 'user',
+            content: '以下是我当前的互动剧草稿，请先记住，只回复收到，不分析、不修改、不保存。\n' + script,
+          },
+          { role: 'assistant', content: '收到。' },
+          { role: 'user', content: request },
+        ]);
+      else {
+        for (const prompt of [
+          '以下是我当前的互动剧草稿，请先记住，只回复收到，不分析、不修改、不保存。\n' + script,
+          request,
+        ]) {
+          const { output } = await agent.sendSignal(createSignal({ type: 'user', tagName: 'user', contents: prompt }), {
+            threadId: 'free:followup',
+            resourceId: 'author',
+            ifIdle: {
+              streamOptions: {
+                memory: { thread: 'free:followup', resource: 'author', options: { generateTitle: false } },
+              },
+            },
+          }).accepted;
+          await output.consumeStream();
+        }
+      }
+      const writer = requests.filter(r => !r.body.response_format).at(-1).body.messages;
+      assert.doesNotMatch(JSON.stringify(writer.at(-1)), /先检查上次/);
+      assert.match(JSON.stringify(writer.at(-1)), /保留分支结果/);
+      assert.match(JSON.stringify(writer.at(-1)), /南岸/);
+      assert.doesNotMatch(JSON.stringify(writer), /从未被撕过/);
+    },
+  );
+
+for (const mode of ['generate', 'stream'])
+  test(mode + ' a stay branch needs location evidence as well as a retained prop', async t => {
+    const source = 'B 留下。沈星拿着钥匙。',
+      draft = 'B 沈星收好钥匙。',
+      good = 'B 沈星在公交站收好钥匙。';
+    let written = 0;
+    const { agent } = await fixture(
+      t,
+      body => (body.response_format ? { findings: [], basis: ['沈星拿着钥匙。'] } : written++ ? good : draft),
+      undefined,
+      (payload, body) =>
+        body.messages[0].content.includes('只审查续写')
+          ? { supported: true, issues: [] }
+          : {
+              acceptable: true,
+              routes: [{ source, continuation: payload.continuation, preserved: true }],
+              locations:
+                payload.continuation === good
+                  ? [{ source, location: '1-1 公交站', continuation: good, preserved: true }]
+                  : [],
+              issues: [],
+            },
+    );
+    const result = await agent[mode](
+      '先检查事实矛盾，再只续写B线。\n1-1 公交站\nA 上车。沈星把钥匙交给小林。\n' + source,
+    );
+    if (mode === 'stream') await result.consumeStream();
+    assert.ok((await result.text).includes(good));
+    assert.ok(!(await result.text).includes(draft));
+    assert.equal(written, 2);
+  });
