@@ -236,6 +236,18 @@ test('saved manuscripts carry punctuation facts, reports do not, and nothing blo
   });
 });
 
+for (const purpose of ['document', 'outline', 'script'])
+  test(purpose + ' fragments are saved without claiming complete-episode validation', async t => {
+    await workspace(t, async (files, save) => {
+      const content = '1-1 岔路口\n△林夏带走地图，朋友留在岔路口。';
+      const result = await save.execute({ path: 'projects/片段/材料.md', content, purpose }, options());
+      assert.equal(result.saved, true);
+      assert.equal(result.verified, true);
+      assert.equal((await files.read('alice', result.path)).toString(), content);
+      assert.equal(result.validation, undefined);
+    });
+  });
+
 test('text passed in directly is counted like a saved file', () => {
   const text = '## **EP01 夜**\r\n\r\n**甲**：好，走。';
   const saved = measureText(text);

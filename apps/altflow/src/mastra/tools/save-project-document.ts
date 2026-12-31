@@ -3,7 +3,6 @@ import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import type { ConversationFiles } from '../services/conversation-files';
 import { documentPurpose } from '../services/conversation-files';
-import { fileStructure } from '../services/file-structure';
 import { projectDocumentPath } from '../services/project-documents';
 import { formatPunctuation } from '../services/punctuation';
 import { formatLineChanges, summarizeLineChanges } from '../services/text-change-summary';
@@ -21,7 +20,7 @@ export function createSaveProjectDocumentTool(
   return createTool({
     id: 'save_project_document',
     description:
-      '保存项目创作文档，同时按你刚生成的内容指定 purpose：document 设定、构思、诊断、方案和报告；outline 剧情大纲；script 剧本正文。报告即使含剧本示例仍属于 document，不根据文件名分类。参考文件由上传入口归类，drafts/ 内文件自动属于草稿。新文档路径只填 projects/项目名/文档标题.md，工具在当前会话的全部项目文档中从 00 起连续编号，复制会话后接续已有最大编号。多份文档按用户指定顺序逐份调用，每份返回成功后再调用下一份，不在同一批调用中并行保存。修改已有文档用读取到的文件路径，沿用原编号；只改几句时改用 edit_file 片段替换，不要整份重发。返回的 changes 是相对上一版的真实改动，向用户说明改了什么以它为准。保存后用返回的 path 调用 present。长文先分段写入 drafts/ 草稿，完成后用 sourcePath 引用草稿，不要再次发送全文。用户在对话里贴出自己写的或改过的稿子时，用 fromUser 指明开头和结尾，工具从用户原消息逐字取出保存，不要用 content 重打；已有原文件时 path 填原文件路径。互动剧本的用户稿也这样存。用户明确要求逐字、原样保存时，不额外添加标题、引言、分隔符或格式；每份指定正文都用 fromUser 引用原话，不用 content 重打。content、sourcePath、fromUser 只能填一个。你自己写的互动剧本用 deliver_interactive_script。返回 saved=false 表示没有写入。verified=false 表示回读未确认，先核对现稿，不重复写入。fromUser 默认补末尾换行，用户明确要求不换行时填 trailingNewline=false，并以返回的 endsWithNewline 核对，不自行声称。返回的 length 是实测字数，punctuation 是程序数出的标点和括号，只作提醒。保存只代表草稿已写入；返回 validation.valid=false 时，必须说明结构未通过及未接通的路线，不得声称完整交付。',
+      '保存项目创作文档，同时按你刚生成的内容指定 purpose：document 设定、构思、诊断、方案和报告；outline 剧情大纲；script 剧本正文。报告即使含剧本示例仍属于 document，不根据文件名分类。参考文件由上传入口归类，drafts/ 内文件自动属于草稿。新文档路径只填 projects/项目名/文档标题.md，工具在当前会话的全部项目文档中从 00 起连续编号，复制会话后接续已有最大编号。多份文档按用户指定顺序逐份调用，每份返回成功后再调用下一份，不在同一批调用中并行保存。修改已有文档用读取到的文件路径，沿用原编号；只改几句时改用 edit_file 片段替换，不要整份重发。返回的 changes 是相对上一版的真实改动，向用户说明改了什么以它为准。保存后用返回的 path 调用 present。长文先分段写入 drafts/ 草稿，完成后用 sourcePath 引用草稿，不要再次发送全文。用户在对话里贴出自己写的或改过的稿子时，用 fromUser 指明开头和结尾，工具从用户原消息逐字取出保存，不要用 content 重打；已有原文件时 path 填原文件路径。互动剧本的用户稿也这样存。用户明确要求逐字、原样保存时，不额外添加标题、引言、分隔符或格式；每份指定正文都用 fromUser 引用原话，不用 content 重打。content、sourcePath、fromUser 只能填一个。完整新写或整体重写的互动剧本用 deliver_interactive_script；用户只要短场景、试写或片段时，可以在此以 purpose=script 保存，不擅自扩写成整集。返回 saved=false 表示没有写入。verified=false 表示回读未确认，先核对现稿，不重复写入。fromUser 默认补末尾换行，用户明确要求不换行时填 trailingNewline=false，并以返回的 endsWithNewline 核对，不自行声称。返回的 length 是实测字数，punctuation 是程序数出的标点和括号，只作提醒。保存成功只表示同版正文已写入并回读，不代表通过完整剧集格式检查。需要完整剧集交付时使用 deliver_interactive_script，用户明确要求检查时使用对应校验工具。',
     inputSchema: z
       .object({
         path: projectDocumentPath,
@@ -130,7 +129,6 @@ export function createSaveProjectDocumentTool(
       ]
         .filter(Boolean)
         .join('\n');
-      const structure = fileStructure(text);
       // Reports and settings are full of tables and lists; only manuscripts and outlines are read for punctuation.
       const punctuation = purpose === 'document' ? '' : formatPunctuation(text);
       return {
@@ -143,7 +141,6 @@ export function createSaveProjectDocumentTool(
         ...(changes ? { changes } : {}),
         length: formatTextLength(measureText(text), targetLength),
         ...(punctuation ? { punctuation } : {}),
-        ...('validation' in structure ? { validation: structure.validation } : {}),
       };
     },
   });

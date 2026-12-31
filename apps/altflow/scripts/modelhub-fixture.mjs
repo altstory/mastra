@@ -105,7 +105,14 @@ export async function modelHubFixture() {
         );
         return;
       }
-      await state.onRequest?.(body);
+      try {
+        await state.onRequest?.(body);
+      } catch (error) {
+        console.error(error);
+        response.writeHead(500, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify({ error: { message: 'Fixture handler failed: ' + error.message } }));
+        return;
+      }
       while (state.blocked) await new Promise(resolve => setTimeout(resolve, 20));
       const summarizing = body.messages.at(-1)?.content?.includes('You are now acting as a compaction engine');
       if (state.rejectContextOnce && !summarizing) {
@@ -275,6 +282,9 @@ export async function modelHubFixture() {
   return {
     state,
     baseURL: `http://127.0.0.1:${server.address().port}/v1`,
-    close: () => new Promise((resolve, reject) => server.close(error => (error ? reject(error) : resolve()))),
+    close: () => {
+      server.closeAllConnections();
+      return new Promise((resolve, reject) => server.close(error => (error ? reject(error) : resolve())));
+    },
   };
 }

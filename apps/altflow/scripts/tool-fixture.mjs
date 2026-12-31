@@ -37,7 +37,15 @@ export async function modelServer(t) {
     for await (const chunk of req) chunks.push(chunk);
     const body = JSON.parse(Buffer.concat(chunks).toString());
     requests.push(body);
-    const next = (await handler?.(body)) ?? responses.shift() ?? { text: 'Verified.' };
+    let next;
+    try {
+      next = (await handler?.(body)) ?? responses.shift() ?? { text: 'Verified.' };
+    } catch (error) {
+      console.error(error);
+      res.writeHead(500, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'Fixture handler failed: ' + error.message } }));
+      return;
+    }
     if (next.status) {
       res.writeHead(next.status, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ error: { message: 'Fixture provider failure' } }));
@@ -134,7 +142,6 @@ export function context(userId) {
 }
 export async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'altflow-tools-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
   const url = `file:${join(dir, 'memory.db')}`;
   const storage = process.env.ALTFLOW_TEST_PG_URL
     ? new PostgresStore({
@@ -192,6 +199,10 @@ export async function fixture(t) {
   t.after(async () => {
     await tree.runtime.close();
     treeStore.close();
+    await storage.close?.();
+    client.close();
+    storyLedger.close();
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   const agent = new Agent({
     id: 'creator-agent',

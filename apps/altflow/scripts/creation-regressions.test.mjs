@@ -264,8 +264,8 @@ test('a structurally invalid draft remains readable but cannot be reported as a 
       { path: 'projects/雨夜/互动剧本.md', content: script, purpose: 'script' },
       options,
     );
-    assert.equal(draft.validation.valid, false);
-    assert.ok(draft.validation.issues.some(issue => issue.rule === '孤立场景'));
+    assert.equal(draft.saved, true);
+    assert.equal(draft.validation, undefined, 'saving a draft does not claim complete-script validation');
     assert.equal((await files.read('alice', draft.path)).toString(), script);
     const delivery = await createDeliverInteractiveScriptTool(files).execute(
       { path: draft.path, script: script + '\n△新结尾。' },

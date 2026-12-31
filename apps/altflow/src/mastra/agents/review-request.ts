@@ -47,12 +47,13 @@ export function readScripts(calls: ReturnType<typeof currentWork>, attachments: 
     if (!text?.trim()) return;
     const name = path.split('/').at(-1)!;
     const duplicate = paths.filter(p => p.split('/').at(-1) === name).length > 1;
-    sources.push({ name: duplicate ? name + ' (' + (sources.length + 1) + ')' : name, text });
+    const version = page.safeParse(pages.at(-1)?.result).data?.version;
+    sources.push({ name: duplicate ? name + ' (' + (sources.length + 1) + ')' : name, text, path, version });
   }
   return sources;
 }
 
-type Manuscript = { name: string; text: string };
+type Manuscript = { name: string; text: string; path?: string; version?: string };
 function readScript(calls: ReturnType<typeof currentWork>) {
   const pages: string[] = [];
   let version: string | undefined;

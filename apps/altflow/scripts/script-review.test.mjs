@@ -527,7 +527,8 @@ async function semanticFixture(t, handler, options = {}) {
     model: 'altflow/deepseek-v4-pro',
     memory,
     tools: options.tools,
-    inputProcessors: [...(options.processors ?? []), scriptReviewProcessor(gateway)],
+    inputProcessors: [...(options.processors ?? []), scriptReviewProcessor(gateway, options.files)],
+    defaultOptions: options.defaultOptions,
   });
   new Mastra({ agents: { agent }, storage, gateways: { altflow: gateway } });
   return { agent, hub, storage };
@@ -546,7 +547,7 @@ for (const mode of ['generate', 'stream', 'signal'])
         const source = input.sources.find(s => s.text === correction);
         planned = true;
         return planFor(input, {
-          decisions: [{ description: '留在诊所，失忆未采用', evidence: [{ source: source.id, quote: correction }] }],
+          constraints: [{ description: '留在诊所，失忆未采用', evidence: [{ source: source.id, quote: correction }] }],
         });
       }
       if (kind === 'execute') {
@@ -606,7 +607,7 @@ test('fabricated task evidence does not become an author constraint or disable t
     }
   });
   assert.equal((await agent.generate('续上我刚才那段对话。')).text, '按原始要求继续。');
-  assert.equal(hub.state.requests.length, 2);
+  assert.equal(hub.state.requests.length, 3, 'invalid task evidence must not disable independent result checking');
 });
 
 for (const mode of ['generate', 'stream'])
@@ -716,7 +717,7 @@ test('an answered question rebuilds the task from the actual answer, not the off
           resumed = true;
           assert.doesNotMatch(answer.text, /换成姐妹|question/);
           return planFor(input, {
-            decisions: [
+            constraints: [
               {
                 description: '保留母女关系，取消失忆',
                 evidence: [{ source: answer.id, quote: '保留母女关系，取消失忆。' }],
@@ -779,4 +780,190 @@ test('a file edit invalidates previously assembled full reads before the next ta
     maxSteps: 4,
   });
   assert.ok(afterEdit);
+});
+
+for (const mode of ['generate', 'stream', 'signal'])
+  test(
+    mode + ' saves actual short manuscripts once without rebuilding the author task or appending reconciliation',
+    async t => {
+      const { ConversationFiles } = await import('../src/mastra/services/conversation-files.ts');
+      const { createSaveProjectDocumentTool } = await import('../src/mastra/tools/save-project-document.ts');
+      const { taskFinalization } = await import('../src/mastra/agents/task-finalization.ts');
+      const { store } = await setup(t);
+      const files = new ConversationFiles(store);
+      const manuscript = '1-1 岔路口\n△林夏带走地图，朋友留在岔路口。';
+      let plans = 0,
+        checks = 0,
+        executions = 0;
+      const f = await semanticFixture(
+        t,
+        (kind, input, body) => {
+          if (kind === 'plan') {
+            plans++;
+            return planFor(input, {
+              decisions: [
+                {
+                  description: '把待审内容误作决定',
+                  evidence: [{ source: input.sources[0].id, quote: input.sources[0].text }],
+                },
+              ],
+              state: [
+                {
+                  description: '无依据的人物位置摘要',
+                  evidence: [{ source: input.sources[0].id, quote: input.sources[0].text }],
+                },
+              ],
+            });
+          }
+          if (kind === 'check') {
+            checks++;
+            assert.equal(input.artifacts.length, 1);
+            assert.equal(input.artifacts[0].text, manuscript);
+            assert.equal(input.task.decisions, undefined);
+            assert.equal(input.task.state, undefined);
+            return { issues: [] };
+          }
+          executions++;
+          assert.doesNotMatch(JSON.stringify(body.messages), /误作决定|无依据的人物位置摘要|altflow-task-finalization/);
+          return '已保存。';
+        },
+        { tools: { save_project_document: createSaveProjectDocumentTool(files) }, files },
+      );
+      let toolSteps = 0;
+      f.hub.state.nextToolCall = () =>
+        ++toolSteps === 1
+          ? {
+              name: 'save_project_document',
+              args: { path: '/projects/短场景/正文.md', purpose: 'script', content: manuscript },
+            }
+          : undefined;
+      const options = {
+        memory: { thread: 'save-' + mode, resource: 'altflow:alice' },
+        requestContext: context('alice'),
+        maxSteps: 5,
+        onIterationComplete: taskFinalization(f.storage),
+      };
+      await files.run({ owner: 'alice', root: 'save-' + mode }, async () => {
+        let output;
+        if (mode === 'signal') {
+          output = (
+            await f.agent.sendSignal(
+              createSignal({
+                id: 'save',
+                type: 'user-message',
+                tagName: 'user',
+                contents: '只保存短场景，不扩写成整集。',
+              }),
+              { resourceId: 'altflow:alice', threadId: 'save-' + mode, ifIdle: { streamOptions: options } },
+            ).accepted
+          ).output;
+          await output.consumeStream();
+        } else {
+          output = await f.agent[mode]('只保存短场景，不扩写成整集。', options);
+          if (mode === 'stream') await output.consumeStream();
+        }
+        assert.equal(await output.text, '已保存。');
+        const saved = await files.list('alice');
+        assert.equal(saved.length, 1);
+        assert.equal((await files.read('alice', saved[0].path)).toString(), manuscript);
+      });
+      assert.equal(plans, 1, 'save results update execution facts without reinterpreting author intent');
+      assert.equal(checks, 1);
+      assert.equal(executions, 2);
+    },
+  );
+
+for (const failure of ['invalid-response', 'unmatched-evidence'])
+  test('an unverifiable result check is retried rather than treated as an all-clear: ' + failure, async t => {
+    let checks = 0;
+    const f = await semanticFixture(t, (kind, input) => {
+      if (kind === 'plan') return planFor(input);
+      if (kind === 'execute') return '她在门外等候。';
+      checks++;
+      return checks === 1
+        ? failure === 'invalid-response'
+          ? 'not-json'
+          : {
+              issues: [
+                {
+                  requirement: { source: 'missing', quote: '并不存在' },
+                  excerpt: '她在门外等候。',
+                  kind: 'contradiction',
+                  description: '无法定位',
+                },
+              ],
+            }
+        : { issues: [] };
+    });
+    assert.equal((await f.agent.generate('写她在门外等候。')).text, '她在门外等候。');
+    assert.equal(checks, 2);
+  });
+
+test('a constrained read-only review reuses grounded evidence while honoring the requested answer form', async t => {
+  const author = '只用两句话判断有没有明确冲突，不改写、不保存。\n1-1 门口\n△她放下书包，转身接电话。';
+  let reviewCalls = 0;
+  const f = await semanticFixture(t, (kind, input, body) => {
+    if (kind === 'plan') {
+      const source = input.sources.find(s => s.text === author);
+      return planFor(input, {
+        constraints: [
+          {
+            description: '两句话，只分析',
+            evidence: [{ source: source.id, quote: '只用两句话判断有没有明确冲突，不改写、不保存。' }],
+          },
+        ],
+        materials: [
+          { source: source.id, quote: '1-1 门口\n△她放下书包，转身接电话。', label: '当前稿', usage: 'current' },
+        ],
+        review: { requested: true, only: true, display: true, edits: false },
+      });
+    }
+    if (kind === 'check') return { issues: [] };
+    if (body.response_format) {
+      reviewCalls++;
+      return { basis: ['她放下书包，转身接电话。'], findings: [] };
+    }
+    assert.match(JSON.stringify(body.messages), /reviewEvidence/);
+    return '未发现明确冲突。放下书包后接电话正常承接。';
+  });
+  assert.equal((await f.agent.generate(author)).text, '未发现明确冲突。放下书包后接电话正常承接。');
+  assert.equal(reviewCalls, 1);
+});
+
+test('a later author turn does not inherit files as newly delivered artifacts', async t => {
+  const { ConversationFiles } = await import('../src/mastra/services/conversation-files.ts');
+  const { createSaveProjectDocumentTool } = await import('../src/mastra/tools/save-project-document.ts');
+  const { store } = await setup(t);
+  const files = new ConversationFiles(store);
+  let turn = 0;
+  const f = await semanticFixture(
+    t,
+    (kind, input) => {
+      if (kind === 'plan') return planFor(input);
+      if (kind === 'check') {
+        assert.equal(input.artifacts.length, turn === 0 ? 1 : 0);
+        return { issues: [] };
+      }
+      return turn === 0 ? '已保存。' : '只讨论，不改写。';
+    },
+    { tools: { save_project_document: createSaveProjectDocumentTool(files) }, files },
+  );
+  let steps = 0;
+  f.hub.state.nextToolCall = () =>
+    ++steps === 1
+      ? {
+          name: 'save_project_document',
+          args: { path: '/projects/片段/正文.md', purpose: 'script', content: '1-1 门口\n△她放下书包。' },
+        }
+      : undefined;
+  await files.run({ owner: 'alice', root: 'artifact-turn' }, async () => {
+    const options = {
+      memory: { thread: 'artifact-turn', resource: 'altflow:alice' },
+      requestContext: context('alice'),
+      maxSteps: 4,
+    };
+    assert.equal((await f.agent.generate('保存这个片段。', options)).text, '已保存。');
+    turn++;
+    assert.equal((await f.agent.generate('现在只讨论这个片段。', options)).text, '只讨论，不改写。');
+  });
 });

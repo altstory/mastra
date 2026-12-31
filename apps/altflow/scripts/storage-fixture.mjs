@@ -61,9 +61,11 @@ export async function setup(t, quota = 512 * 1024 * 1024) {
   let store = new UserStorage({ client, databaseUrl: `file:${join(dir, 'files.db')}`, quota });
   await store.init();
   t.after(async () => {
+    globalThis.gc?.();
     store.close();
+    server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   return {
     get store() {
