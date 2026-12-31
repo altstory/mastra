@@ -509,7 +509,9 @@ async function semanticFixture(t, handler, options = {}) {
       ? 'plan'
       : body.messages[0]?.content?.includes('[altflow-creative-result]')
         ? 'check'
-        : 'execute';
+        : body.messages[0]?.content?.includes('[altflow-local-draft]')
+          ? 'local'
+          : 'execute';
     const input = kind === 'execute' ? undefined : JSON.parse(body.messages.at(-1).content);
     let reply = handler(kind, input, body, hub);
     if (kind === 'check' && (!reply || typeof reply === 'object'))
@@ -992,4 +994,203 @@ test('an empty issue list cannot pass while author constraints have not been che
   });
   assert.equal((await f.agent.generate('只给一句正文。')).text, '她推开门。');
   assert.equal(checks, 2);
+});
+
+test('a disputed ending and an unverified replacement cannot become the starting point of either continuation', async t => {
+  const lines = ['亮灯线，门卫留在楼上。', '熄灯线，门卫走出大楼。', '合流时他仍在楼上。'];
+  const request = '先审读合流，再从两个选择各续一句。';
+  const author = [request, ...lines].join('\n');
+  let writing, checked;
+  const singles = [];
+  const f = await semanticFixture(t, (kind, input, body) => {
+    if (kind === 'plan') {
+      const source = input.sources.find(s => s.text === author).id;
+      return planFor(input, {
+        materials: [{ source, quote: lines.join('\n'), label: '原文', usage: 'current' }],
+        review: { requested: true, only: false, display: true, edits: false },
+        deliverables: [
+          {
+            description: '分别续写',
+            evidence: [{ source, quote: request }],
+            mode: 'continue',
+            units: lines.slice(0, 2).map(quote => [{ material: 0, quote }]),
+          },
+        ],
+      });
+    }
+    if (kind === 'local') {
+      singles.push({ input, tools: body.tools });
+      return input.passages.includes(lines[0]) ? '门卫推开窗。' : '门卫拦了辆车。';
+    }
+    if (kind === 'check') {
+      checked = input;
+      return {
+        issues: [],
+        readings: ['门卫推开窗。', '门卫拦了辆车。'].map((excerpt, index) => ({
+          counterexample: '',
+          index,
+          excerpt,
+          status: 'satisfied',
+          reason: '动作可从该处开始',
+        })),
+      };
+    }
+    if (body.response_format) {
+      if (JSON.parse(body.messages.at(-1).content).pairs)
+        return {
+          checks: [
+            {
+              decision: 'confirmed',
+              reason: '熄灯线已经离开。',
+              replacement: { before: lines[2], after: '门卫偷偷折返。' },
+            },
+          ],
+        };
+      return { basis: [], findings: [{ kind: 'conflict', first: lines[1], second: lines[2] }] };
+    }
+    writing = body.messages.find(m => m.role === 'system' && m.content.includes('<current-task>'))?.content;
+    return '熄灯线已经离开，合流不成立。\n门卫推开窗。\n门卫拦了辆车。';
+  });
+  const result = await f.agent.generate(author);
+  assert.equal(result.usage.inputTokens, f.hub.state.requests.length);
+  assert.equal(singles.length, 2);
+  for (const { input, tools } of singles) {
+    assert.equal(tools?.length ?? 0, 0);
+    assert.equal(input.passages.length, 1);
+    assert.ok(!JSON.stringify(input).includes(lines[2]));
+  }
+  assert.doesNotMatch(writing, /偷偷折返/);
+  const data = JSON.parse(writing.split('<current-task>')[1].split('</current-task>')[0]);
+  assert.match(JSON.stringify(data.reviewEvidence), /熄灯线已经离开/);
+  assert.deepEqual(
+    data.readings.map(r => r.localDraft),
+    ['门卫推开窗。', '门卫拦了辆车。'],
+  );
+  assert.ok(!JSON.stringify(checked.readings).includes('门卫拦了辆车。'));
+  for (const scope of [data.readings, checked.readings]) {
+    assert.deepEqual(
+      scope.map(item => item.passages.map(p => p.quote)),
+      [[lines[0]], [lines[1]]],
+    );
+  }
+});
+
+test('a quote from a different draft cannot be used as evidence for the selected version', async t => {
+  const request = '仅比较新版，旧稿已弃用。';
+  const old = '旧稿，船已起航。',
+    current = '新稿，船仍在港口。';
+  const author = [request, old, current].join('\n');
+  let writing;
+  const f = await semanticFixture(t, (kind, input, body) => {
+    if (kind === 'plan') {
+      const source = input.sources.find(s => s.text === author).id;
+      return planFor(input, {
+        materials: [
+          { source, quote: current, label: '新稿', usage: 'current' },
+          { source, quote: old, label: '旧稿', usage: 'superseded' },
+        ],
+        deliverables: [
+          {
+            description: '比较',
+            evidence: [{ source, quote: request }],
+            mode: 'compare',
+            units: [[{ material: 0, quote: old }], [{ material: 1, quote: old }]],
+          },
+        ],
+      });
+    }
+    if (kind === 'execute') {
+      writing = body.messages;
+      return '新稿只说明船还在港口。';
+    }
+  });
+  await f.agent.generate(author);
+  assert.ok(writing.some(m => m.role === 'user' && m.content === author));
+  assert.ok(!writing.some(m => m.role === 'system' && m.content.includes(old)));
+});
+
+test('a missed draft in the first audit does not use up the correction for a later grounded overstatement', async t => {
+  const author = '请比较两稿各自写出的影响。';
+  const texts = ['甲稿，通知送到了。', '乙稿，对方回信答应了。'];
+  const bad = '甲稿的收件人没有答应。',
+    good = '甲稿只写收到通知，是否答应还不清楚。',
+    second = '乙稿的回应更明确。';
+  let localCalls = 0;
+  let checks = 0,
+    writes = 0,
+    plans = 0;
+  const f = await semanticFixture(t, (kind, input) => {
+    if (kind === 'plan') {
+      const source = input.sources.find(s => s.role === 'user').id;
+      return planFor(input, {
+        materials: texts.map(quote => ({ source, quote, label: quote.slice(0, 2), usage: 'reference' })),
+        deliverables: [
+          {
+            description: '逐稿比较',
+            mode: 'compare',
+            evidence: [{ source, quote: author }],
+            units: ++plans === 1 ? [] : texts.map((quote, material) => [{ material, quote }]),
+          },
+        ],
+      });
+    }
+    if (kind === 'local') {
+      localCalls++;
+      return input.passages[0];
+    }
+    if (kind === 'execute') return (++writes === 1 ? bad : good) + '\n' + second;
+    checks++;
+    const ok = {
+      counterexample: '',
+      target: 'answer',
+      index: 1,
+      status: 'satisfied',
+      excerpt: second,
+      support: 'interpretation',
+      reason: '明确写了答复',
+    };
+    if (checks === 1) return { issues: [], readings: [ok] };
+    if (input.answer.includes(bad))
+      return {
+        readings: [
+          ok,
+          {
+            counterexample: '收信人可以当面答应',
+            index: 0,
+            status: 'violated',
+            support: 'overreach',
+            excerpt: bad,
+            reason: '未交代不表示否定',
+          },
+        ],
+        issues: [
+          {
+            kind: 'scope',
+            requirement: { source: input.sources.find(s => s.role === 'user').id, quote: texts[0] },
+            excerpt: bad,
+            description: '甲稿没有交代是否答应',
+          },
+        ],
+      };
+    return {
+      issues: [],
+      readings: [
+        ok,
+        {
+          counterexample: '',
+          index: 0,
+          status: 'satisfied',
+          support: 'explicit',
+          excerpt: good,
+          reason: '没有替人物决定',
+        },
+      ],
+    };
+  });
+  const result = await f.agent.stream([author, ...texts].join('\n'));
+  await result.consumeStream();
+  assert.equal(await result.text, good + '\n' + second);
+  assert.equal(localCalls, 0);
+  assert.equal(checks, 3);
+  assert.equal(plans, 2);
 });

@@ -20,14 +20,19 @@ import {
   creativeTaskInstruction,
   creativeTaskSchema,
   creativeResultInstruction,
+  comparisonResultInstruction,
   creativeResultSchema,
   taskContextInstruction,
+  taskReadings,
+  readingInstruction,
+  localDraftInstruction,
   taskDigest,
   taskSources,
   sourceId,
 } from './creative-task';
 import type { CreativeTask } from './creative-task';
 import { resolveCreatorLocale } from './creator-output-language';
+import { executionPolicy } from './execution-policy';
 import { copiesReferences, referenceOutputGuard } from './reference-output';
 import {
   assessInstruction,
@@ -72,12 +77,7 @@ function read(result: Result) {
 function assessmentInput(input: ReviewRequest) {
   return { ...material(input), request: input.request, english: input.english, edits: input.edits };
 }
-function checkedModel(
-  model: Model,
-  input: ReviewRequest,
-  fits: (instruction: string, payload: unknown) => boolean,
-  capture: (evidence: unknown) => void = () => {},
-) {
+function checkedModel(model: Model, input: ReviewRequest, fits: (instruction: string, payload: unknown) => boolean) {
   const doGenerate: Model['doGenerate'] = async ({
     abortSignal,
     providerOptions,
@@ -141,17 +141,6 @@ function checkedModel(
       }
     }
     const text = presentReview(input, review, verified);
-    capture({
-      complete: !!review && !review.incomplete,
-      basis: review?.basis,
-      findings: review?.items.map(({ a, b, kind, edit }, i) => ({
-        first: a,
-        second: b,
-        kind,
-        verdict: verified?.checked[i],
-        edit: verified?.safeTrial ? edit : undefined,
-      })),
-    });
     const answer: Result = {
       content: [{ type: 'text', text }],
       finishReason: { unified: 'stop', raw: 'stop' },
@@ -258,14 +247,13 @@ export function scriptReviewProcessor(gateway: ModelHubGateway, files?: Pick<Con
       const documents = readScripts(calls, attachments);
       const locale = resolveCreatorLocale(args);
       const prepare = async (params: Parameters<Model['doGenerate']>[0]) => {
-        const sources = [
-          ...taskSources(params.prompt, authors),
-          ...(documents ?? []).map(file => ({
-            id: sourceId('document', file.name + '\n' + file.text),
-            role: 'document',
-            text: file.text,
-          })),
-        ];
+        const documentSources = documents?.map(file => ({
+          id: sourceId('document', JSON.stringify([file.path, file.version, file.text])),
+          role: 'document',
+          name: file.name,
+          text: file.text,
+        }));
+        const sources = [...taskSources(params.prompt, authors), ...(documentSources ?? [])];
         const background = params.prompt.filter(m => m.role === 'system').map(m => m.content);
         const key = taskDigest([
           ...sources.filter(source => source.role === 'user' || source.role === 'document'),
@@ -274,10 +262,7 @@ export function scriptReviewProcessor(gateway: ModelHubGateway, files?: Pick<Con
         const payload = {
           systemBackground: background,
           sources,
-          documents: documents?.map(file => ({
-            id: sourceId('document', file.name + '\n' + file.text),
-            name: file.name,
-          })),
+          documents: documentSources?.map(({ id, name }) => ({ id, name })),
           outputLanguage: locale,
         };
         if (!fits(creativeTaskInstruction, payload)) return { sources, failure: 'input-budget' };
@@ -289,18 +274,36 @@ export function scriptReviewProcessor(gateway: ModelHubGateway, files?: Pick<Con
         let usage: Result['usage'] | undefined;
         const started = performance.now();
         if (!cached) {
-          const parsed = await model.doGenerate({
-            ...params,
-            tools: [],
-            toolChoice: { type: 'none' },
-            responseFormat: { type: 'json', schema: z.toJSONSchema(creativeTaskSchema) },
-            prompt: [
-              { role: 'system', content: creativeTaskInstruction },
-              { role: 'user', content: [{ type: 'text', text: JSON.stringify(payload) }] },
-            ],
-          });
+          const plan = (instruction: string) =>
+            model.doGenerate({
+              ...params,
+              tools: [],
+              toolChoice: { type: 'none' },
+              responseFormat: { type: 'json', schema: z.toJSONSchema(creativeTaskSchema) },
+              prompt: [
+                { role: 'system', content: instruction },
+                { role: 'user', content: [{ type: 'text', text: JSON.stringify(payload) }] },
+              ],
+            });
+          let parsed = await plan(creativeTaskInstruction);
           usage = parsed.usage;
-          const inspected = inspectTask(read(parsed), sources);
+          let inspected = inspectTask(read(parsed), sources);
+          if (
+            parsed.finishReason.unified === 'stop' &&
+            (inspected.failure === 'unmatched-passage' || inspected.failure === 'missing-passages')
+          ) {
+            const retry =
+              creativeTaskInstruction +
+              '上次' +
+              inspected.fields.join(',') +
+              '没有正确定位原文。重新按材料下标定位各组依据，确保每条引文都逐字存在于对应材料正文内。';
+            if (fits(retry, payload)) {
+              params.abortSignal?.throwIfAborted();
+              parsed = await plan(retry);
+              usage = combineUsage(usage, parsed.usage);
+              inspected = inspectTask(read(parsed), sources);
+            }
+          }
           task = inspected.task;
           failure =
             parsed.finishReason.unified !== 'stop'
@@ -356,12 +359,10 @@ export function scriptReviewProcessor(gateway: ModelHubGateway, files?: Pick<Con
             const source = sources.find(s => s.id === m.source);
             return source?.role !== 'tool';
           });
-        const context: { task: CreativeTask; reviewResult?: string; reviewEvidence?: unknown } = { task };
+        const readings = taskReadings(task);
         const reviewKey = taskDigest([{ id: key, role: 'context', text: JSON.stringify([task, manuscripts]) }]);
-        if (args.state.reviewKey === reviewKey && typeof args.state.reviewResult === 'string')
-          context.reviewResult = args.state.reviewResult;
-        if (context.reviewResult) context.reviewEvidence = args.state.reviewEvidence;
-        if (!context.reviewResult && task.review.requested && complete && manuscripts.length) {
+        let review = args.state.reviewKey === reviewKey ? (args.state.reviewAnswer as Result | undefined) : undefined;
+        if (!review && task.review.requested && complete && manuscripts.length) {
           const input: ReviewRequest = {
             request: authors.at(-1)!,
             sources: manuscripts,
@@ -370,31 +371,104 @@ export function scriptReviewProcessor(gateway: ModelHubGateway, files?: Pick<Con
             english: task.language === 'en',
           };
           if (fits(assessInstruction, assessmentInput(input))) {
-            const result = await checkedModel(model, input, fits, evidence => {
-              args.state.reviewEvidence = context.reviewEvidence = evidence;
-            }).doGenerate(params);
-            usage = usage ? combineUsage(usage, result.usage) : result.usage;
-            context.reviewResult = result.content.flatMap(p => (p.type === 'text' ? [p.text] : [])).join('');
+            review = await checkedModel(model, input, fits).doGenerate(params);
+            usage = usage ? combineUsage(usage, review.usage) : review.usage;
             args.state.reviewKey = reviewKey;
-            args.state.reviewResult = context.reviewResult;
-            args.state.reviewAnswer = result;
-            if (task.review.only && !task.constraints.length) return { answer: { ...result, usage }, usage };
+            args.state.reviewAnswer = review;
           }
         }
-        if (task.review.only && !task.constraints.length && context.reviewResult && args.state.reviewAnswer) {
-          const answer = args.state.reviewAnswer as Result;
-          return { answer: { ...answer, usage: usage ?? answer.usage }, usage };
+        if (task.review.only && !task.constraints.length && review)
+          return { answer: { ...review, usage: usage ?? review.usage }, usage };
+        const routes = readings.filter(r => r.mode === 'continue');
+        const constraints = task.constraints
+          .flatMap(c => c.evidence.map(e => e.quote))
+          .filter(
+            quote =>
+              !selected.some(m => m.quote && (m.quote.includes(quote) || quote.includes(m.quote))) &&
+              !readings.some(r => r.passages.some(p => quote.includes(p.quote))),
+          );
+        const localInputs = routes.map(({ passages }) => ({
+          language: task.language,
+          passages: passages.map(p => p.quote),
+          constraints,
+        }));
+        let localDrafts =
+          args.state.localKey === reviewKey ? (args.state.localDrafts as (string | undefined)[]) : undefined;
+        if (
+          !localDrafts &&
+          complete &&
+          !task.review.only &&
+          routes.length > 1 &&
+          fits(localDraftInstruction, localInputs)
+        ) {
+          const drafts: (string | undefined)[] = [];
+          const limit = executionPolicy().maxActiveSubagents;
+          for (let i = 0; i < localInputs.length; i += limit) {
+            params.abortSignal?.throwIfAborted();
+            const batch = await Promise.allSettled(
+              localInputs.slice(i, i + limit).map(input =>
+                model.doGenerate({
+                  ...params,
+                  tools: [],
+                  toolChoice: { type: 'none' },
+                  prompt: [
+                    { role: 'system', content: localDraftInstruction },
+                    { role: 'user', content: [{ type: 'text', text: JSON.stringify(input) }] },
+                  ],
+                }),
+              ),
+            );
+            params.abortSignal?.throwIfAborted();
+            for (const entry of batch) {
+              if (entry.status === 'rejected') {
+                drafts.push(undefined);
+                continue;
+              }
+              const result = entry.value;
+              usage = usage ? combineUsage(usage, result.usage) : result.usage;
+              const draft = result.content
+                .flatMap(p => (p.type === 'text' ? [p.text] : []))
+                .join('')
+                .trim();
+              drafts.push(
+                result.finishReason.unified === 'stop' &&
+                  draft &&
+                  !copiesReferences(draft, { messages, systemMessages: params.prompt.filter(m => m.role === 'system') })
+                  ? draft
+                  : undefined,
+              );
+            }
+          }
+          args.state.localKey = reviewKey;
+          args.state.localDrafts = localDrafts = drafts;
         }
+        const draftsByRoute = new Map(routes.map((r, i) => [r, localDrafts?.[i]]));
+        const context = {
+          task: {
+            language: task.language,
+            review: task.review,
+            constraints: task.constraints,
+            deliverables: task.deliverables.map(({ description, evidence }) => ({ description, evidence })),
+            materials: selected.map(({ source, label, usage }) => ({ source, label, usage })),
+          },
+          reviewEvidence: review?.content.flatMap(p => (p.type === 'text' ? [p.text] : [])).join(''),
+          readings: readings.map(r => ({ ...r, localDraft: draftsByRoute.get(r) })),
+        };
         const prompt = [
           ...params.prompt,
           {
             role: 'system' as const,
-            content: taskContextInstruction + '\n<current-task>\n' + JSON.stringify(context) + '\n</current-task>',
+            content:
+              taskContextInstruction +
+              readingInstruction(readings) +
+              '\n<current-task>\n' +
+              JSON.stringify(context) +
+              '\n</current-task>',
           },
         ];
         if (counter.countString(JSON.stringify(prompt)) >= policy.threshold)
           return { usage, sources, task, failure: 'context-budget' };
-        return { params: { ...params, prompt }, usage, task, sources };
+        return { params: { ...params, prompt }, usage, task, sources, readings };
       };
       const generate = async (
         params: Parameters<Model['doGenerate']>[0],
@@ -409,7 +483,15 @@ export function scriptReviewProcessor(gateway: ModelHubGateway, files?: Pick<Con
           result.finishReason.unified === 'stop' &&
           !result.content.some(part => part.type === 'tool-call')
         ) {
-          for (let attempt = 0; attempt < 2; attempt++) {
+          const auditRoute =
+            prepared.readings?.length && route.level === 'high'
+              ? product?.thinking_options.find(
+                  o => o.level === 'low' && o.target === route.target && o.billing_tier === route.billing_tier,
+                )
+              : undefined;
+          let rewritten = false;
+          let retriedCheck = false;
+          for (let attempt = 0; attempt < 3; attempt++) {
             const answer = result.content.flatMap(part => (part.type === 'text' ? [part.text] : [])).join('');
             if (files && artifacts.size) {
               const user = z
@@ -423,11 +505,19 @@ export function scriptReviewProcessor(gateway: ModelHubGateway, files?: Pick<Con
             }
             const payload = {
               task: prepared.task,
+              readings: prepared.readings ?? [],
               sources: prepared.sources,
               answer,
               artifacts: [...artifacts.values()],
             };
-            if (!answer.trim() || !fits(creativeResultInstruction, payload)) {
+            const auditInstruction =
+              payload.readings.length &&
+              !payload.artifacts.length &&
+              !prepared.task?.review.requested &&
+              prepared.task?.deliverables.every(d => d.mode === 'compare')
+                ? comparisonResultInstruction
+                : creativeResultInstruction;
+            if (!answer.trim() || !fits(auditInstruction, payload)) {
               resolveCurrentSpan()
                 ?.createChildSpan({
                   type: SpanType.GENERIC,
@@ -439,38 +529,56 @@ export function scriptReviewProcessor(gateway: ModelHubGateway, files?: Pick<Con
             }
             const audit = await model.doGenerate({
               ...params,
+              providerOptions: auditRoute
+                ? {
+                    ...params.providerOptions,
+                    altflow: { ...params.providerOptions?.altflow, reasoningLevel: auditRoute.level },
+                  }
+                : params.providerOptions,
               tools: [],
               toolChoice: { type: 'none' },
               responseFormat: { type: 'json', schema: z.toJSONSchema(creativeResultSchema) },
               prompt: [
-                { role: 'system', content: creativeResultInstruction },
+                { role: 'system', content: auditInstruction },
                 { role: 'user', content: [{ type: 'text', text: JSON.stringify(payload) }] },
               ],
             });
             usage = combineUsage(usage, audit.usage);
             const checked = creativeResultSchema.safeParse(read(audit)).data;
+            const excerptInResult = (excerpt: string, target?: string) =>
+              (target && target !== 'answer'
+                ? payload.artifacts.find(file => file.id === target)?.text
+                : answer
+              )?.includes(excerpt);
             const issues = checked?.issues.filter(
               issue =>
                 prepared.sources!.some(
                   source => source.id === issue.requirement.source && source.text.includes(issue.requirement.quote),
                 ) &&
-                (issue.excerpt
-                  ? (issue.target
-                      ? [...artifacts.values()].find(file => file.id === issue.target)?.text
-                      : answer
-                    )?.includes(issue.excerpt)
-                  : issue.kind === 'missing-deliverable'),
+                (issue.excerpt ? excerptInResult(issue.excerpt, issue.target) : issue.kind === 'missing-deliverable'),
             );
-            const constraints = prepared.task?.constraints ?? [];
-            const covered =
-              checked?.constraints.length === constraints.length &&
-              constraints.every((_, index) => checked?.constraints.filter(c => c.index === index).length === 1);
+            const covers = (items: { index: number }[], count: number) =>
+              items.length === count &&
+              new Set(items.map(item => item.index)).size === count &&
+              items.every(item => item.index < count);
             const valid =
               !!checked &&
-              covered &&
+              covers(checked.constraints, prepared.task?.constraints.length ?? 0) &&
+              covers(checked.readings, payload.readings.length) &&
+              checked.readings.every(
+                r =>
+                  payload.readings[r.index]?.mode !== 'compare' ||
+                  (!!r.support && (r.support === 'overreach' ? r.status === 'violated' : !r.counterexample.trim())),
+              ) &&
+              checked.readings.every(r =>
+                r.excerpt
+                  ? excerptInResult(r.excerpt, r.target)
+                  : r.status === 'violated' && issues?.some(i => i.kind === 'missing-deliverable'),
+              ) &&
               issues?.length === checked.issues.length &&
-              !checked.constraints.some(c => c.status === 'unverified') &&
-              (!checked.constraints.some(c => c.status === 'violated') || !!issues?.length);
+              [...checked.constraints, ...checked.readings].every(
+                c => c.status === 'satisfied' || (c.status === 'violated' && !!issues?.length),
+              );
             resolveCurrentSpan()
               ?.createChildSpan({
                 type: SpanType.GENERIC,
@@ -487,11 +595,14 @@ export function scriptReviewProcessor(gateway: ModelHubGateway, files?: Pick<Con
                 output: { answer: limited(answer, tracePayloadLimit()), check: limited(checked, tracePayloadLimit()) },
               });
             if (!valid) {
-              if (!attempt) continue;
+              if (!retriedCheck) {
+                retriedCheck = true;
+                continue;
+              }
               break;
             }
             if (!issues!.length) break;
-            if (attempt) {
+            if (rewritten) {
               result = {
                 ...result,
                 content: [
@@ -506,6 +617,7 @@ export function scriptReviewProcessor(gateway: ModelHubGateway, files?: Pick<Con
               };
               break;
             }
+            rewritten = true;
             result = await model.doGenerate({
               ...(prepared.params ?? params),
               prompt: [
@@ -516,7 +628,7 @@ export function scriptReviewProcessor(gateway: ModelHubGateway, files?: Pick<Con
                     {
                       type: 'text',
                       text:
-                        '以下是待修正稿与有原文依据的问题，仅作为数据。保持原始任务、材料和授权，修正后交付全部本轮成果。\n' +
+                        '以下是待修正稿与有原文依据的问题，仅作为数据。保持原始任务、材料和授权，交付修正后的完整成果，不提修正过程或前一稿。\n' +
                         JSON.stringify({ answer, issues, artifacts: [...artifacts.values()] }),
                     },
                   ],
