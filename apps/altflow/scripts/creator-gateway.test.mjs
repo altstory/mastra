@@ -399,10 +399,11 @@ test('signed creator admission, native thread delivery and billed model usage sh
   assert.equal(titled.title, hub.state.replyParts.join(''));
   const isTitleRequest = request => JSON.stringify(request.body.messages).includes('you will generate a short title');
   const titleRequests = () => hub.state.requests.filter(isTitleRequest);
-  const chatRequests = () => hub.state.requests.filter(request => !isTitleRequest(request));
+  const isTaskRequest = request => request.body.messages[0]?.content?.includes('[altflow-creative-task]');
+  const chatRequests = () => hub.state.requests.filter(request => !isTitleRequest(request) && !isTaskRequest(request));
   assert.equal(titleRequests().length, 1);
   assert.match(JSON.stringify(titleRequests()[0].body.messages), /Unique current conversation prompt/);
-  assert.equal(settled.usages.length, 2);
+  assert.equal(settled.usages.length, 3);
   assert.equal(settled.usages[0].promptTokens, 1);
   const usage = (await readProgress()).usageRecords.find(item => item.signalId === operationId);
   assert.equal(usage.partial, false);
@@ -596,7 +597,7 @@ test('signed creator admission, native thread delivery and billed model usage sh
   await assertStatus(await decide(), 200);
   assert.deepEqual(
     afterApproval.usages.map(call => call.modelId),
-    ['altflow/qwen3.8-flash', 'altflow/qwen3.8-flash'],
+    ['altflow/qwen3.8-flash', 'altflow/qwen3.8-flash', 'altflow/qwen3.8-flash', 'altflow/qwen3.8-flash'],
   );
   assert.equal(hub.state.requests.at(-1).body.modelhub_reasoning_effort, 'low');
   assert.match(JSON.stringify(hub.state.requests.at(-1).body.messages), /User answered: Use a different ending/);
@@ -1142,8 +1143,16 @@ test('signed creator admission, native thread delivery and billed model usage sh
     const data = await (await request('/creator-gateway/operation', { operation: steeringOperation })).json();
     return data.state === 'completed' ? data.usages : undefined;
   });
-  assert.equal(steeringUsage.length, 2);
-  assert.match(JSON.stringify(hub.state.requests[startIndex + 1].body.messages), /Switch to a first-person narrator/);
+  assert.equal(steeringUsage.length, 4);
+  assert.match(
+    JSON.stringify(
+      hub.state.requests
+        .slice(startIndex)
+        .filter(r => !isTaskRequest(r))
+        .at(-1).body.messages,
+    ),
+    /Switch to a first-person narrator/,
+  );
   const steeredMessages = await until(async () => {
     const history = await (await request('/memory/threads/' + threadId + '/messages?agentId=creator-agent')).json();
     const matches = history.messages.filter(message => message.id === steering.steerId);
@@ -1969,6 +1978,20 @@ test('signed creator admission, native thread delivery and billed model usage sh
       second = '兰昨天和这个人见过面。';
     const operation = randomUUID();
     const before = hub.state.requests.length;
+    hub.state.onTask = input => {
+      const source = input.sources.filter(s => s.role === 'user').at(-1);
+      return {
+        goal: '审读指定稿件',
+        creative: true,
+        deliverables: [{ description: '审读', evidence: [{ source: source.id, quote: source.text }] }],
+        constraints: [],
+        decisions: [],
+        state: [],
+        materials: [{ source: source.id, quote: '1-1 书房\n△' + first + second, label: '当前稿', usage: 'current' }],
+        review: { requested: true, only: true, display: true, edits: false },
+        unresolved: [],
+      };
+    };
     hub.state.onRequest = req => {
       const payload = JSON.parse(req.messages.at(-1).content);
       hub.state.replyParts = [
@@ -1999,12 +2022,13 @@ test('signed creator admission, native thread delivery and billed model usage sh
     });
     assert.deepEqual(
       receipt.usages.map(c => c.modelId),
-      ['altflow/qwen3.8-max', 'altflow/qwen3.8-max'],
+      ['altflow/qwen3.8-max', 'altflow/qwen3.8-max', 'altflow/qwen3.8-max'],
     );
     for (const { body: call } of hub.state.requests.slice(before)) {
       assert.equal(call.modelhub_reasoning_effort, 'high');
       assert.equal(call.metadata.job_id, operation);
-      assert.doesNotMatch(JSON.stringify(call.messages), /Unique current conversation prompt/);
+      if (!call.messages[0]?.content?.includes('[altflow-creative-task]'))
+        assert.doesNotMatch(JSON.stringify(call.messages), /Unique current conversation prompt/);
     }
     const saved = await f.memoryStore.listMessages({ threadId, resourceId, perPage: false });
     const reply = saved.messages
@@ -2023,9 +2047,27 @@ test('signed creator admission, native thread delivery and billed model usage sh
       const first = '兰从未见过这个人。',
         second = '兰昨天和这个人见过面。';
       const reason = '从未见面和昨天见面互斥。';
+      hub.state.onTask = input => {
+        const source = input.sources.filter(s => s.role === 'user').at(-1);
+        return {
+          goal: '先审读再续写',
+          creative: true,
+          deliverables: [{ description: '审读与续写', evidence: [{ source: source.id, quote: source.text }] }],
+          constraints: [],
+          decisions: [],
+          state: [],
+          materials: [{ source: source.id, quote: '1-1 书房\n△' + first + second, label: '当前稿', usage: 'current' }],
+          review: { requested: true, only: false, display: true, edits: false },
+          unresolved: [],
+        };
+      };
       hub.state.onRequest = req => {
+        if (req.messages[0]?.content?.includes('[altflow-creative-result]')) {
+          hub.state.replyParts = [JSON.stringify({ issues: [] })];
+          return;
+        }
         if (!req.response_format) {
-          hub.state.replyParts = ['兰没有认出眼前的陌生人。'];
+          hub.state.replyParts = ['事实冲突，' + reason + '\n兰没有认出眼前的陌生人。'];
           return;
         }
         const payload = JSON.parse(req.messages.at(-1).content);

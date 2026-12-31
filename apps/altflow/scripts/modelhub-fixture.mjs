@@ -74,6 +74,37 @@ export async function modelHubFixture() {
       state.requests.push({ body: JSON.parse(raw), authorization: request.headers.authorization });
       const body = JSON.parse(raw);
       if (state.toolMode) response.setHeader('X-Modelhub-Tool-Mode', state.toolMode);
+      if (body.messages[0]?.content?.includes('[altflow-creative-task]')) {
+        const payload = JSON.parse(body.messages.at(-1).content);
+        const previous = state.replyParts;
+        const task = await state.onTask?.(payload, body);
+        state.replyParts = previous;
+        const content = JSON.stringify(
+          task ?? {
+            goal: 'Respond to the user',
+            creative: false,
+            deliverables: [],
+            constraints: [],
+            decisions: [],
+            state: [],
+            materials: [],
+            review: { requested: false, only: false, display: false, edits: false },
+            unresolved: [],
+          },
+        );
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(
+          JSON.stringify({
+            id: 'task-completion',
+            object: 'chat.completion',
+            created: 1,
+            model: 'test',
+            choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+          }),
+        );
+        return;
+      }
       await state.onRequest?.(body);
       while (state.blocked) await new Promise(resolve => setTimeout(resolve, 20));
       const summarizing = body.messages.at(-1)?.content?.includes('You are now acting as a compaction engine');

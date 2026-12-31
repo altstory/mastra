@@ -112,29 +112,6 @@ export function prepareReview({ script, edits, sources }: ReviewRequest, raw: un
     return [{ a, b, kind: f.kind, edit: edit && relevant ? { ...edit, ...at } : undefined }];
   });
   const missing = items.length + immaterial !== result.data.findings.length;
-  // Check participant-dependent consequences even when the first pass overlooked the actor.
-  const lines = script.split('\n');
-  for (const [index, line] of lines.entries()) {
-    const previous = lines[index - 1];
-    if (
-      !previous?.trim() ||
-      !/(?:另一人|其余人|其余的人|另一位|另一个人|其他人|其余角色|the other person)/iu.test(line)
-    )
-      continue;
-    if (!/(?:者|的人|谁|whoever)/iu.test(line) || !/(?:^|[。！？△；.]\s*)[他她](?!们)|\b(?:he|she)\b/iu.test(previous))
-      continue;
-    const a = source(previous.trim()),
-      b = source(line.trim());
-    if (
-      !a ||
-      !b ||
-      items.some(
-        item => item.a.name === a.name && item.b.name === b.name && item.a.line === a.line && item.b.line === b.line,
-      )
-    )
-      continue;
-    items.push({ a, b, kind: 'ambiguity', edit: undefined });
-  }
   const changes = items.flatMap(item => item.edit ?? []).sort((a, b) => b.start - a.start);
   let trial: string | undefined;
   let revisions: ReviewRequest['sources'] | undefined;

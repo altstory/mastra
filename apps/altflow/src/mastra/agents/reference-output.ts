@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { Tokenizer, TokenType } from '@streamparser/json';
 import type { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import type { MastraDBMessage } from '@mastra/core/agent/message-list';
+import { Tokenizer, TokenType } from '@streamparser/json';
 import { SESSION_STATE_END, SESSION_STATE_START } from './creative-memory-policy';
 import { internalReferencePolicy, referenceRedirect } from './internal-reference-policy';
 import { isInternalTool, isPrivateReferenceTool, streamingPresentationTools } from './reference-visibility';
@@ -58,7 +58,11 @@ const userMemory = [
   /^\{"project":(?:null|\{).*,"entries":\[.*\]\}$/gmu,
   new RegExp(`\\n${SESSION_STATE_START}\\n[\\s\\S]*?\\n(?=${SESSION_STATE_END})`, 'gu'),
 ];
-const privateInstructions = (text: string) => userMemory.reduce((rest, block) => rest.replace(block, '\n'), text);
+const privateInstructions = (text: string) => {
+  const task = text.indexOf('\n<current-task>\n');
+  const policy = task >= 0 && text.endsWith('\n</current-task>') ? text.slice(0, task) : text;
+  return userMemory.reduce((rest, block) => rest.replace(block, '\n'), policy);
+};
 const normalize = (text: string) =>
   text
     .normalize('NFKC')

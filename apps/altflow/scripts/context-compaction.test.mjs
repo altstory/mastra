@@ -26,6 +26,7 @@ import { accountMemory } from '../src/mastra/services/account-memory.ts';
 import { AccountPreferences } from '../src/mastra/services/account-preferences.ts';
 import { modelHubFixture } from './modelhub-fixture.mjs';
 
+const isTask = request => request.body.messages[0]?.content?.includes('[altflow-creative-task]');
 const isSummary = request =>
   request.body.messages.at(-1)?.content?.includes('You are now acting as a compaction engine');
 async function setup(t, trace = false, persistedOptOut = false, gatewayOptions = {}) {
@@ -50,6 +51,7 @@ async function setup(t, trace = false, persistedOptOut = false, gatewayOptions =
       })
     : undefined;
   const hub = await modelHubFixture();
+
   const dir = await mkdtemp(join(tmpdir(), 'context-checkpoint-'));
   const db = new LibSQLStore({
     id: 'isolated',
@@ -87,7 +89,7 @@ async function setup(t, trace = false, persistedOptOut = false, gatewayOptions =
     memoryMode = 'dsh',
   ) => {
     const contextMemory = configureContextMemory({ gateway, storage, model: `altflow/${modelId}`, mode: memoryMode });
-    const TestMemory = memoryMode === 'mastra' ? HistoryMemory : Memory;
+    const TestMemory = HistoryMemory;
     const recovery = new OutputRecovery({
       lowerReasoning: (model, level, notches) => gateway.lowerReasoningLevel(model, level, notches),
     });
@@ -313,7 +315,7 @@ for (const mode of ['stream', 'generate']) {
       }),
     });
     hub.state.onRequest = () => {
-      const attempt = hub.state.requests.length;
+      const attempt = hub.state.requests.filter(request => !isTask(request)).length;
       hub.state.finishReason = attempt === 1 ? 'length' : attempt === 2 ? 'tool_calls' : 'stop';
       hub.state.toolCall =
         attempt === 1
@@ -324,9 +326,12 @@ for (const mode of ['stream', 'generate']) {
     const output = await creator[mode]('Write the report.', options);
     if (mode === 'stream') await output.consumeStream();
     assert.deepEqual(writes, ['First completed section.']);
-    assert.equal(hub.state.requests.length, 3);
-    assert.match(JSON.stringify(hub.state.requests[1].body.messages), /truncated|截断/);
-    assert.match(JSON.stringify(hub.state.requests[1].body.messages), /sourcePath/);
+    assert.equal(hub.state.requests.filter(request => !isTask(request)).length, 3);
+    assert.match(
+      JSON.stringify(hub.state.requests.filter(request => !isTask(request))[1].body.messages),
+      /truncated|截断/,
+    );
+    assert.match(JSON.stringify(hub.state.requests.filter(request => !isTask(request))[1].body.messages), /sourcePath/);
     assert.equal(await output.finishReason, 'stop');
   });
 
@@ -345,17 +350,21 @@ for (const mode of ['stream', 'generate']) {
     hub.state.toolCall = { name: 'save_project_document', rawArguments: '{"content":"Unfinished' };
     const output = await creator[mode]('Write the report.', { ...options, maxSteps: 20 });
     if (mode === 'stream') await output.consumeStream();
-    assert.equal(hub.state.requests.length, 4, 'two repair attempts and one final explanation');
+    assert.equal(
+      hub.state.requests.filter(request => !isTask(request)).length,
+      4,
+      'two repair attempts and one final explanation',
+    );
     assert.equal(executions, 0);
-    assert.equal(hub.state.requests[3].body.tools?.length ?? 0, 0);
+    assert.equal(hub.state.requests.filter(request => !isTask(request))[3].body.tools?.length ?? 0, 0);
     hub.state.finishReason = 'stop';
     hub.state.toolCall = undefined;
     hub.state.replyParts = ['Hello, I can answer your new question.'];
     const next = await creator[mode]('Hello, new topic.', options);
     if (mode === 'stream') await next.consumeStream();
     assert.equal(await next.text, hub.state.replyParts[0]);
-    assert.equal(hub.state.requests.length, 5);
-    assert.ok(hub.state.requests[4].body.tools.length > 0);
+    assert.equal(hub.state.requests.filter(request => !isTask(request)).length, 5);
+    assert.ok(hub.state.requests.filter(request => !isTask(request))[4].body.tools.length > 0);
   });
 }
 
@@ -423,7 +432,7 @@ for (const mode of ['generate', 'stream'])
       const result = await (await agent({}, 'qwen3.8-max', {}, { workspace }))[mode](prompt, options);
       if (mode === 'stream') await result.consumeStream();
       assert.equal(await result.text, 'verified');
-      const main = hub.state.requests.filter(request => !isSummary(request)).at(-1).body;
+      const main = hub.state.requests.filter(request => !isSummary(request) && !isTask(request)).at(-1).body;
       const content = main.messages.flatMap(message => (Array.isArray(message.content) ? message.content : []));
       assert.ok(
         content.some(part => part.type === 'image_url' && part.image_url.url.endsWith(bytes.toString('base64'))),
@@ -453,7 +462,7 @@ for (const mode of ['generate', 'stream'])
         if (mode === 'stream') await result.consumeStream();
         assert.equal(await result.text, 'verified');
         assert.equal(hub.state.requests.filter(isSummary).length, longHistory ? 1 : 0);
-        const main = hub.state.requests.filter(request => !isSummary(request)).at(-1).body;
+        const main = hub.state.requests.filter(request => !isSummary(request) && !isTask(request)).at(-1).body;
         const received = main.messages.flatMap(message => (Array.isArray(message.content) ? message.content : []));
         assert.ok(received.some(part => part.type === 'image_url' && part.image_url.url === data));
         assert.match(JSON.stringify(main.messages), /Describe this image/);
@@ -481,7 +490,7 @@ for (const mode of ['generate', 'stream'])
     const { agent, hub } = await setup(t);
     addFlashModel(hub, ['off', 'low', 'high', 'max']);
     hub.state.onRequest = () => {
-      hub.state.finishReason = hub.state.requests.length <= 2 ? 'length' : 'stop';
+      hub.state.finishReason = hub.state.requests.filter(request => !isTask(request)).length <= 2 ? 'length' : 'stop';
     };
     const instance = await agent({}, 'deepseek-v4.1-flash');
     const output = await instance[mode]('Write something long.', {
@@ -491,7 +500,7 @@ for (const mode of ['generate', 'stream'])
     });
     if (mode === 'stream') await output.consumeStream();
     assert.deepEqual(
-      hub.state.requests.map(request => request.body.model),
+      hub.state.requests.filter(request => !isTask(request)).map(request => request.body.model),
       ['flash-max', 'flash-high', 'flash-low'],
     );
   });
@@ -500,12 +509,12 @@ test('a repair keeps the same reasoning level when the model has nothing lower',
   const { agent, hub } = await setup(t);
   addFlashModel(hub, ['off']);
   hub.state.onRequest = () => {
-    hub.state.finishReason = hub.state.requests.length === 1 ? 'length' : 'stop';
+    hub.state.finishReason = hub.state.requests.filter(request => !isTask(request)).length === 1 ? 'length' : 'stop';
   };
   const output = await (await agent({}, 'deepseek-v4.1-flash')).generate('Write something long.', options);
   assert.equal(output.finishReason, 'stop');
   assert.deepEqual(
-    hub.state.requests.map(request => request.body.model),
+    hub.state.requests.filter(request => !isTask(request)).map(request => request.body.model),
     ['flash-off', 'flash-off'],
   );
 });
@@ -598,7 +607,7 @@ for (const mode of ['generate', 'stream'])
     assert.equal(await first.text, 'verified');
     assert.equal(hub.state.requests.filter(isSummary).length, 1);
     assert.ok(isSummary(hub.state.requests[0]), 'summary precedes the main model request');
-    const main = hub.state.requests.filter(request => !isSummary(request)).at(-1).body;
+    const main = hub.state.requests.filter(request => !isSummary(request) && !isTask(request)).at(-1).body;
     assert.match(JSON.stringify(main.messages), /<compacted-summary>/);
     assert.match(JSON.stringify(main.messages), /CURRENT TASK: finish the original work/);
     assert.match(JSON.stringify(main.messages), /old-39: original fact/);
@@ -770,7 +779,7 @@ test('confirmed upstream overflow does not resend the same request when checkpoi
     /Context could not be compacted safely/,
   );
   assert.equal(hub.state.requests.filter(isSummary).length, 2);
-  assert.equal(hub.state.requests.filter(request => !isSummary(request)).length, 1);
+  assert.equal(hub.state.requests.filter(request => !isSummary(request) && !isTask(request)).length, 1);
 });
 
 test('confirmed upstream overflow gets one compaction retry with a changed request', async t => {
@@ -826,7 +835,7 @@ test('cancelled summarization never commits a checkpoint or sends a continuation
     resourceId: 'owner',
   });
   assert.equal(saved.metadata.dshContext?.checkpoint, undefined);
-  assert.equal(hub.state.requests.filter(request => !isSummary(request)).length, 0);
+  assert.equal(hub.state.requests.filter(request => !isSummary(request) && !isTask(request)).length, 0);
 });
 
 test('memory off excludes stored history, working notes and observations while retaining stored records', async t => {
@@ -852,7 +861,7 @@ test('memory off excludes stored history, working notes and observations while r
     },
   });
   assert.equal(result.text, 'verified');
-  const main = hub.state.requests.filter(request => !isSummary(request)).at(-1).body;
+  const main = hub.state.requests.filter(request => !isSummary(request) && !isTask(request)).at(-1).body;
   assert.doesNotMatch(JSON.stringify(main), /PRIVATE_WORKING_NOTE|old-0: original fact|updateWorkingMemory/);
   assert.match(JSON.stringify(main.messages), /CURRENT TASK ONLY/);
   const stored = await store.listMessages({ threadId: 'thread', resourceId: 'owner', perPage: 100 });
@@ -884,7 +893,7 @@ for (const mode of ['generate', 'stream'])
       .filter(event => event.type === TracingEventType.SPAN_ENDED)
       .map(event => event.exportedSpan)
       .find(span => span.type === SpanType.MODEL_INFERENCE);
-    assert.equal(call.attributes.usage.inputDetails.text, 1);
+    assert.equal(call.attributes.usage.inputDetails.text, 2);
   });
 
 for (const mode of ['generate', 'stream'])
@@ -902,7 +911,7 @@ for (const mode of ['generate', 'stream'])
       memory: { ...options.memory, options: { lastMessages: 20, workingMemory: { enabled: true } } },
     });
     if (mode === 'stream') await result.consumeStream();
-    const request = hub.state.requests.filter(request => !isSummary(request)).at(-1).body;
+    const request = hub.state.requests.filter(request => !isSummary(request) && !isTask(request)).at(-1).body;
     assert.doesNotMatch(JSON.stringify(request), /PRIVATE_WORKING_NOTE|old-0: original fact|updateWorkingMemory/);
     assert.match(JSON.stringify(request.messages), /CURRENT TASK ONLY/);
     assert.ok(
@@ -1006,14 +1015,14 @@ test('Disabling account memory also disables native observations without deletin
     requestContext: new RequestContext([[MASTRA_NORMALIZED_USER_KEY, { id: 'owner' }]]),
   });
   assert.equal(result.text, 'verified');
-  assert.equal(hub.state.requests.length, 1);
+  assert.equal(hub.state.requests.filter(request => !isTask(request)).length, 1);
   assert.doesNotMatch(JSON.stringify(hub.state.requests[0].body.messages), /old-0: original fact/);
   assert.equal(await store.getObservationalMemory('thread', 'owner'), null);
   const stored = await store.listMessages({ threadId: 'thread', resourceId: 'owner', perPage: 100 });
   assert.ok(stored.messages.some(message => message.id === 'old-0'));
 });
 
-test('review after checkpoint reads only the latest author manuscript, not the summary or older draft', async t => {
+test('review after checkpoint retrieves original history rather than reconstructing the manuscript from a summary', async t => {
   const { agent, seed, store, hub } = await setup(t);
   const current = '1-1 甲板\n△安梨把信留在船上。';
   await store.saveMessages({
@@ -1029,14 +1038,38 @@ test('review after checkpoint reads only the latest author manuscript, not the s
   await seed(40, 27000);
   await (await agent()).generate('继续讨论', options);
   assert.ok(hub.state.requests.some(isSummary));
+  const request = '请审读我上次发的最新剧本，检查前后矛盾。';
+  hub.state.onTask = input => {
+    const source = input.sources.filter(s => s.role === 'user').at(-1);
+    return {
+      goal: '查回当前采用的原稿后审读',
+      creative: true,
+      deliverables: [{ description: '根据原文审读', evidence: [{ source: source.id, quote: request }] }],
+      constraints: [],
+      decisions: [],
+      state: [],
+      materials: [],
+      review: { requested: true, only: false, display: true, edits: false },
+      unresolved: [],
+    };
+  };
+  let page = 0;
+  hub.state.nextToolCall = () =>
+    ++page === 1 ? { name: 'recall', args: { mode: 'messages', detail: 'high', limit: 3 } } : undefined;
   hub.state.onRequest = req => {
+    if (req.messages[0]?.content?.includes('[altflow-creative-result]')) {
+      hub.state.replyParts = [JSON.stringify({ issues: [] })];
+      return;
+    }
+    const tools = req.messages.filter(m => m.role === 'tool');
     hub.state.replyParts = [
-      req.response_format ? JSON.stringify({ basis: ['安梨把信留在船上。'], findings: [] }) : '未找到稿件',
+      tools.some(m => JSON.stringify(m).includes('安梨把信留在船上'))
+        ? '当前采用稿写的是安梨把信留在船上，未发现矛盾。'
+        : '未找到原稿',
     ];
   };
-  const result = await (await agent()).generate('请审读我上次发的最新剧本，检查前后矛盾。', options);
+  const result = await (await agent()).generate(request, options);
   assert.match(result.text, /安梨把信留在船上/);
-  const payload = JSON.parse(hub.state.requests.at(-1).body.messages.at(-1).content);
-  assert.equal(payload.script, current);
-  assert.doesNotMatch(JSON.stringify(payload), /带走了信|old-39|compacted-summary/);
+  const saved = await store.listMessagesById({ messageIds: ['draft-0', 'draft-1'] });
+  assert.equal(saved.messages.find(m => m.id === 'draft-1').content.parts[0].text, current);
 });
