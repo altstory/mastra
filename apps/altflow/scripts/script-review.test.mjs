@@ -629,3 +629,43 @@ for (const mode of ['generate', 'stream'])
     assert.doesNotMatch(await result.text, /碎票/);
     assert.equal(written, 1);
   });
+
+test('a generic approval without route evidence cannot publish a continuation that undoes boarding', async t => {
+  const script = '1-1 南岸\nA 登船。吴淼撕毁了入场券。\nB 留下。吴淼保留着入场券。';
+  const bad = 'A线，吴淼被挡在登船闸外。B线，吴淼在岸边等待。';
+  const { agent } = await fixture(
+    t,
+    body => (body.response_format ? { basis: ['吴淼撕毁了入场券。'], findings: [] } : bad),
+    undefined,
+    () => ({ acceptable: true, issues: [] }),
+  );
+  const { text } = await agent.generate('先检查事实逻辑，再分别续写两条路线，不保存。\n' + script);
+  assert.match(text, /续写尚未通过/);
+  assert.doesNotMatch(text, /被挡在登船闸外/);
+});
+
+for (const formal of [false, true])
+  test('route evidence preserves a legitimate continuation, formal=' + formal, async t => {
+    const routes = formal
+      ? ['1-1-A：登船，吴淼已在船上，票已毁。 → 1-2-A', '1-1-B：留下，吴淼仍在岸边，票仍在。 → 1-2-B']
+      : ['A 登船。吴淼已在船上，票已毁。', 'B 留下。吴淼仍在岸边，票仍在。'];
+    const after = 'A线，吴淼在甲板上摇头说票撕了。B线，吴淼在岸边收好票。';
+    const { agent } = await fixture(
+      t,
+      body => (body.response_format ? { basis: [routes[0]], findings: [] } : after),
+      undefined,
+      () => ({
+        acceptable: true,
+        issues: [],
+        routes: routes.map((source, i) => ({
+          source,
+          continuation: i ? 'B线，吴淼在岸边收好票。' : 'A线，吴淼在甲板上摇头说票撕了。',
+          preserved: true,
+        })),
+      }),
+    );
+    const { text } = await agent.generate(
+      '先检查事实逻辑，再分别续写两条路线，不保存。\n1-1 南岸\n' + routes.join('\n'),
+    );
+    assert.ok(text.includes(after));
+  });
