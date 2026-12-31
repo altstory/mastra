@@ -58,17 +58,20 @@ export function continuationRequest(request: string) {
 }
 
 export function continuationRoutes(input: ReviewRequest) {
-  type Route = { name: string; line: number; route: string; source: string; outcome: string[] };
+  type Route = { name: string; line: number; route: string; source: string; stayAt?: string; outcome: string[] };
   const groups: { key: string; routes: Route[] }[] = [];
   for (const { name, text } of input.sources) {
     const raw = text.split('\n');
     const { lines } = scriptLines(text);
     const scenes = new Map<string, string[]>();
+    const headings = new Map<string, string>();
     let body: string[] | undefined;
     for (const entry of lines) {
       if (SCENE.test(entry.text)) {
         body = [];
-        scenes.set(entry.text.split(/\s/u)[0]!, body);
+        const key = entry.text.split(/\s/u)[0]!;
+        headings.set(key, entry.text);
+        scenes.set(key, body);
       } else if (
         [MERGE, CLOSING, INTERACTION, OPTION, EPISODE_END, SECTION].some(pattern => pattern.test(entry.text)) ||
         /^合流\s/u.test(entry.text)
@@ -84,13 +87,21 @@ export function continuationRoutes(input: ReviewRequest) {
         scene = entry.text.split(/\s/u)[0]!.replace(/-互动$/u, '');
       }
       const option = entry.text.match(OPTION);
-      const route = option?.[3] ?? entry.text.match(shortOption)?.[1];
+      const short = entry.text.match(shortOption);
+      const route = option?.[3] ?? short?.[1];
       if (!route) continue;
       const key = option ? option[1] + '-' + option[2] : scene;
       if (groups.at(-1)?.key !== key || group.some(item => item.route === route)) group = [];
       if (!group.length) groups.push({ key, routes: group });
       const target = option?.[4]?.match(JUMP)?.[1];
+      const choice = (option?.[4] ?? short?.[2])
+        ?.replace(JUMP, '')
+        .split(/[。！；，]/u)[0]
+        ?.trim();
+      const stayAt =
+        !target && /^(?:留下|留在原地|原地等待|留守|不走)$/u.test(choice ?? '') ? headings.get(key) : undefined;
       group.push({
+        stayAt,
         name,
         line: entry.line,
         route,

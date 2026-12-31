@@ -1122,3 +1122,29 @@ test('a text-only writer keeps the author and confidentiality rules without conf
   assert.match(system, /协作与授权规则/);
   assert.doesNotMatch(system, /suggest_replies|save_project_document|show_creative_work/);
 });
+
+test('stay inherits the scene heading in the writer and both checks, separate from the retained object', async t => {
+  const a = 'A 离开。沈星上车前把钥匙交给小林。',
+    b = 'B 留下。沈星仍然拿着钥匙。';
+  const next = 'B 公交站，沈星握着钥匙。';
+  const { agent, requests } = await fixture(
+    t,
+    body => (body.response_format ? { findings: [], basis: [b] } : next),
+    undefined,
+    () => ({
+      acceptable: true,
+      supported: true,
+      issues: [],
+      routes: [{ source: b, preserved: true, continuation: next }],
+    }),
+  );
+  await agent.generate('先检查事实矛盾，再只续写B线。\n1-1 公交站\n【选择】怎么做？\n' + a + '\n' + b);
+  const requestsToCheck = requests
+    .filter(r => r.body.response_format)
+    .map(r => JSON.parse(r.body.messages.at(-1).content))
+    .filter(p => p.continuation);
+  assert.equal(requestsToCheck.length, 2);
+  const opening = writerText(requests).split('开场依据').at(-1);
+  assert.match(opening, /公交站/);
+  for (const payload of requestsToCheck) assert.equal(payload.opening.routes[0].stayAt, '1-1 公交站');
+});
