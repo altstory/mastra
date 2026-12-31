@@ -546,7 +546,7 @@ export function scriptReviewProcessor(gateway: ModelHubGateway, files?: Pick<Con
             usage = combineUsage(usage, audit.usage);
             const checked = creativeResultSchema.safeParse(read(audit)).data;
             const excerptInResult = (excerpt: string, target?: string) =>
-              (target && target !== 'answer'
+              (payload.artifacts.length && target && target !== 'answer'
                 ? payload.artifacts.find(file => file.id === target)?.text
                 : answer
               )?.includes(excerpt);

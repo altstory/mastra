@@ -1142,7 +1142,7 @@ test('a missed draft in the first audit does not use up the correction for a lat
     checks++;
     const ok = {
       counterexample: '',
-      target: 'answer',
+      target: '乙稿',
       index: 1,
       status: 'satisfied',
       excerpt: second,
