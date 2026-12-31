@@ -461,7 +461,16 @@ export function scriptReviewProcessor(gateway: ModelHubGateway, files?: Pick<Con
                     )?.includes(issue.excerpt)
                   : issue.kind === 'missing-deliverable'),
             );
-            const valid = !!checked && issues?.length === checked.issues.length;
+            const constraints = prepared.task?.constraints ?? [];
+            const covered =
+              checked?.constraints.length === constraints.length &&
+              constraints.every((_, index) => checked?.constraints.filter(c => c.index === index).length === 1);
+            const valid =
+              !!checked &&
+              covered &&
+              issues?.length === checked.issues.length &&
+              !checked.constraints.some(c => c.status === 'unverified') &&
+              (!checked.constraints.some(c => c.status === 'violated') || !!issues?.length);
             resolveCurrentSpan()
               ?.createChildSpan({
                 type: SpanType.GENERIC,

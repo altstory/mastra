@@ -511,7 +511,16 @@ async function semanticFixture(t, handler, options = {}) {
         ? 'check'
         : 'execute';
     const input = kind === 'execute' ? undefined : JSON.parse(body.messages.at(-1).content);
-    const reply = handler(kind, input, body, hub);
+    let reply = handler(kind, input, body, hub);
+    if (kind === 'check' && (!reply || typeof reply === 'object'))
+      reply = {
+        constraints: (input.task?.constraints ?? []).map((_, index) => ({
+          index,
+          status: 'satisfied',
+          reason: 'Fixture checks this author requirement against the actual result.',
+        })),
+        ...(reply ?? { issues: [] }),
+      };
     hub.state.replyParts = [
       typeof reply === 'string' ? reply : JSON.stringify(reply ?? (kind === 'check' ? { issues: [] } : planFor(input))),
     ];
@@ -966,4 +975,21 @@ test('a later author turn does not inherit files as newly delivered artifacts', 
     turn++;
     assert.equal((await f.agent.generate('现在只讨论这个片段。', options)).text, '只讨论，不改写。');
   });
+});
+
+test('an empty issue list cannot pass while author constraints have not been checked', async t => {
+  let checks = 0;
+  const f = await semanticFixture(t, (kind, input) => {
+    if (kind === 'plan') {
+      const source = input.sources.find(s => s.role === 'user');
+      return planFor(input, {
+        constraints: [{ description: '只给一句正文', evidence: [{ source: source.id, quote: source.text }] }],
+      });
+    }
+    if (kind === 'execute') return '她推开门。';
+    checks++;
+    return checks === 1 ? { constraints: [], issues: [] } : undefined;
+  });
+  assert.equal((await f.agent.generate('只给一句正文。')).text, '她推开门。');
+  assert.equal(checks, 2);
 });
