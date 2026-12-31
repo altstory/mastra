@@ -2,12 +2,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Agent } from '@mastra/core/agent';
 import { Mastra } from '@mastra/core/mastra';
+import { TracingEventType } from '@mastra/core/observability';
 import { LibSQLStore } from '@mastra/libsql';
+import { Observability } from '@mastra/observability';
+import { creatorFilePolicy, creatorWorkflowPolicy } from '../src/mastra/agents/creator-workflow.ts';
 import { HistoryMemory } from '../src/mastra/agents/history-memory.ts';
 import { scriptReviewProcessor } from '../src/mastra/agents/script-review.ts';
 import { ModelHubGateway } from '../src/mastra/modelhub-gateway.ts';
 import { OfficeReader } from '../src/mastra/services/office.ts';
 import { createDocumentTools } from '../src/mastra/tools/read-document.ts';
+import { suggestRepliesTool } from '../src/mastra/tools/suggest-replies.ts';
 import { modelHubFixture } from './modelhub-fixture.mjs';
 import { setup } from './storage-fixture.mjs';
 import { context } from './tool-fixture.mjs';
@@ -16,7 +20,7 @@ const draft = '1-1 录音棚\n△高远把试音文件发给何青。\n1-2 演�
 const review =
   '请审读下面的稿件，看看事实、人物知情和情节承接方面有没有问题。请根据原文给出判断和依据。这一轮只讨论，不改写、不保存文件。';
 const clear = { findings: [], basis: ['高远把试音文件发给何青。', '何青拿起话筒，向观众鞠躬。'] };
-async function fixture(t, respond, docs, continuationRespond) {
+async function fixture(t, respond, docs, continuationRespond, spans) {
   const hub = await modelHubFixture();
   t.after(hub.close);
   hub.state.onRequest = body => {
@@ -33,13 +37,32 @@ async function fixture(t, respond, docs, continuationRespond) {
   const agent = new Agent({
     id: 'creator-agent',
     name: 'Creator',
-    instructions: 'Assist the author.',
+    instructions: docs?.instructions ?? 'Assist the author.',
     model: 'altflow/deepseek-v4-pro',
     memory: new HistoryMemory({ storage }),
     tools: docs?.tools,
     inputProcessors: [...(docs ? [docs.processor] : []), scriptReviewProcessor(gateway)],
   });
-  new Mastra({ agents: { creator: agent }, gateways: { altflow: gateway }, storage });
+  const observability =
+    spans &&
+    new Observability({
+      configs: {
+        default: {
+          serviceName: 'script-review-test',
+          exporters: [
+            {
+              name: 'capture',
+              exportTracingEvent: async event => {
+                if (event.type === TracingEventType.SPAN_ENDED) spans.push(event.exportedSpan);
+              },
+              flush: async () => {},
+              shutdown: async () => {},
+            },
+          ],
+        },
+      },
+    });
+  new Mastra({ agents: { creator: agent }, gateways: { altflow: gateway }, storage, observability });
   return { agent, storage, hub, requests: hub.state.requests };
 }
 for (const mode of ['generate', 'stream'])
@@ -863,4 +886,239 @@ test('a previous draft cannot put the rejected merge back into the writer histor
   const messages = JSON.stringify(requests.find(r => !r.body.response_format).body.messages);
   assert.ok(messages.includes(departure));
   assert.ok(!messages.includes(locked));
+});
+
+const tower =
+  '2-1 塔下\nA 进塔。林雁把唯一一台对讲机交给留守的周宁，独自上到塔顶。\nB 留守。林雁留在塔下，仍握着对讲机，周宁上到塔顶。';
+test('direct continuation inherits a shared quantity without transferring the other branch action', async t => {
+  const { agent, requests } = await fixture(t, () => '△周宁从塔顶朝下挥手。');
+  await agent.generate('只续写B线，80字以内，只输出剧本正文，不保存。\n' + tower);
+  const opening = writerText(requests).split('开场依据').at(-1);
+  assert.match(opening, /唯一一台对讲机/);
+  assert.match(opening, /周宁上到塔顶/);
+  assert.match(opening, /「周宁上到塔顶」/);
+  assert.doesNotMatch(opening, /交给留守/);
+  assert.equal(requests.length, 1);
+});
+for (const mode of ['generate', 'stream'])
+  test(
+    mode +
+      ' checks the next scene against the same starting facts as the writer and leaves the completed review out of its task',
+    async t => {
+      const next = '△孟雨第一次翻开病历，念出了转诊日期。';
+      const { agent, requests, hub } = await fixture(
+        t,
+        body => {
+          if (!body.response_format) return next;
+          if (JSON.parse(body.messages.at(-1).content).pairs) return { checks: [confirmed] };
+          return {
+            basis: [],
+            findings: [{ kind: 'conflict', ...pair }],
+            openings: [{ route: '', facts: [{ actor: '孟雨', kind: '未知', quote: first }] }],
+          };
+        },
+        { tools: { suggest_replies: suggestRepliesTool }, processor: { id: 'test-tools', processInputStep() {} } },
+      );
+      hub.state.toolCall = { name: 'suggest_replies', args: { replies: ['接着写'] } };
+      const out = await agent[mode](
+        '先检查知情逻辑及事实矛盾，再按人物从未读过病历的设定续写下一场，80字内。不保存。\n' + chart,
+      );
+      if (mode === 'stream') await out.consumeStream();
+      const reply = await out.text;
+      assert.ok(reply.includes(next));
+      assert.equal(reply.split(confirmed.reason).length, 2);
+      assert.equal(requests.filter(r => !r.body.response_format).length, 1);
+      assert.doesNotMatch(writerText(requests), /先检查知情逻辑/);
+      const checks = requests
+        .filter(r => r.body.response_format)
+        .map(r => JSON.parse(r.body.messages.at(-1).content))
+        .filter(p => p.continuation);
+      assert.equal(checks.length, 2);
+      for (const payload of checks) {
+        assert.match(payload.request, /从未读过病历的设定续写下一场，80字内/);
+        assert.doesNotMatch(payload.request, /先检查知情逻辑|不保存/);
+        assert.equal(payload.opening.shared[0].source, first);
+        assert.equal(payload.opening.shared[0].actor, '孟雨');
+        assert.equal(payload.opening.shared[0].kind, '未知');
+      }
+    },
+  );
+
+test('a rejected draft and both verdicts can be diagnosed in the trace without exposing the draft in the conversation', async t => {
+  const spans = [];
+  const bad = '△孟雨想起了昨天读到的日期。';
+  const good = '△孟雨在窗口问转诊日期。';
+  let written = 0;
+  const { agent } = await fixture(
+    t,
+    body => (body.response_format ? { basis: [first], findings: [] } : written++ ? good : bad),
+    undefined,
+    (payload, body) => {
+      if (!body.messages[0].content.includes('只审查续写')) return { acceptable: true, issues: [] };
+      if (payload.continuation === good) return { supported: true, issues: [] };
+      return { supported: false, issues: [{ source: first, continuation: bad, reason: '人物没有先前的阅读经历。' }] };
+    },
+    spans,
+  );
+  const result = await agent.stream('先检查知情逻辑，再续写一场。\n1-1 门诊\n△' + first);
+  await result.consumeStream();
+  assert.ok((await result.text).includes(good));
+  assert.ok(!(await result.text).includes(bad));
+  const checks = spans.filter(s => s.name === 'Script continuation check');
+  assert.deepEqual(
+    checks.map(s => s.output.continuation),
+    [bad, good],
+  );
+  assert.equal(checks[0].output.verdict.acceptable, true);
+  assert.equal(checks[0].output.premises.supported, false);
+  assert.equal(checks[1].output.premises.supported, true);
+});
+
+test('removing file directives preserves explicit constraints on what a character may do in the next scene', async t => {
+  const { agent, requests } = await fixture(t, body => (body.response_format ? clear : '何青关掉电脑。'));
+  await agent.generate(
+    '先检查事实矛盾，再续写下一场，何青在本场也不能打开文件，人物不保存录音。不要保存文件。\n' + draft,
+  );
+  const checks = requests
+    .filter(r => r.body.response_format)
+    .map(r => JSON.parse(r.body.messages.at(-1).content))
+    .filter(p => p.continuation);
+  assert.equal(checks.length, 2);
+  for (const payload of checks) {
+    assert.match(payload.request, /本场也不能打开文件，人物不保存录音/);
+    assert.doesNotMatch(payload.request, /不要保存文件/);
+  }
+});
+
+test('a knowledge scope signal after the manuscript must not become the author turn', async t => {
+  const scope = '<knowledge-scopes>library:creator</knowledge-scopes>';
+  const { agent, requests, storage } = await fixture(
+    t,
+    body => {
+      if (!body.response_format) return 'A线，阿栀站到门内。B线，阿栀在门外等。';
+      const payload = JSON.parse(body.messages.at(-1).content);
+      if (payload.pairs) return { checks: [{ decision: 'confirmed', reason: '阿栀把钥匙给了陈安。' }] };
+      return { basis: [], findings: [{ kind: 'conflict', first: departure, second: locked }] };
+    },
+    {
+      tools: {},
+      processor: {
+        id: 'additional-scope',
+        processLLMRequest({ prompt }) {
+          return { prompt: [...prompt, { role: 'user', content: [{ type: 'text', text: scope }] }] };
+        },
+      },
+    },
+    () => ({
+      acceptable: true,
+      supported: true,
+      issues: [],
+      routes: [
+        { source: departure, continuation: '阿栀站到门内。', preserved: true },
+        { source: 'B 等待。阿栀拿着钥匙。', continuation: '阿栀在门外等。', preserved: true },
+      ],
+    }),
+  );
+  const prompt = '先检查事实矛盾，保留分支结果，再分别续写两条路线，不保存。\n' + keyScene;
+  const result = await agent.generate(prompt, { memory: { thread: 'signal', resource: 'author' } });
+  assert.ok(result.text.includes(locked));
+  const writer = requests.find(r => !r.body.response_format).body.messages;
+  const author = writer.find(m => JSON.stringify(m).includes(departure));
+  assert.ok(JSON.stringify(author).includes('开场依据'));
+  assert.ok(!JSON.stringify(writer).includes(locked));
+  assert.doesNotMatch(JSON.stringify(writer), /先检查事实矛盾|不保存/);
+  assert.equal(writer.at(-1), author);
+  assert.ok(JSON.stringify(writer.at(-2)).includes(scope));
+  assert.ok(!JSON.stringify(writer.at(-2)).includes('开场依据'));
+  const saved = await (await storage.getStore('memory')).listMessages({ threadId: 'signal', perPage: false });
+  assert.equal(saved.messages.find(m => m.role === 'user').content.parts[0].text, prompt);
+});
+
+test('partial conflict quotes still isolate the entire disputed action but keep scene and author decisions', async t => {
+  const merge = '两条路线里，林雁都在塔顶用那台对讲机呼叫周宁。';
+  const { agent, requests } = await fixture(t, body => {
+    if (!body.response_format) return 'A 在塔顶。B 在塔下。';
+    const payload = JSON.parse(body.messages.at(-1).content);
+    if (payload.pairs) return { checks: [{ decision: 'confirmed', reason: '只有一台。' }] };
+    return {
+      basis: [],
+      findings: [
+        { kind: 'conflict', first: '林雁把唯一一台对讲机交给留守的周宁', second: '林雁都在塔顶用那台对讲机呼叫周宁' },
+      ],
+    };
+  });
+  await agent.generate(
+    '先检查合流逻辑及事实矛盾，保留两个选项各自的结果，再分别续写合流后的第一场戏，每条路线80字内，不保存。\n' +
+      tower +
+      '\n合流 2-2 雨夜\n△' +
+      merge +
+      '\n△停电。',
+  );
+  const prompt = writerText(requests);
+  assert.ok(!prompt.includes('都在塔顶用那台对讲机'));
+  assert.match(prompt, /停电。/);
+  assert.match(prompt, /保留两个选项各自的结果/);
+});
+test('an unrealized or cancelled trip must not enter the opening as a completed arrival', async t => {
+  const { agent, requests } = await fixture(t, () => '△周宁还在等。');
+  await agent.generate('只续写B线。\n2-1 河岸\nA 过河。周宁上到对岸。\nB 等待。周宁还没上到对岸。');
+  const opening = writerText(requests).split('开场依据').at(-1);
+  assert.doesNotMatch(opening, /已完成「周宁还没上到对岸|已在对岸|已经到达对岸/);
+});
+
+test('an elided subject in the closing action stays in the original wording', async t => {
+  const { agent, requests } = await fixture(t, () => '△林雁在塔顶。');
+  await agent.generate('只续写A线。\n' + tower);
+  const opening = writerText(requests).split('开场依据').at(-1);
+  assert.match(opening, /「独自上到塔顶」/);
+  assert.doesNotMatch(opening, /独自已在/);
+});
+test('a negated quantity in another option does not restrict this branch', async t => {
+  const { agent, requests } = await fixture(t, () => '△周宁挥手。');
+  await agent.generate('只续写B线。\n2-1 河岸\nA 检查。这并非唯一一把钥匙。\nB 等待。周宁握着钥匙。');
+  assert.doesNotMatch(writerText(requests).split('开场依据').at(-1), /唯一一把钥匙/);
+});
+for (const task of ['续写B线并导出为PDF。', '先检查事实矛盾，再检索知识库并续写B线。'])
+  test('an explicit tool task retains the creator tools ' + task, async t => {
+    const { agent, requests } = await fixture(
+      t,
+      body => (body.response_format ? { findings: [], basis: ['周宁上到塔顶。'] } : '收到。'),
+      { tools: { suggest_replies: suggestRepliesTool }, processor: { id: 'test-tools', processInputStep() {} } },
+    );
+    await agent.generate(task + '\n' + tower);
+    const writer = requests.find(r => !r.body.response_format).body;
+    assert.ok(writer.tools?.some(tool => tool.function.name === 'suggest_replies'));
+    assert.ok(JSON.stringify(writer.messages).includes(task));
+  });
+
+test('a detail from before a route choice does not move the opening back before that choice', async t => {
+  const { agent, requests } = await fixture(t, () => '△沈星已在车上。');
+  await agent.generate('只续写A线。\n1-1 车站\nA 上车。沈星在上车前把钥匙交给小林。\nB 留下。沈星握着钥匙。');
+  const opening = writerText(requests).split('开场依据').at(-1);
+  assert.match(opening, /从「上车」之后/);
+  assert.match(opening, /上车前把钥匙交给小林/);
+  assert.doesNotMatch(opening, /承接末句/);
+});
+
+test('a text-only writer keeps the author and confidentiality rules without conflicting workflow instructions', async t => {
+  const { agent, requests } = await fixture(t, () => '△周宁挥手。', {
+    instructions: [
+      'Assist the author.',
+      creatorWorkflowPolicy,
+      creatorFilePolicy,
+      'Keep private data confidential.',
+    ].join('\n'),
+    tools: { suggest_replies: suggestRepliesTool },
+    processor: { id: 'workflow', processInputStep() {} },
+  });
+  await agent.generate('只续写B线，不保存。\n' + tower);
+  const system = requests
+    .at(-1)
+    .body.messages.filter(m => m.role === 'system')
+    .map(m => m.content)
+    .join('\n');
+  assert.match(system, /Assist the author/);
+  assert.match(system, /Keep private data confidential/);
+  assert.match(system, /协作与授权规则/);
+  assert.doesNotMatch(system, /suggest_replies|save_project_document|show_creative_work/);
 });

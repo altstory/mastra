@@ -178,6 +178,13 @@ export function reviewRequest(args: ProcessInputStepArgs) {
   );
   const direct = !review;
   if (
+    /(?:续写|接着写|continue writing)/iu.test(action) &&
+    /导出|下载|链接|交付文件|记入|存入|另存|读取资料|知识库|资料库|检索|调用|查询|搜索|工具|技能|生成图片|生成视频|export|download|skill|search|save|present/iu.test(
+      action,
+    )
+  )
+    return;
+  if (
     direct &&
     (!/(?:续写|接着写)/u.test(action) ||
       !/(?:分别|分支|路线|[A-F]\s*(?:线|路)|各写)/iu.test(request) ||
