@@ -22,7 +22,7 @@ async function fixture(t, respond, docs, continuationRespond) {
   hub.state.onRequest = body => {
     const payload = body.response_format && JSON.parse(body.messages.at(-1).content);
     const content = payload?.continuation
-      ? (continuationRespond?.(payload) ?? { acceptable: true, issues: [] })
+      ? (continuationRespond?.(payload, body) ?? { acceptable: true, supported: true, issues: [] })
       : respond(body, hub.state.requests.length);
     hub.state.replyParts = [typeof content === 'string' ? content : JSON.stringify(content)];
   };
@@ -317,7 +317,7 @@ for (const mode of ['generate', 'stream'])
     const text = await result.text;
     assert.equal(text.split(confirmed.reason).length, 2);
     assert.match(text, /^\*\*事实冲突[\s\S]*第4行[\s\S]*\n\n续写的下一场$/);
-    const prompt = JSON.stringify(requests.at(-2).body.messages);
+    const prompt = JSON.stringify(requests.filter(r => !r.body.response_format).at(-1).body.messages);
     assert.match(prompt, /从未阅读与昨天读过冲突/);
     assert.match(prompt, /续写下一场/);
     assert.doesNotMatch(prompt, /findings/);
@@ -461,8 +461,13 @@ test('a previous manuscript is available to the writer while the author controls
     { role: 'user', content: '请先检查上次发的最新剧本有没有事实矛盾，再续写下一场，只输出正文。' },
   ]);
   assert.equal(text, '孟雨摇头。');
-  assert.equal(requests.length, 4);
-  const notice = JSON.stringify(requests.at(-2).body.messages.at(-1).content);
+  assert.equal(requests.length, 5);
+  const notice = JSON.stringify(
+    requests
+      .filter(r => !r.body.response_format)
+      .at(-1)
+      .body.messages.at(-1).content,
+  );
   assert.ok(notice.includes(confirmed.reason) && notice.includes('放进布袋'), notice);
 });
 
@@ -506,7 +511,7 @@ for (const mode of ['generate', 'stream']) {
                   },
                 ],
               }
-            : { acceptable: true, issues: [] };
+            : { acceptable: true, supported: true, issues: [] };
         if (body.response_format) return { basis: ['吴淼撕毁了那张入场券。'], findings: [] };
         return written++ ? good : bad;
       },
@@ -523,7 +528,7 @@ for (const mode of ['generate', 'stream']) {
                 },
               ],
             }
-          : { acceptable: true, issues: [] },
+          : { acceptable: true, supported: true, issues: [] },
     );
     const result = await agent[mode]('先检查事实逻辑，再续写下一场，不保存。\n' + source, {
       memory: { thread: 'scraps', resource: 'author' },
@@ -534,7 +539,7 @@ for (const mode of ['generate', 'stream']) {
     const saved = await (await storage.getStore('memory')).listMessages({ threadId: 'scraps', perPage: false });
     assert.ok(!JSON.stringify(saved.messages).includes(bad));
     assert.equal(written, 2);
-    assert.equal(requests.length, 5);
+    assert.equal(requests.length, 6);
   });
 }
 
@@ -637,7 +642,7 @@ test('a generic approval without route evidence cannot publish a continuation th
     t,
     body => (body.response_format ? { basis: ['吴淼撕毁了入场券。'], findings: [] } : bad),
     undefined,
-    () => ({ acceptable: true, issues: [] }),
+    () => ({ acceptable: true, supported: true, issues: [] }),
   );
   const { text } = await agent.generate('先检查事实逻辑，再分别续写两条路线，不保存。\n' + script);
   assert.match(text, /续写尚未通过/);
@@ -656,6 +661,7 @@ for (const formal of [false, true])
       undefined,
       () => ({
         acceptable: true,
+        supported: true,
         issues: [],
         routes: routes.map((source, i) => ({
           source,
@@ -668,4 +674,31 @@ for (const formal of [false, true])
       '先检查事实逻辑，再分别续写两条路线，不保存。\n1-1 南岸\n' + routes.join('\n'),
     );
     assert.ok(text.includes(after));
+  });
+
+for (const mode of ['generate', 'stream'])
+  test(mode + ' checks action prerequisites even if the route judge approved the draft', async t => {
+    const source = '1-1 码头\n△吴淼撕毁了那张入场券。';
+    const bad = '△吴淼从口袋取出碎票。';
+    const good = '△吴淼摇头说票已撕。';
+    let written = 0;
+    const { agent } = await fixture(
+      t,
+      body => (body.response_format ? { basis: ['吴淼撕毁了那张入场券。'], findings: [] } : written++ ? good : bad),
+      undefined,
+      (payload, body) =>
+        body.messages[0].content.includes('只审查续写')
+          ? payload.continuation === bad
+            ? {
+                supported: false,
+                issues: [{ source: '吴淼撕毁了那张入场券。', continuation: bad, reason: '没有保留碎票的交代。' }],
+              }
+            : { supported: true, issues: [] }
+          : { acceptable: true, issues: [] },
+    );
+    const result = await agent[mode]('先检查事实逻辑，再续写下一场，不保存。\n' + source);
+    if (mode === 'stream') await result.consumeStream();
+    assert.ok((await result.text).includes(good));
+    assert.ok(!(await result.text).includes(bad));
+    assert.equal(written, 2);
   });
